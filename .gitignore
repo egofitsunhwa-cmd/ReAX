@@ -1,0 +1,28 @@
+# 기업 제공 원본/가공 데이터 (개인정보 가능) - 폴더 구조(.gitkeep)만 추적
+data/raw/*
+data/staging/*
+data/processed/*
+data/uploads/*
+!data/raw/.gitkeep
+!data/staging/.gitkeep
+!data/processed/.gitkeep
+!data/uploads/.gitkeep
+
+# 환경 변수 / 인증 정보
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+.next/
+
+# OS / IDE
+.DS_Store
