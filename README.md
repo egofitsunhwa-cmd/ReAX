@@ -181,6 +181,20 @@ PostgreSQL 기반 관계형 데이터베이스를 직접 구축하며, SQLAlchem
 | Sales | 영업 리드, 인계 근거 및 문의 |
 | Operations | 자동화 작업 및 감사 로그 |
 
+### 로컬 개발 DB 초기화
+
+팀원이 각자의 PostgreSQL에서 같은 가상데이터로 개발을 시작할 수 있습니다. 쓰기 권한이 있는 개발 계정과 빈 PostgreSQL DB를 준비한 뒤, 저장소 루트에서 아래 명령을 실행합니다. 접속 주소의 예시 사용자·비밀번호·포트·DB 이름은 자신의 로컬 설정에 맞게 바꿉니다.
+
+```bash
+python -m pip install 'alembic==1.20.1' 'SQLAlchemy==2.1.9' 'psycopg[binary]==3.3.9' 'openpyxl>=3.1,<4'
+export DATABASE_URL='postgresql+psycopg://reax:local_password@127.0.0.1:5432/reax_demo'
+python scripts/seed_demo_data.py
+```
+
+스크립트는 Alembic 최신 리비전을 적용한 뒤 `가상데이터/`의 행사 목록, E01~E06 명단, 만족도 설문, 과거 연락 기록을 적재합니다. 다른 위치에 원본을 두었다면 `--data-dir`로 지정할 수 있습니다.
+
+빈 DB에서 행사 **6건**, 신청 **306건**, 참석 **250건**, 참가자 **283명**, 설문 **45건**, 과거 연락 **25건**이 생성됩니다. 같은 원본으로 재실행하면 명단은 기존 행을 갱신하고 설문과 과거 연락은 중복 건너뛰기로 집계합니다. 팀원마다 별도 로컬 DB를 쓰므로 개발 중에 기록한 메모나 승인 상태는 각자의 DB에 저장됩니다.
+
 ## 09. AI Governance
 
 ReAx는 AI의 판단과 기업의 비즈니스 정책을 분리하는 하이브리드 구조를 적용합니다.

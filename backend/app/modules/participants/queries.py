@@ -1,0 +1,127 @@
+from app.db.schema import (
+    consent_records,
+    event_participations,
+    events,
+    participant_aliases,
+    participant_email_aliases,
+    participants,
+    survey_responses,
+)
+from app.modules.interactions.records import participant_interactions
+from sqlalchemy import and_, func, or_, select
+
+
+def event_summary(conn, event_id):
+    attendance = event_participations.c.attendance_status
+    counts = [func.count(event_participations.c.participation_id).label("applications")]
+    counts.extend(
+        func.count().filter(attendance == status).label(status)
+        for status in ("attended", "absent", "unknown")
+    )
+    event = (
+        conn.execute(
+            select(events, *counts)
+            .outerjoin(
+                event_participations,
+                events.c.event_id == event_participations.c.event_id,
+            )
+            .where(events.c.event_id == event_id)
+            .group_by(events.c.event_id)
+        )
+        .mappings()
+        .one_or_none()
+    )
+    return dict(event) if event is not None else None
+
+
+def event_attendees(conn, event_id):
+    rows = conn.execute(
+        select(participants.c.participant_id, participants.c.name, participants.c.email)
+        .join(event_participations)
+        .where(
+            event_participations.c.event_id == event_id,
+            event_participations.c.attendance_status == "attended",
+        )
+        .order_by(participants.c.normalized_email)
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
+def participant_detail(conn, *, email=None, participant_id=None):
+    if email is not None:
+        normalized_email = email.strip().lower()
+        alias = (
+            select(participant_email_aliases.c.participant_id)
+            .where(participant_email_aliases.c.normalized_email == normalized_email)
+            .scalar_subquery()
+        )
+        condition = or_(
+            participants.c.normalized_email == normalized_email,
+            participants.c.participant_id == alias,
+        )
+    else:
+        canonical = (
+            select(participant_aliases.c.participant_id)
+            .where(participant_aliases.c.previous_participant_id == participant_id)
+            .scalar_subquery()
+        )
+        condition = participants.c.participant_id == func.coalesce(
+            canonical, participant_id
+        )
+    profile = (
+        conn.execute(select(participants).where(condition)).mappings().one_or_none()
+    )
+    if profile is None:
+        return None
+
+    history = (
+        conn.execute(
+            select(
+                event_participations,
+                events.c.name.label("event_name"),
+                events.c.event_date,
+                consent_records.c.consent_status,
+                consent_records.c.raw_value.label("consent_raw_value"),
+            )
+            .join(events, events.c.event_id == event_participations.c.event_id)
+            .outerjoin(
+                consent_records,
+                and_(
+                    consent_records.c.event_id == event_participations.c.event_id,
+                    consent_records.c.participant_id
+                    == event_participations.c.participant_id,
+                ),
+            )
+            .where(event_participations.c.participant_id == profile["participant_id"])
+            .order_by(events.c.event_date.desc(), events.c.event_id)
+        )
+        .mappings()
+        .all()
+    )
+    responses = conn.execute(
+        select(
+            survey_responses.c.response_id,
+            survey_responses.c.event_id,
+            survey_responses.c.responded_at,
+            survey_responses.c.desired_topic,
+            survey_responses.c.adoption_intent,
+            survey_responses.c.contact_requested,
+        )
+        .where(survey_responses.c.participant_id == profile["participant_id"])
+        .order_by(
+            survey_responses.c.responded_at.desc(), survey_responses.c.response_id
+        )
+    ).mappings()
+    latest = history[0] if history else None
+    return {
+        **profile,
+        "current_consent": latest["consent_status"] if latest else None,
+        "consent_conflict": len(
+            {row["consent_status"] for row in history} & {"opted_in", "opted_out"}
+        )
+        > 1,
+        "consent_event_id": latest["event_id"] if latest else None,
+        "participations": [dict(row) for row in history],
+        "survey_responses": [dict(row) for row in responses],
+        **participant_interactions(conn, profile["participant_id"]),
+    }
