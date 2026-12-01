@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FF 프로젝트 과제 RFP · 행사 후속 관리 개선</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root {
+  --primary: #1B5E3A;
+  --primary-soft: #E4F0E8;
+  --accent-soft: #FEF3D6;
+  --ink: #0A0B0D;
+  --body: #5B616E;
+  --muted: #7C828A;
+  --canvas: #FFFFFF;
+  --surface-soft: #F7F7F7;
+  --hairline: #DEE1E6;
+  --hairline-soft: #EEF0F3;
+  --font: "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", "맑은 고딕", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: #E4E7EC; }
+body {
+  margin: 0; padding: 16px 0;
+  font-family: var(--font);
+  word-break: keep-all; overflow-wrap: break-word; line-break: strict;
+}
+.frame { width: min(1280px, 100vw - 32px); margin: 0 auto 16px; container-type: inline-size; }
+.slide {
+  aspect-ratio: 16 / 9;
+  background: var(--canvas); color: var(--body);
+  padding: 4.6cqw 6.2cqw 3.6cqw;
+  display: flex; flex-direction: column;
+  font-size: 1.15cqw; line-height: 1.55;
+  position: relative; overflow: hidden;
+}
+.top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1.6cqw; }
+.crumb { font-size: 1.05cqw; font-weight: 700; color: var(--primary); letter-spacing: .22em; }
+.pageno { font-size: 1.05cqw; color: var(--muted); }
+.pageno b { color: var(--ink); font-weight: 700; margin-right: .8cqw; }
+h2 { font-size: 3cqw; line-height: 1.25; margin: 0 0 1.5cqw; font-weight: 700; color: var(--ink); }
+.lead { font-size: 1.5cqw; margin: 0 0 2.4cqw; color: var(--body); }
+.lead b { color: var(--ink); font-weight: 700; }
+.grid { flex: 1; display: grid; gap: 1.5cqw 2cqw; min-height: 0; }
+.g2 { grid-template-columns: 1fr 1fr; }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.g4 { grid-template-columns: repeat(4, 1fr); }
+.card { border: 1px solid var(--hairline-soft); border-radius: .5cqw; padding: 1.6cqw 1.8cqw; min-width: 0; background: var(--canvas); box-shadow: 0 .1cqw .4cqw rgba(10,11,13,.04); }
+.card h3 { font-size: 1.5cqw; line-height: 1.4; color: var(--ink); margin: 0 0 .5cqw; font-weight: 700; }
+.card p { margin: 0; font-size: 1.12cqw; line-height: 1.6; }
+.fn { font-size: 1.05cqw; color: var(--muted); margin: 1.4cqw 0 0; }
+.tag { display: inline-block; font-size: 1cqw; font-weight: 600; border-radius: 2cqw; padding: .25cqw 1cqw; white-space: nowrap; background: var(--primary-soft); color: var(--primary); }
+.tag.main { background: var(--primary); color: #fff; }
+.avatar { width: 2.4cqw; height: 2.4cqw; border-radius: .5cqw; background: var(--primary-soft); flex: none; position: relative; }
+.avatar::before { content: ""; position: absolute; left: 50%; top: .5cqw; width: .7cqw; height: .7cqw; margin-left: -.35cqw; border: .15cqw solid var(--primary); border-radius: 50%; box-sizing: border-box; }
+.avatar::after { content: ""; position: absolute; left: 50%; bottom: .45cqw; width: 1.2cqw; height: .55cqw; margin-left: -.6cqw; border: .15cqw solid var(--primary); border-bottom: 0; border-radius: .6cqw .6cqw 0 0; box-sizing: border-box; }
+.todo { display: inline-block; background: var(--accent-soft); color: #7A5600; font-weight: 600; font-size: 1cqw; padding: .1cqw .6cqw; border-radius: .3cqw; white-space: nowrap; }
+
+/* 표지 */
+.cover { justify-content: center; padding-left: 8.4cqw; }
+.cover::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1.2cqw; background: var(--primary); }
+.cover .crumb { margin-bottom: 1.6cqw; }
+.cover h1 { font-size: 5.4cqw; line-height: 1.28; margin: 0 0 1.6cqw; color: var(--ink); font-weight: 700; }
+.cover .sub { font-size: 1.6cqw; line-height: 1.75; margin: 0 0 5cqw; }
+.cover .sub em { font-style: normal; color: var(--primary); }
+.chips { display: flex; gap: .8cqw; margin-bottom: 5cqw; }
+.chip { font-size: 1.05cqw; color: var(--ink); background: var(--hairline-soft); border-radius: 2cqw; padding: .3cqw 1.2cqw; }
+.chip.line { background: none; border: 1px solid var(--primary); color: var(--primary); }
+.cover .disc { font-size: 1.05cqw; color: var(--muted); margin: 0; }
+
+/* 목차 */
+.toc { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6cqw; }
+.toc .card { border-top: .25cqw solid var(--primary); padding-top: 1.8cqw; }
+.toc .no { font-size: 2.2cqw; font-weight: 700; color: var(--primary); line-height: 1; margin-bottom: 1.2cqw; }
+
+/* 업무 현황 */
+.story { border-left: .22cqw solid var(--hairline); }
+.story.main { border-left-color: var(--primary); }
+.story .who { display: flex; align-items: center; gap: 1cqw; margin-bottom: .9cqw; font-size: 1.1cqw; font-weight: 700; color: var(--primary); }
+.story .who .tag { margin-left: auto; }
+.story .now { display: flex; gap: .9cqw; margin-top: .4cqw; font-size: 1.1cqw; }
+.story .now span:first-child { color: var(--muted); white-space: nowrap; }
+
+/* 업무 흐름 */
+.step { border-top: .25cqw solid var(--primary); }
+.step h3 { display: flex; align-items: center; gap: .9cqw; margin-bottom: .8cqw; }
+.step h3 i { font-style: normal; width: 2cqw; height: 2cqw; border-radius: 50%; background: var(--primary); color: #fff; font-size: 1.1cqw; display: flex; align-items: center; justify-content: center; flex: none; }
+
+/* 숫자 */
+.nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2cqw; margin-bottom: 1.8cqw; }
+.num .n { font-size: 4.6cqw; font-weight: 700; color: var(--ink); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.num .n small { font-size: 1.5cqw; font-weight: 600; margin-left: .3cqw; color: var(--body); }
+.num.key .n { color: var(--primary); }
+.num p { margin: .5cqw 0 0; font-size: 1.15cqw; }
+.num { border-top: .25cqw solid var(--primary); padding-top: 1.4cqw; }
+
+/* 페르소나 */
+.persona .head { display: flex; align-items: center; gap: 1cqw; margin-bottom: 1.2cqw; }
+.persona .head .tag { margin-left: auto; }
+.persona .name { font-size: 1.5cqw; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.persona .role { font-size: 1.05cqw; color: var(--body); }
+.persona dl { margin: 0; display: grid; grid-template-columns: 6cqw 1fr; row-gap: .35cqw; font-size: 1.1cqw; }
+.persona dt { font-weight: 700; color: var(--primary); }
+.persona dd { margin: 0; }
+
+/* 데이터 */
+.data .fmt { margin-top: 1cqw; font-size: 1cqw; font-weight: 700; color: var(--primary); letter-spacing: .08em; }
+
+/* 개선 방향 */
+.card.hl { background: var(--primary); border-color: var(--primary); }
+.card.hl h3, .card.hl p { color: #fff; }
+.bar { margin-top: 1.5cqw; background: var(--primary); color: #fff; border-radius: .5cqw; text-align: center; padding: .9cqw 2cqw; font-size: 1.35cqw; }
+.bar b { font-weight: 700; }
+
+/* 표 */
+.tablecard { padding: .4cqw 0; flex: 1; }
+table { width: 100%; border-collapse: collapse; font-size: 1.15cqw; line-height: 1.5; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 1.05cqw; padding: .9cqw 1.8cqw; border-bottom: 1px solid var(--hairline); }
+td { padding: 1.15cqw 1.8cqw; border-bottom: 1px solid var(--hairline-soft); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td:first-child { color: var(--ink); font-weight: 700; white-space: nowrap; }
+
+/* 마무리 */
+.end { justify-content: center; padding-left: 8.4cqw; }
+.end::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1.2cqw; background: var(--primary); }
+.end h1 { font-size: 4.2cqw; line-height: 1.3; margin: 1.6cqw 0 1.4cqw; color: var(--ink); }
+.end .sub { font-size: 1.6cqw; margin: 0 0 4cqw; }
+.end .thanks { font-size: 2.2cqw; font-weight: 700; color: var(--ink); margin: 0 0 .4cqw; }
+.end .qa { font-size: 1.4cqw; color: var(--primary); font-weight: 600; margin: 0 0 3cqw; }
+
+@media print {
+  @page { size: 13.333in 7.5in; margin: 0; }
+  html { background: none; }
+  body { padding: 0; }
+  .frame { width: 13.333in; margin: 0; break-after: page; }
+  .card { box-shadow: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- 1. 표지 -->
+<div class="frame"><section class="slide cover">
+  <div class="crumb">FF 프로젝트 과제 RFP · 문제 04 오토메이션 트랙</div>
+  <h1>이음러닝<br>행사 후속 관리 개선</h1>
+  <p class="sub">행사에서 만난 기업 담당자와의 연락이 <em>행사 당일로 끝납니다</em><br>후속 연락은 <em>사람 손을 거치지 않고 시작</em>되고, 받는 사람에게 맞는 내용이어야 합니다</p>
+  <div class="chips"><span class="chip">고객사 이음러닝(가상)</span><span class="chip">팀 3~5명</span><span class="chip line">결과물 형태는 자유</span></div>
+  <p class="disc">회사명, 인명, 수치는 가상입니다. 업무가 흘러가는 과정과 사람들이 겪은 일은 실제 사례에서 가져왔습니다.</p>
+</section></div>
+
+<!-- 2. 목차 -->
+<div class="frame"><section class="slide">
+  <div class="top"><span class="crumb">목차</span><span class="pageno"><b>이음러닝 RFP</b>02</span></div>
+  <h2>과제 안내 순서</h2>
+  <p class="lead">문제 배경부터 기대 결과물까지 네 부분으로 구성했습니다</p>
+  <div class="toc">
+    <div class="card"><div class="no">01</div><h3>문제 배경</h3><p>업무 현황, 행사 한 건의 후속 흐름, 숫자로 본 현황, 고객이 풀고 싶은 문제</p></div>
+    <div class="card"><div class="no">02</div><h3>사용자(페르소나)</h3><p>주 사용자와 함께 일하는 두 사람, 그리고 연락을 받는 참가자</p></div>
+    <div class="card"><div class="no">03</div><h3>제공 가능한 데이터</h3><p>제공하는 자료 여섯 가지</p></div>
+    <div class="card"><div class="no">04</div><h3>기대 결과물(개선 방향)</h3><p>개선 방향 여섯 가지와 사람이 계속 맡을 일</p></div>
+  </div>
+</section></div>
+
+<!-- 3. 업무 현황 -->
+<div class="frame"><section class="slide">
+  <div class="top"><span class="crumb">01 · 문제 배경</span><span class="pageno"><b>이음러닝 RFP</b>03</span></div>
+  <h2>행사 후속 업무 현황</h2>
+  <p class="lead">행사는 분기마다 6건을 여는데, <b>행사가 끝난 뒤의 일은 계속 밀립니다</b></p>
+  <div class="grid g2">
+    <div class="card story main">
+      <div class="who"><span class="avatar"></span>마케팅본부장 한서윤으로서<span class="tag main">주 사용자</span></div>
+      <h3>행사에서 만난 사람에게 발행한 글을 전하면서 대화를 이어가고 싶다</h3>
+      <div class="now"><span>지금은</span><span>만족도 조사, 뉴스레터, 개별 연락을 계속 미루고 있음</span></div>
+    </div>
+    <div class="card story">
+      <div class="who"><span class="avatar"></span>행사 운영 매니저 정하람으로서</div>
+      <h3>행사가 끝난 뒤의 명단 정리와 발송에 손이 가지 않기를 바란다</h3>
+      <div class="now"><span>지금은</span><span>행사가 끝나면 바로 다음 행사 준비가 시작되어 후속 업무를 시작하지 못함</span></div>
+    </div>
+    <div class="card story">
+      <div class="who"><span class="avatar"></span>영업팀장 민태오로서</div>
+      <h3>넘겨받은 참가자의 참가 이력과 관심사를 함께 받고 싶다</h3>
+      <div class="now"><span>지금은</span><span>참가자가 어느 행사에 왔고 무엇을 물었는지 모르는 채로 연락함</span></div>
+    </div>
+    <div class="card story">
+      <div class="who"><span class="avatar"></span>행사 참가자 배정우로서</div>
+      <h3>내 관심사에 맞는 정보와 다음 단계 안내를 받고 싶다</h3>
+      <div class="now"><span>지금은</span><span>행사 뒤에 연락이 없거나, 누구에게나 보내는 메일만 받음</span></div>
+    </div>
+  </div>
+  <p class="fn">후속 관리 시스템은 없고, 행사별 신청 양식과 스프레드시트, 메일 발송 도구, 메신저로 일을 처리함</p>
+</section></div>
+
+<!-- 4. 업무 흐름 -->
+<div class="frame"><section class="slide">
+  <div class="top"><span class="crumb">01 · 문제 배경</span><span class="pageno"><b>이음러닝 RFP</b>04</span></div>
+  <h2>행사 한 건의 후속 업무 흐름</h2>
+  <p class="lead">감사 인사부터 성과 확인까지, <b>여덟 단계가 모두 사람 손으로</b> 진행됩니다</p>
+  <div class="grid g4">
+    <div class="card step"><h3><i>1</i>감사 인사</h3><p>전원에게 같은 문구를 보냄. 다음 행사와 겹치면 며칠씩 늦어지거나 빠짐</p></div>
+    <div class="card step"><h3><i>2</i>만족도 조사</h3><p>응답률 18%. 응답을 읽는 사람이 없어 다음 기획에 반영되지 않음</p></div>
+    <div class="card step"><h3><i>3</i>참가자 정리</h3><p>행사마다 명단이 따로 있어, 세 번 온 사람도 처음 온 사람으로 취급함</p></div>
+    <div class="card step"><h3><i>4</i>뉴스레터</h3><p>4개월째 발행이 멈춤. 수신에 동의한 사람도 받는 것이 없음</p></div>
+    <div class="card step"><h3><i>5</i>콘텐츠 전달</h3><p>글은 월 12건 발행하지만, 참가자에게 전달되는 경로가 없음</p></div>
+    <div class="card step"><h3><i>6</i>지속적인 연락</h3><p>따로 연락하겠다고 한 약속의 절반 이상이 지켜지지 않음</p></div>
+    <div class="card step"><h3><i>7</i>영업 전달</h3><p>넘기는 기준이 없고, 영업 담당은 참가 이력을 모르는 채로 연락함</p></div>
+    <div class="card step"><h3><i>8</i>성과 확인</h3><p>어느 행사에서 문의가 나왔는지 집계되지 않음</p></div>
+  </div>
+  <p class="fn">기업 대표 대상 특강 한 건 기준임. 행사는 한 분기에 6건이고, 참가자는 행사당 20명에서 80명임</p>
+</section></div>
+
+<!-- 5. 숫자 -->
+<div class="frame"><section class="slide">
+  <div class="top"><span class="crumb">01 · 문제 배경</span><span class="pageno"><b>이음러닝 RFP</b>05</span></div>
+  <h2>숫자로 본 현황</h2>
+  <p class="lead">한 분기에 만나는 250명 가운데 <b>2주 안에 개별 연락을 받는 사람은 10%</b>입니다</p>
+  <div class="nums">
+    <div class="num"><div class="n">6<small>건</small></div><p>분기당 행사, 행사당 20명에서 80명 참가</p></div>
+    <div class="num"><div class="n">250<small>명</small></div><p>한 분기에 행사에서 만나는 기업 담당자</p></div>
+    <div class="num"><div class="n">18<small>%</small></div><p>만족도 설문 응답률</p></div>
+    <div class="num key"><div class="n">10<small>%</small></div><p>행사 후 2주 안에 개별 연락을 받은 참가자</p></div>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h3>감사 메일 발송</h3><p>평균 4일 뒤에 나가고, 6건 중 2건은 발송하지 못함</p></div>
+    <div class="card"><h3>뉴스레터</h3><p>4개월째 중단. 수신 동의자는 약 1,200명</p></div>
+    <div class="card"><h3>발행하는 글</h3><p>월 12건을 발행하지만, 참가자에게 전달된 글은 0건</p></div>
+  </div>
+</section></div>
+
+<!-- 6. 풀고 싶은 문제 -->
+<div class="frame"><section class="slide">
+  <div class="top"><span class="crumb">01 · 문제 배경</span><span class="pageno"><b>이음러닝 RFP</b>06</span></div>
+  <h2>고객이 풀고 싶은 문제</h2>
+  <p class="lead">한서윤 본부장이 직접 정리한 <b>네 가지 문제</b>입니다</p>
+  <div class="grid g2">
+    <div class="card"><h3>만난 사람에게 다시 연락하지 못함</h3><p>감사 인사와 개별 연락이 다음 행사 준비에 밀려서 늦어지거나 빠짐</p></div>
+    <div class="card"><h3>발행한 글이 참가자에게 전달되지 않음</h3><p>글은 월 12건을 발행하지만 전달 경로가 없고, 뉴스레터는 4개월째 멈춰 있음</p></div>
+    <div class="card"><h3>같은 사람을 매번 처음 만남</h3><p>행사마다 명단이 따로 있어서 참가 이력과 수신 동의 여부를 한 번에 볼 수 없음</p></div>
+    <div class="card"><h3>어느 행사가 성과를 냈는지 알지 못함</h3><p>영업으로 넘기는 기준이 없고, 문의가 어느 행사에서 나왔는지 집계되지 않음</p></div>
+  </div>
+</section></div>
+
+<!-- 7. 페르소나 -->
+<div class="frame"><section class="slide">
+  <div class="top"><span class="crumb">02 · 사용자(페르소나)</span><span class="pageno"><b>이음러닝 RFP</b>07</span></div>
+  <h2>사용자와 이해관계자</h2>
+  <p class="lead">후속 관리를 책임지는 <b>마케팅본부장이 주 사용자</b>입니다</p>
+  <div class="grid g2">
+    <div class="card persona">
+      <div class="head"><span class="avatar"></span><div><div class="name">한서윤</div><div class="role">마케팅본부장</div></div><span class="tag main">주 사용자</span></div>
+      <dl><dt>하는 일</dt><dd>행사 후속 관리 책임, 블로그와 링크드인 글 발행</dd><dt>원하는 것</dt><dd>발행한 글을 참가자에게 전하면서 대화 이어가기</dd><dt>불편</dt><dd>만족도 조사, 뉴스레터, 개별 연락을 계속 미룸</dd></dl>
+    </div>
+    <div class="card persona">
+      <div class="head"><span class="avatar"></span><div><div class="name">정하람</div><div class="role">행사 운영 매니저</div></div><span class="tag">운영 담당</span></div>
+      <dl><dt>하는 일</dt><dd>신청, 참가 안내, 출석, 만족도 설문 운영</dd><dt>원하는 것</dt><dd>명단 정리와 발송에 손이 가지 않기</dd><dt>불편</dt><dd>다음 행사 준비 때문에 후속 업무를 시작하지 못함</dd></dl>
+    </div>
+    <div class="card persona">
+      <div class="head"><span class="avatar"></span><div><div class="name">민태오</div><div class="role">영업팀장</div></div><span class="tag">결과 사용자</span></div>
+      <dl><dt>하는 일</dt><dd>도입 문의 응대, 제안</dd><dt>원하는 것</dt><dd>참가 이력과 관심사를 함께 넘겨받기</dd><dt>불편</dt><dd>참가자가 무엇을 물었는지 모르는 채로 연락함</dd></dl>
+    </div>
+    <div class="card persona">
+      <div class="head"><span class="avatar"></span><div><div class="name">배정우</div><div class="role">행사 참가자, 제조 기업 HR 팀장</div></div><span class="tag">연락을 받는 사람</span></div>
+      <dl><dt>하는 일</dt><dd>사내 AI 교육 도입 검토</dd><dt>원하는 것</dt><dd>관심사에 맞는 정보와 다음 단계 안내</dd><dt>불편</dt><dd>연락이 없거나, 누구에게나 보내는 메일만 받음</dd></dl>
+    </div>
+  </div>
+</section></div>
+
+<!-- 8. 제공 데이터 -->
+<div class="frame"><section class="slide">
+  <div class="top"><span class="crumb">03 · 제공 가능한 데이터</span><span class="pageno"><b>이음러닝 RFP</b>08</span></div>
+  <h2>제공 자료와 정보</h2>
+  <p class="lead">실제 참가자 정보는 드리지 않고, <b>같은 구조로 만든 가명 자료</b>를 드립니다</p>
+  <div class="grid g3 data">
+    <div class="card"><h3>행사 참가자 명단</h3><p>행사 6건의 신청자 명단과 행사 목록. 소속, 직함, 사전 질문, 출석 여부, 수신 동의 여부</p><div class="fmt">XLSX 7개</div></div>
+    <div class="card"><h3>만족도 설문</h3><p>설문 문항 8개와 응답 45건</p><div class="fmt">XLSX</div></div>
+    <div class="card"><h3>발행 글 목록</h3><p>블로그와 링크드인 글 36건의 제목, 주제, 대상 독자, 링크</p><div class="fmt">XLSX</div></div>
+    <div class="card"><h3>과거 발송 문안</h3><p>참가 안내 메일, 감사 메일, 지난 뉴스레터 두 호</p><div class="fmt">DOCX</div></div>
+    <div class="card"><h3>글쓰기 기준</h3><p>말투, 제품 이름 표기 기준, 쓰지 않는 표현, 참가자 연락 기준</p><div class="fmt">DOCX</div></div>
+    <div class="card"><h3>영업 전달 사례</h3><p>문의로 이어진 사례와 이어지지 않은 사례 6건, 후속 연락 기록 25건</p><div class="fmt">DOCX · XLSX</div></div>
+  </div>
+  <p class="fn">파일별 설명은 자료 묶음의 자료 설명서에 있음</p>
+</section></div>
+
+<!-- 9. 개선 방향 -->
+<div class="frame"><section class="slide">
+  <div class="top"><span class="crumb">04 · 기대 결과물(개선 방향)</span><span class="pageno"><b>이음러닝 RFP</b>09</span></div>
+  <h2>개선 방향</h2>
+  <p class="lead">여섯 가지 방향 가운데 <b>받는 사람이 단체 메일로 느끼지 않는 것</b>이 가장 중요합니다</p>
+  <div class="grid g3">
+    <div class="card"><h3>참가자 기록을 한곳에 모음</h3><p>참가 이력, 관심사, 수신 동의 여부. 지금은 행사마다 명단이 따로 있음</p></div>
+    <div class="card"><h3>감사 인사와 설문이 제때 나감</h3><p>지금은 평균 4일 뒤에 나가고, 6건 중 2건은 빠짐</p></div>
+    <div class="card hl"><h3>받는 사람에게 맞춘 연락</h3><p>단체 메일로 읽히지 않고, 수신에 동의한 사람에게만 나감</p></div>
+    <div class="card"><h3>발행한 글이 참가자에게 전달됨</h3><p>관심사에 맞는 글과 뉴스레터. 지금은 전달되는 경로가 없음</p></div>
+    <div class="card"><h3>영업 담당에게 맥락과 함께 전달</h3><p>지금은 넘기는 기준이 없고, 참가 이력을 모르는 채로 연락함</p></div>
+    <div class="card"><h3>어느 행사에서 문의가 나왔는지 확인</h3><p>지금은 집계되지 않아서 다음 행사를 근거 없이 정함</p></div>
+  </div>
+  <div class="bar">연락 내용의 승인과 참가자와의 대화는 사람이 맡고, <b>결과물의 형태와 범위는 팀이 정합니다</b></div>
+</section></div>
+
+<!-- 10. 마무리 -->
+<div class="frame"><section class="slide end">
+  <div class="crumb">FF 프로젝트 과제 RFP · 문제 04 오토메이션 트랙</div>
+  <h1>이음러닝 행사 후속 관리 개선</h1>
+  <p class="sub">행사가 끝나면 후속 연락이 스스로 시작되고, 받는 사람에게 맞는 내용으로 나갑니다</p>
+  <p class="thanks">감사합니다</p>
+</section></div>
+
+</body>
+</html>
