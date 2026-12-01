@@ -11,26 +11,33 @@ from app.modules.interactions.records import participant_interactions
 from sqlalchemy import and_, func, or_, select
 
 
-def event_summary(conn, event_id):
+def _event_summary_query():
     attendance = event_participations.c.attendance_status
     counts = [func.count(event_participations.c.participation_id).label("applications")]
     counts.extend(
         func.count().filter(attendance == status).label(status)
         for status in ("attended", "absent", "unknown")
     )
-    event = (
-        conn.execute(
-            select(events, *counts)
-            .outerjoin(
-                event_participations,
-                events.c.event_id == event_participations.c.event_id,
-            )
-            .where(events.c.event_id == event_id)
-            .group_by(events.c.event_id)
+    return (
+        select(events, *counts)
+        .outerjoin(
+            event_participations,
+            events.c.event_id == event_participations.c.event_id,
         )
-        .mappings()
-        .one_or_none()
+        .group_by(events.c.event_id)
     )
+
+
+def event_summaries(conn):
+    query = _event_summary_query().order_by(
+        events.c.event_date.desc(), events.c.event_id
+    )
+    return [dict(row) for row in conn.execute(query).mappings()]
+
+
+def event_summary(conn, event_id):
+    query = _event_summary_query().where(events.c.event_id == event_id)
+    event = conn.execute(query).mappings().one_or_none()
     return dict(event) if event is not None else None
 
 

@@ -21,6 +21,7 @@ from app.modules.participants.merges import (
 )
 from app.modules.participants.queries import (
     event_attendees,
+    event_summaries,
     event_summary,
     participant_detail,
 )
@@ -64,6 +65,11 @@ def get_connection(request: Request) -> Iterator[Connection]:
 
 app = FastAPI(title="ReAx Data API", lifespan=lifespan)
 Database = Annotated[Connection, Depends(get_connection)]
+
+
+@app.get("/api/events", response_model=list[EventDetail])
+def read_events(conn: Database):
+    return event_summaries(conn)
 
 
 @app.get("/api/events/{event_id}", response_model=EventDetail)

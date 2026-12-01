@@ -12,6 +12,7 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 
 | 요청 | 반환 내용 |
 |---|---|
+| `GET /api/events` | 모든 행사의 배열. 최근 행사일 순이며 각 항목은 행사 상세와 같은 필드. 행사가 없으면 `[]` |
 | `GET /api/events/E01` | 행사 기본 정보, 종료 시각, 자료·설문 링크, 명단에서 집계한 신청·참석·불참·미확정 건수 |
 | `GET /api/events/E01/attendees` | 실제 참석자의 UUID, 이름, 이메일 목록. 참가자 상세 조회에는 목록의 `participant_id`를 사용합니다. |
 | `GET /api/participants/{participant_id}` | 프로필, 행사 이력과 사전 질문, 현재 수신 동의, 연결된 설문 Q5~Q7, 과거 연락, 현장 메모 |
