@@ -1,6 +1,6 @@
 # ReAx API 명세서
 
-현재 구현된 행사·참가자·설문·현장 메모·동일인 병합 API 10개를 정리했습니다. 기준 주소는 `http://127.0.0.1:8000`입니다. 서버를 실행하면 [Swagger UI](http://127.0.0.1:8000/docs)에서 요청을 보내고 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)에서 필드별 스키마를 확인할 수 있습니다.
+현재 구현된 행사·참가자·설문·현장 메모·동일인 병합 API 12개를 정리했습니다. 기준 주소는 `http://127.0.0.1:8000`입니다. 서버를 실행하면 [Swagger UI](http://127.0.0.1:8000/docs)에서 요청을 보내고 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)에서 필드별 스키마를 확인할 수 있습니다.
 
 ## 시작하기
 
@@ -22,6 +22,8 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 | `GET /api/participants/{participant_id}` | 참가자 UUID | `200` 참가자 상세 | 없음 |
 | `POST /api/events/{event_id}/roster` | 행사 ID, `file` 엑셀 | `200` 처리 건수와 행사 집계 | 없음 |
 | `POST /api/surveys/import` | `file` 엑셀 | `200` 신규·중복·확인 필요 건수 | 없음 |
+| `POST /api/events/{event_id}/roster/validate` | 행사 ID, `file` 엑셀 | `200` 저장 없는 검증 결과 | 없음 |
+| `POST /api/surveys/validate` | `file` 엑셀 | `200` 저장 없는 검증 결과 | 없음 |
 | `GET /api/surveys/contact-check` | 선택 쿼리 `event_id` | `200` 연락처 확인 목록 | 없음 |
 | `POST /api/events/{event_id}/participants/{participant_id}/notes` | 행사 ID, 참가자 UUID, JSON | `201` 생성된 메모 | 로컬 작성자 토큰 |
 | `GET /api/participants/merge-candidates` | 없음 | `200` 동일인 후보 쌍 배열 | 로컬 운영 매니저 토큰 |
@@ -102,6 +104,24 @@ curl 'http://127.0.0.1:8000/api/surveys/contact-check?event_id=E01'
 설문 등록 응답은 `inserted` 신규 응답, `duplicates` 기존 응답, `contact_check` 이번에 새로 등록된 응답 중 연락처 확인 필요 건수입니다. 설문이 비어 있는 데모 DB에서 최초 업로드 결과는 `{"inserted":45,"duplicates":0,"contact_check":8}`입니다. 초기화 스크립트로 설문을 이미 적재했다면 동일 파일의 45건은 중복으로 집계됩니다.
 
 연락처 확인 목록은 Q7에서 연락을 희망하고 Q8 이메일이 비어 참가자와 연결되지 않은 응답을 반환합니다. `event_id`를 생략하면 전체 목록을 반환합니다. 항목에는 `response_id`, `event_id`, `responded_at`, `desired_topic`, `adoption_intent`, `source_type`(`file` 또는 `simulated_sheet`), `link_issue: "missing_email"`, `status: "연락처 확인 필요"`가 있습니다. 해당하는 응답이 없으면 `[]`입니다.
+
+### 저장 전 검증과 통과 행 등록
+
+`POST /api/events/{event_id}/roster/validate`와 `POST /api/surveys/validate`는 같은 `file`을 받아 **저장하지 않고** 결과를 반환합니다.
+
+| 필드 | 의미 |
+|---|---|
+| `total` | `succeeded` + `failed` + `duplicates` + `needs_review` |
+| `succeeded` | 등록하면 새로 저장되거나 갱신되는 행 |
+| `failed` | 형식 오류 행 |
+| `duplicates` | 이미 저장돼 변경이 없는 행과 파일 안에서 반복된 행(처음 행만 사용) |
+| `needs_review` | 참석·동의·Q6·Q7에 알 수 없는 값이 있는 행 |
+| `template`, `matched_columns` | 인식한 명단 양식(A~C, 설문은 `null`)과 찾은 항목 수 |
+| `standardizations[]` | 항목별 원본 값, 표준 값, 규칙 |
+| `issues[]` | 제외되는 행의 번호, 구분(`invalid`, `unknown_value`, `duplicate`), 항목, 값, 사유 |
+| `contact_checks[]` | 연락을 원하지만 이메일이 없는 설문 응답의 행 번호와 행사 ID. 저장 대상이며 이미 저장된 응답도 포함합니다. 명단 검증은 `[]` |
+
+등록 API(`/roster`, `/surveys/import`)에 `?skip_invalid=true`를 붙이면 `issues`의 행을 빼고 나머지만 저장합니다. 붙이지 않으면 기존처럼 오류가 하나라도 있을 때 전체를 롤백합니다. 필수 열이 없거나 파일을 읽을 수 없으면 두 경우 모두 `422`입니다.
 
 ## 4. 현장 메모 작성
 

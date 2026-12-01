@@ -3,6 +3,7 @@
 // Figma 노드 12:322(Toolbar), 12:331(EventTable), 12:466(하단 카드)
 import { useState } from "react";
 
+import { Badge, button, Caret } from "@/components/ds";
 import type { EventDetail } from "@/lib/api";
 
 const PAGE_SIZE = 6;
@@ -18,8 +19,7 @@ const WORKFLOW_STEPS = [
   "8. 영업 인계",
 ];
 
-const toolbarButton =
-  "rounded-[10px] border border-ds-line bg-ds-surface px-4 py-2 text-sm font-medium";
+const toolbarButton = button.secondary;
 const row =
   "flex items-center gap-3 border-b border-ds-line px-4 text-left whitespace-nowrap";
 // 열 너비: 행사 ID, 행사명, 개최일, 유형, 참가자, 후속 단계, 자료
@@ -220,23 +220,6 @@ export function EventManagement({ events }: { events: EventDetail[] }) {
         </Card>
       </div>
     </>
-  );
-}
-
-// 대체 글꼴의 넓은 글리프에도 Figma와 같은 폭을 유지합니다.
-function Caret() {
-  return (
-    <span aria-hidden className="inline-flex w-1 justify-center">
-      ▾
-    </span>
-  );
-}
-
-function Badge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="rounded-full bg-ds-neutral px-2.5 py-1 text-xs font-medium text-ds-muted">
-      {children}
-    </span>
   );
 }
 

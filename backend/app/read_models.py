@@ -102,6 +102,39 @@ class SurveyImportResult(BaseModel):
     contact_check: int
 
 
+class ImportIssue(BaseModel):
+    row: int
+    kind: Literal["invalid", "unknown_value", "duplicate"]
+    field: str
+    value: str
+    message: str
+
+
+class Standardization(BaseModel):
+    field: str
+    original: str
+    standard: str
+    rule: str
+
+
+class ImportContactCheck(BaseModel):
+    row: int
+    event_id: str
+
+
+class ImportPreview(BaseModel):
+    total: int
+    succeeded: int
+    failed: int
+    duplicates: int
+    needs_review: int
+    template: str | None
+    matched_columns: int
+    standardizations: list[Standardization]
+    issues: list[ImportIssue]
+    contact_checks: list[ImportContactCheck]
+
+
 class ContactCheckItem(BaseModel):
     response_id: UUID
     event_id: str

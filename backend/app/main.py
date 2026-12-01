@@ -5,8 +5,18 @@ from typing import Annotated
 from uuid import UUID
 
 from app.db.schema import events
-from app.ingestion.event_roster import RosterValidationError, load_roster, save_roster
-from app.ingestion.survey_import import SurveyValidationError, import_survey_workbook
+from app.ingestion.event_roster import (
+    RosterValidationError,
+    load_roster,
+    preview_roster,
+    save_roster,
+)
+from app.ingestion.report import ImportReport
+from app.ingestion.survey_import import (
+    SurveyValidationError,
+    import_survey_workbook,
+    preview_survey_workbook,
+)
 from app.modules.interactions.records import (
     FieldNoteParticipantNotFound,
     add_field_note,
@@ -32,6 +42,7 @@ from app.read_models import (
     EventDetail,
     FieldNote,
     FieldNoteCreate,
+    ImportPreview,
     MergeCandidate,
     ParticipantDetail,
     ParticipantMergeRequest,
@@ -65,6 +76,13 @@ def get_connection(request: Request) -> Iterator[Connection]:
 
 app = FastAPI(title="ReAx Data API", lifespan=lifespan)
 Database = Annotated[Connection, Depends(get_connection)]
+
+
+def _xlsx_name(file: UploadFile, message: str) -> str:
+    filename = file.filename or "upload"
+    if not filename.lower().endswith(".xlsx"):
+        raise HTTPException(status_code=415, detail=message)
+    return filename
 
 
 @app.get("/api/events", response_model=list[EventDetail])
@@ -147,12 +165,11 @@ def read_participant(participant_id: UUID, conn: Database):
         415: {"description": "Expected an XLSX file"},
     },
 )
-def upload_roster(event_id: str, file: UploadFile, conn: Database):
-    filename = file.filename or "upload"
-    if not filename.lower().endswith(".xlsx"):
-        raise HTTPException(
-            status_code=415, detail=".xlsx 명단 파일을 업로드해 주세요."
-        )
+def upload_roster(
+    event_id: str, file: UploadFile, conn: Database, skip_invalid: bool = False
+):
+    filename = _xlsx_name(file, ".xlsx 명단 파일을 업로드해 주세요.")
+    report = ImportReport() if skip_invalid else None
     try:
         with conn.begin():
             if (
@@ -162,9 +179,9 @@ def upload_roster(event_id: str, file: UploadFile, conn: Database):
                 is None
             ):
                 raise HTTPException(status_code=404, detail="Event not found.")
-            roster = load_roster(file.file, source_name=filename)
+            roster = load_roster(file.file, source_name=filename, report=report)
             lock_participants(conn)
-            counts = save_roster(conn, event_id, roster, filename)
+            counts = save_roster(conn, event_id, roster, filename, report=report)
             return {**counts, "event": event_summary(conn, event_id)}
     except RosterValidationError as exc:
         raise HTTPException(
@@ -178,14 +195,55 @@ def upload_roster(event_id: str, file: UploadFile, conn: Database):
     response_model=SurveyImportResult,
     responses={415: {"description": "Expected an XLSX file"}},
 )
-def upload_surveys(file: UploadFile, request: Request):
-    filename = file.filename or "upload"
-    if not filename.lower().endswith(".xlsx"):
-        raise HTTPException(
-            status_code=415, detail=".xlsx 설문 파일을 업로드해 주세요."
-        )
+def upload_surveys(file: UploadFile, request: Request, skip_invalid: bool = False):
+    filename = _xlsx_name(file, ".xlsx 설문 파일을 업로드해 주세요.")
     try:
         return import_survey_workbook(
+            request.app.state.db_engine,
+            file.file,
+            source_name=filename,
+            report=ImportReport() if skip_invalid else None,
+        )
+    except SurveyValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "row": exc.row}
+        ) from exc
+
+
+@app.post(
+    "/api/events/{event_id}/roster/validate",
+    response_model=ImportPreview,
+    responses={
+        404: {"description": "Event not found"},
+        415: {"description": "Expected an XLSX file"},
+    },
+)
+def validate_roster(event_id: str, file: UploadFile, request: Request):
+    filename = _xlsx_name(file, ".xlsx 명단 파일을 업로드해 주세요.")
+    engine = request.app.state.db_engine
+    with engine.connect() as conn:
+        if (
+            conn.scalar(select(events.c.event_id).where(events.c.event_id == event_id))
+            is None
+        ):
+            raise HTTPException(status_code=404, detail="Event not found.")
+    try:
+        return preview_roster(engine, event_id, file.file, source_name=filename)
+    except RosterValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "row": exc.row}
+        ) from exc
+
+
+@app.post(
+    "/api/surveys/validate",
+    response_model=ImportPreview,
+    responses={415: {"description": "Expected an XLSX file"}},
+)
+def validate_surveys(file: UploadFile, request: Request):
+    filename = _xlsx_name(file, ".xlsx 설문 파일을 업로드해 주세요.")
+    try:
+        return preview_survey_workbook(
             request.app.state.db_engine, file.file, source_name=filename
         )
     except SurveyValidationError as exc:

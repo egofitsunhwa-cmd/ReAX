@@ -28,6 +28,34 @@ async function get<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+export async function postFile<T>(
+  path: string,
+  file: File,
+): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
+  const body = new FormData();
+  body.set("file", file, file.name);
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { method: "POST", body });
+  } catch {
+    return { ok: false, message: "백엔드 API 서버에 연결할 수 없습니다." };
+  }
+  if (response.ok) return { ok: true, data: (await response.json()) as T };
+
+  // 파일 검증 오류의 detail은 { message }, 그 밖에는 문자열일 수 있습니다.
+  const error = await response.json().catch(() => null);
+  const detail = error?.detail;
+  const message =
+    typeof detail === "string" ? detail : (detail?.message as unknown);
+  return {
+    ok: false,
+    message:
+      typeof message === "string"
+        ? message
+        : `요청에 실패했습니다. (${response.status})`,
+  };
+}
+
 export function getEvents() {
   return get<EventDetail[]>("/api/events");
 }

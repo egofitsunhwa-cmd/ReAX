@@ -20,7 +20,10 @@
   --color-ds-brand-50: #e9f9ef;
   --color-ds-brand-500: #03c75a;
   --color-ds-brand-600: #02a84a;
+  --color-ds-danger-50: #fdecee;
   --color-ds-danger-500: #f04452;
+  --color-ds-warn-50: #fff4e0;
+  --color-ds-warn-600: #b26a00;
   /* Figma 텍스트 레이어의 실제 줄 높이 */
   --text-xs--line-height: 14px;
   --text-sm--line-height: 17px;
