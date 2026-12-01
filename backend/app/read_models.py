@@ -94,3 +94,20 @@ class RosterImportResult(BaseModel):
     updated: int
     unchanged: int
     event: EventDetail
+
+
+class SurveyImportResult(BaseModel):
+    inserted: int
+    duplicates: int
+    contact_check: int
+
+
+class ContactCheckItem(BaseModel):
+    response_id: UUID
+    event_id: str
+    responded_at: datetime
+    desired_topic: str | None
+    adoption_intent: AdoptionIntent | None
+    source_type: Literal["file", "simulated_sheet"]
+    link_issue: Literal["missing_email"]
+    status: Literal["연락처 확인 필요"]

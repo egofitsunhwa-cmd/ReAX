@@ -6,13 +6,22 @@ from uuid import UUID
 
 from app.db.schema import events
 from app.ingestion.event_roster import RosterValidationError, load_roster, save_roster
+from app.ingestion.survey_import import SurveyValidationError, import_survey_workbook
 from app.modules.participants.merges import lock_participants
 from app.modules.participants.queries import (
     event_attendees,
     event_summary,
     participant_detail,
 )
-from app.read_models import Attendee, EventDetail, ParticipantDetail, RosterImportResult
+from app.modules.surveys.queries import contact_check_queue
+from app.read_models import (
+    Attendee,
+    ContactCheckItem,
+    EventDetail,
+    ParticipantDetail,
+    RosterImportResult,
+    SurveyImportResult,
+)
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from sqlalchemy import Connection, create_engine, select
 
@@ -97,3 +106,29 @@ def upload_roster(event_id: str, file: UploadFile, conn: Database):
             status_code=422,
             detail={"message": str(exc), "row": exc.row},
         ) from exc
+
+
+@app.post(
+    "/api/surveys/import",
+    response_model=SurveyImportResult,
+    responses={415: {"description": "Expected an XLSX file"}},
+)
+def upload_surveys(file: UploadFile, request: Request):
+    filename = file.filename or "upload"
+    if not filename.lower().endswith(".xlsx"):
+        raise HTTPException(
+            status_code=415, detail=".xlsx 설문 파일을 업로드해 주세요."
+        )
+    try:
+        return import_survey_workbook(
+            request.app.state.db_engine, file.file, source_name=filename
+        )
+    except SurveyValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "row": exc.row}
+        ) from exc
+
+
+@app.get("/api/surveys/contact-check", response_model=list[ContactCheckItem])
+def read_contact_check(conn: Database, event_id: str | None = None):
+    return contact_check_queue(conn, event_id)
