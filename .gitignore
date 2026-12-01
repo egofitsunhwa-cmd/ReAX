@@ -4,6 +4,7 @@ data/staging/*
 data/processed/*
 data/uploads/*
 !data/raw/.gitkeep
+!data/raw/가상데이터/
 !data/staging/.gitkeep
 !data/processed/.gitkeep
 !data/uploads/.gitkeep
