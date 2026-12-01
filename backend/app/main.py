@@ -7,6 +7,10 @@ from uuid import UUID
 from app.db.schema import events
 from app.ingestion.event_roster import RosterValidationError, load_roster, save_roster
 from app.ingestion.survey_import import SurveyValidationError, import_survey_workbook
+from app.modules.interactions.records import (
+    FieldNoteParticipantNotFound,
+    add_field_note,
+)
 from app.modules.participants.merges import lock_participants
 from app.modules.participants.queries import (
     event_attendees,
@@ -18,10 +22,13 @@ from app.read_models import (
     Attendee,
     ContactCheckItem,
     EventDetail,
+    FieldNote,
+    FieldNoteCreate,
     ParticipantDetail,
     RosterImportResult,
     SurveyImportResult,
 )
+from app.security.field_note_author import get_field_note_author
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from sqlalchemy import Connection, create_engine, select
 
@@ -132,3 +139,33 @@ def upload_surveys(file: UploadFile, request: Request):
 @app.get("/api/surveys/contact-check", response_model=list[ContactCheckItem])
 def read_contact_check(conn: Database, event_id: str | None = None):
     return contact_check_queue(conn, event_id)
+
+
+@app.post(
+    "/api/events/{event_id}/participants/{participant_id}/notes",
+    response_model=FieldNote,
+    status_code=201,
+    responses={
+        401: {"description": "Missing or invalid author credentials"},
+        404: {"description": "Participant is not registered for the event"},
+        503: {"description": "Field note authentication is unavailable"},
+    },
+)
+def create_field_note(
+    event_id: str,
+    participant_id: UUID,
+    note: FieldNoteCreate,
+    request: Request,
+    author_id: Annotated[str, Depends(get_field_note_author)],
+):
+    try:
+        return add_field_note(
+            request.app.state.db_engine,
+            event_id,
+            participant_id,
+            author_id,
+            note.message,
+            (note.commitment or "").strip() or None,
+        )
+    except FieldNoteParticipantNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

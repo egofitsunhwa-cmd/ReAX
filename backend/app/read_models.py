@@ -1,8 +1,8 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 AttendanceStatus = Literal["attended", "absent", "unknown"]
 ConsentStatus = Literal["opted_in", "opted_out", "unknown"]
@@ -111,3 +111,10 @@ class ContactCheckItem(BaseModel):
     source_type: Literal["file", "simulated_sheet"]
     link_issue: Literal["missing_email"]
     status: Literal["연락처 확인 필요"]
+
+
+class FieldNoteCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    commitment: str | None = None
