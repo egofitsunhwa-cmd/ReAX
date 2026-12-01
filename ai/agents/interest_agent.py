@@ -45,6 +45,8 @@ RECORD_INTEREST_TOOL = {
             "needs_human_answer": {"type": "boolean"},
             "title_audience": {"type": ["string", "null"]},
             "best_article_id": {"type": ["string", "null"]},
+            "specific_interest": {"type": ["string", "null"]},
+            "purpose": {"type": ["string", "null"]},
             "reason": {"type": "string"},
         },
         "required": ["topics", "needs_human_answer", "reason"],
@@ -72,7 +74,7 @@ class InterestAgent:
     def _ask_llm(self, ctx: ParticipantContext, cands: list[Article]) -> Optional[dict]:
         if not (self.llm and self.llm.available):
             return None
-        taxonomy = "\n".join(f"- {t}: {s.get('description', '')}" for t, s in self.ref.topics.items())
+        taxonomy = "\n".join(self._taxonomy_line(t, s) for t, s in self.ref.topics.items())
         cand_txt = "\n".join(f"- {a.article_id} | {a.topic} | {a.audience} | {a.title}" for a in cands) or "없음"
         s = ctx.survey
         user = self._user_tpl.format(
@@ -83,6 +85,18 @@ class InterestAgent:
             candidates=cand_txt,
         )
         return self.llm.call_tool(self._system, user, RECORD_INTEREST_TOOL)
+
+    @staticmethod
+    def _taxonomy_line(topic: str, spec: dict) -> str:
+        """프롬프트용 사전 한 줄: ID·정의·포함·제외 기준(경계 주제)을 함께 보여 준다."""
+        line = f"- {topic} ({spec.get('id', '-')}): {spec.get('definition') or spec.get('description', '')}"
+        if spec.get("include"):
+            line += " | 포함: " + ", ".join(spec["include"])
+        if spec.get("exclude"):
+            line += " | 제외: " + ", ".join(f"{e['condition']}→{e['target_id']}" for e in spec["exclude"])
+        if spec.get("examples"):
+            line += " | 예: " + " / ".join(spec["examples"][:2])
+        return line
 
     @staticmethod
     def _merge(tags: list[InterestTag]) -> list[InterestTag]:
@@ -117,7 +131,7 @@ class InterestAgent:
         # 2) 규칙이 자신 없을 때만 에이전트
         low_q = bool(q and not cached and q_score < QUESTION_CONFIDENT)
         gray = bool(q and not cached and GRAY_NOTE in rec.reason)
-        llm_out = None
+        llm_out, llm_failed = None, False
         if low_q or unknown_title or gray:
             cands = candidates(q, primary, self.articles, self.send_date, all_topics=low_q) if q else []
             llm_out = self._ask_llm(ctx, cands)
@@ -146,6 +160,7 @@ class InterestAgent:
                     rec = rec.model_copy(update={"answer_status": "담당자 답변 필요"})
                 new_topic = llm_out.get("new_topic_suggestion")
             else:
+                llm_failed = True
                 if low_q:
                     review.append("사전 질문 분류 신뢰도 낮음 → 담당자 확인" + ("" if self.llm and self.llm.available else " (LLM 미사용)"))
                 if unknown_title:
@@ -167,7 +182,8 @@ class InterestAgent:
         result = InterestResult(
             participant_id=ctx.participant_id, event_id=ctx.event_id, primary_topic=primary, tags=ordered,
             adoption=adoption, recommendation=rec, engine=engine, needs_review=bool(review),
-            review_reasons=review, new_topic_suggestion=new_topic,
+            review_reasons=review, new_topic_suggestion=new_topic, llm_failed=llm_failed,
+            specific_interest=(llm_out or {}).get("specific_interest"), purpose=(llm_out or {}).get("purpose"),
         )
         return validate(result, ctx, self.ref, self.articles, self.send_date)
 

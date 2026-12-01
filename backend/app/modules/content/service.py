@@ -16,7 +16,8 @@ from ai.context.loader import load_articles
 from ai.context.reference import load_reference, normalize_text
 from ai.schemas.interest import Article as AIArticle, UNCLASSIFIED
 from app.core.config import DATA_DIR, as_of
-from app.modules.content.models import Article, InterestEdit, InterestRecord
+from ai.agents.profile_builder import build_profile
+from app.modules.content.models import Article, InterestEdit, InterestProfileRecord, InterestRecord
 from app.modules.participants.b_view import ParticipantView
 
 
@@ -182,3 +183,59 @@ def unmet_interests(db: Session) -> dict:
         "발행 글이 없는 주제": [t for t in load_reference().topic_names if t not in covered],
         "새 주제 제안": suggestions.most_common(),
     }
+
+
+# ---------------------------------------------------------------- 참가자 누적 관심사 프로필
+def run_profiles(db: Session, src: ParticipantView, participant_id: Optional[str] = None,
+                 send_date: Optional[date] = None) -> dict:
+    """참가자별 전체 이력으로 누적 프로필을 만들어 저장한다 (설계서 §05).
+    LLM이 필요했지만 실패했고 이전에 정상 저장된 결과가 있으면 이전 결과를 유지한다."""
+    by_person: dict[str, list] = defaultdict(list)
+    for r in src.rows:
+        if participant_id in (None, r.participant_id):
+            by_person[r.participant_id].append(r)
+    agent = build_agent(db, send_date)
+    stats = Counter()
+    for pid, recs in by_person.items():
+        if not any(r.pre_event_question or (r.survey and r.survey.desired_topic) for r in recs):
+            stats["skipped_no_evidence"] += 1
+            continue
+        prof = build_profile(recs, agent)
+        row = db.get(InterestProfileRecord, pid)
+        if row and prof.llm_failed and not row.llm_failed:
+            stats["kept_previous"] += 1                       # 실패한 분석으로 정상 결과를 덮어쓰지 않는다
+            continue
+        data = dict(taxonomy_version=prof.taxonomy_version, profile=prof.model_dump(mode="json"),
+                    primary_interest_id=next((e.interest_id for e in prof.interests if e.role == "primary"), None),
+                    requires_review=prof.requires_review, llm_failed=prof.llm_failed)
+        if row:
+            for k, v in data.items():
+                setattr(row, k, v)
+            stats["updated"] += 1
+        else:
+            db.add(InterestProfileRecord(participant_id=pid, **data))
+            stats["created"] += 1
+        stats["requires_review"] += prof.requires_review
+    db.commit()
+    stats["llm"] = int(agent.llm.available)
+    return dict(stats)
+
+
+def get_profile(db: Session, participant_id: str) -> Optional[InterestProfileRecord]:
+    return db.get(InterestProfileRecord, participant_id)
+
+
+def list_profiles(db: Session, *, needs_review: Optional[bool] = None,
+                  interest_id: Optional[str] = None) -> list[InterestProfileRecord]:
+    stmt = select(InterestProfileRecord)
+    if needs_review is not None:
+        stmt = stmt.where(InterestProfileRecord.requires_review == needs_review)
+    if interest_id:
+        stmt = stmt.where(InterestProfileRecord.primary_interest_id == interest_id)
+    return list(db.scalars(stmt.order_by(InterestProfileRecord.participant_id)))
+
+
+def stored_interest_profile(conn, participant_id) -> Optional[dict]:
+    """회원 상세 API에 붙이는 저장된 누적 관심사 프로필 (읽기 전용, 없으면 None)."""
+    t = InterestProfileRecord.__table__
+    return conn.execute(select(t.c.profile).where(t.c.participant_id == str(participant_id))).scalar()

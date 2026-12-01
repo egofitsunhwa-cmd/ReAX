@@ -56,3 +56,17 @@ class InterestEdit(Base):
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     editor: Mapped[str] = mapped_column(String(64))
     edited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class InterestProfileRecord(Base):
+    """참가자 단위 누적 관심사 프로필 (설계서 §5.6). 근거 기록 ID·인용·집계 수치는 profile JSON 안에 있다.
+    LLM 실패 시 이전 정상 결과를 덮어쓰지 않기 위해 llm_failed 를 함께 저장한다."""
+    __tablename__ = "interest_profiles"
+    participant_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), ForeignKey("participants.participant_id"),
+                                                primary_key=True)
+    taxonomy_version: Mapped[str] = mapped_column(String(16))
+    profile: Mapped[dict] = mapped_column(JSONB, default=dict)
+    primary_interest_id: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    requires_review: Mapped[bool] = mapped_column(Boolean, default=False)
+    llm_failed: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)

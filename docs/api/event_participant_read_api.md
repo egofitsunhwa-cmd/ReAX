@@ -20,6 +20,8 @@ E01의 행사 상세 예시는 `applications: 96`, `attended: 80`, `absent: 16`,
 
 참가자 상세의 `participations[].pre_event_question`과 `survey_responses[].desired_topic`은 맞춤 연락 작성에 사용합니다. `survey_responses[].adoption_intent`는 `yes`, `considering`, `no`, `null` 중 하나이며, `contact_requested`는 `true`, `false`, `null` 중 하나입니다. `current_consent`는 `opted_in`, `opted_out`, `unknown`, `null` 중 하나입니다. `consent_event_id`로 현재 동의의 근거 행사를 알 수 있습니다. 병합 전 참가자 ID를 사용하면 대표 프로필을 반환합니다.
 
+`interest_profile`은 B(ai-engine)가 저장한 누적 관심사 프로필입니다. 관심사 항목(`interests[].interest_id·topic·role`)과 판단 근거(`evidence[]`의 기록 ID·원문 인용·행사, 질문·설문 수, 반복 여부, 날짜 간격), 참석 수, 도입 의향(Q6)·연락 희망(Q7)이 들어 있습니다. `POST /api/interest-profiles/run`으로 분석하기 전에는 `null`입니다. 자세한 구조는 `docs/api/b-part-api.md`를 보세요.
+
 ## 행사 명단 등록
 
 `POST /api/events/{event_id}/roster`는 등록된 행사에 참가자 명단을 추가하거나 기존 참가 기록을 갱신합니다. 지원되는 세 가지 엑셀 양식 중 하나를 `multipart/form-data`의 `file` 필드로 보냅니다.

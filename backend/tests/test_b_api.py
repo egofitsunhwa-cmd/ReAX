@@ -12,6 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
+os.environ["REAX_DISABLE_LLM"] = "1"          # 테스트는 실제 LLM을 부르지 않는다 (.env 자동 로드 방지)
 TEST_URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL(테스트 전용 PostgreSQL DB)이 필요합니다")
 
@@ -188,3 +189,25 @@ def test_regenerating_same_content_does_not_add_revisions(client):
     client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E01"})
     after = client.get(f"/api/drafts/{d['id']}/revisions", headers=H["ops"]).json()
     assert len(after) == len(before) and client.get(f"/api/drafts/{d['id']}", headers=H["ops"]).json()["version"] == d["version"]
+
+
+def test_interest_profile_run_get_and_permissions(client):
+    assert client.get("/api/interest-profiles/00000000-0000-0000-0000-000000000000", headers=H["ops"]).status_code == 404
+    stats = client.post("/api/interest-profiles/run", headers=H["ops"]).json()
+    assert stats["created"] > 0 and stats["llm"] == 0
+    rows = client.get("/api/interest-profiles", headers=H["head"]).json()
+    pid = rows[0]["participant_id"]
+    p = client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).json()
+    assert p["taxonomy_version"] == "0.1" and p["interests"] and p["engagement"]["registrations"] >= 1
+    for e in p["interests"]:
+        for ev in e["evidence"]:
+            assert ev["record_id"] and ev["quote"]
+    dump = str(p)
+    assert "@" not in dump                                                       # 이메일 없음
+    again = client.post("/api/interest-profiles/run", headers=H["ops"]).json()
+    assert again.get("created", 0) == 0 and again["updated"] == stats["created"]       # 재실행은 중복 생성 없이 갱신
+    detail = client.get(f"/api/participants/{pid}").json()                       # 회원 조회 API 응답에 관심사·근거 포함
+    assert detail["interest_profile"]["interests"][0]["evidence"] or detail["interest_profile"]["interests"][0]["inferred_basis"]
+    assert detail["interest_profile"]["participant_id"] == pid and detail["email"]
+    assert client.post("/api/interest-profiles/run", headers=H["sales"]).status_code == 403
+    assert client.get("/api/interest-profiles", headers=H["sales"]).status_code == 403

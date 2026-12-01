@@ -47,6 +47,8 @@ class Reference:
     known_questions: dict[str, dict]
     audience_topics: dict[str, list[tuple[str, float]]] = field(default_factory=dict)
     known_path: Path | None = None
+    specificity_markers: list[str] = field(default_factory=list)
+    dictionary_version: str = ""
 
     @property
     def topic_names(self) -> list[str]:
@@ -85,4 +87,5 @@ def load_reference(ref_dir: Path = REF_DIR) -> Reference:
         event_type_topics=tax.get("event_type_topics", {}), adoption_keywords=tax.get("adoption_signal_keywords", {}),
         title_audience=titles["titles"], executive_titles=titles.get("executive_titles", []),
         known_questions=known.get("questions", {}), known_path=known_path,
+        specificity_markers=tax.get("specificity_markers", []), dictionary_version=tax.get("dictionary_version", tax.get("version", "")),
     )

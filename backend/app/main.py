@@ -14,6 +14,7 @@ from app.db.schema import events
 from app.ingestion.event_roster import RosterValidationError, load_roster, save_roster
 from app.modules.communications.router import router as comm_router
 from app.modules.content.router import router as content_router
+from app.modules.content.service import stored_interest_profile
 from app.modules.participants.merges import lock_participants
 from app.modules.participants.queries import (
     event_attendees,
@@ -79,7 +80,8 @@ def read_participant(participant_id: UUID, conn: Database):
     result = participant_detail(conn, participant_id=participant_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Participant not found.")
-    return result
+    # 병합 전 ID로 조회해도 대표 프로필 기준으로 관심사 프로필을 붙인다 (읽기 전용)
+    return {**result, "interest_profile": stored_interest_profile(conn, result["participant_id"])}
 
 
 @app.post(

@@ -117,3 +117,33 @@ def edit(participant_id: str, event_id: str, body: InterestEditIn, db: Session =
         return _rec(service.edit_interest(db, r, body.primary_topic, actor.name, body.note, src))
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+# ---------------------------------------------------------------- 참가자 누적 관심사 프로필 (설계서 §5.6)
+@router.post("/interest-profiles/run")
+def run_profiles(participant_id: Optional[str] = None, send_date: Optional[date] = None,
+                 db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                 _: Actor = Depends(require("head", "ops"))):
+    """참가자별 전체 이력(사전 질문·설문·참석)으로 누적 관심사 프로필 생성·저장. LLM 실패 시 이전 결과 유지."""
+    return service.run_profiles(db, src, participant_id, send_date)
+
+
+@router.get("/interest-profiles")
+def list_profiles(needs_review: Optional[bool] = None, interest_id: Optional[str] = None,
+                  db: Session = Depends(get_db), _: Actor = Depends(require("head", "ops"))):
+    return [{"participant_id": r.participant_id, "primary_interest_id": r.primary_interest_id,
+             "requires_review": r.requires_review, "llm_failed": r.llm_failed, "updated_at": r.updated_at.isoformat()}
+            for r in service.list_profiles(db, needs_review=needs_review, interest_id=interest_id)]
+
+
+@router.get("/interest-profiles/{participant_id}")
+def get_profile(participant_id: str, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    """근거 기록 ID·원문 인용·집계 수치 포함. 영업팀장은 인계 대상만 (FR-175·191)."""
+    if actor.role == "sales":
+        from app.modules.sales.models import SalesHandoff
+        if not db.scalar(select(SalesHandoff).where(SalesHandoff.participant_id == participant_id)):
+            raise HTTPException(403, "영업팀장은 영업 인계 대상만 조회할 수 있습니다")
+    r = service.get_profile(db, participant_id)
+    if not r:
+        raise HTTPException(404, "누적 관심사 프로필이 없습니다 (POST /api/interest-profiles/run 먼저)")
+    return r.profile

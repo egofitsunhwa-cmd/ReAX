@@ -47,6 +47,13 @@ python -m evaluation.evaluators.eval_interest
 | `GET /api/interests/{pid}/{event}` | 전체 (영업팀장은 인계 대상만) | FR-042, FR-175·191 |
 | `PATCH /api/interests/{pid}/{event}` | 본부장·운영 | FR-043 수정 + 이력, 추천 글 재계산 |
 | `GET /api/interests/unmet` | 본부장·운영 | FR-051 미충족 관심사, 새 주제 제안 |
+| `POST /api/interest-profiles/run?participant_id&send_date` | 본부장·운영 | 참가자별 **누적** 관심사 프로필 생성·저장 (사전 질문·설문·참석 이력 전체). LLM 실패 시 이전 정상 결과 유지 |
+| `GET /api/interest-profiles?needs_review&interest_id` | 본부장·운영 | 프로필 목록 (검토 필요·핵심 관심사 ID 필터) |
+| `GET /api/interest-profiles/{pid}` | 전체 (영업팀장은 인계 대상만) | 관심사별 근거(기록 ID·원문 인용·행사)·질문/설문 수·반복 여부·날짜 간격·참석 수·도입 의향(Q6)·연락 희망(Q7) |
+
+누적 프로필은 점수 없이 기록 수와 근거 유형(`explicit`/`inferred`)만 낸다. 질문 제출일이 없어 행사일을 대리 날짜로 쓰며 `date_basis` 로 표시한다.
+수치는 LLM이 아니라 코드가 검증된 근거에서 계산한다. 근거의 기록 ID·인용문이 원문과 맞지 않으면 제외한다.
+LLM 연결: 저장소 `.env` 의 `OPENAI_API_KEY` 를 자동으로 읽는다 (`REAX_DISABLE_LLM=1` 이면 사용 안 함, 모델은 `REAX_LLM_MODEL`).
 | `POST /api/drafts/generate` `{kind, event_id | issue_date}` | 본부장·운영 | FR-057 감사, FR-064 맞춤, FR-076 정기 |
 | `GET /api/drafts?kind&event_id&status&issue_date` | 본부장·운영 | 상태: `ready` `needs_answer` `blocked` `excluded` |
 | `GET /api/drafts/{id}/preview` | 본부장·운영 | FR-098 수신자·제목·본문·링크·발신 명의 (개인정보 결합 NFR-006) |

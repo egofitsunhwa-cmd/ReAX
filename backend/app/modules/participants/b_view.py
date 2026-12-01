@@ -40,6 +40,7 @@ class ParticipantView:
                 response_id=str(r.response_id), desired_topic=r.desired_topic, helpful_content=raw.get("q4"),
                 adoption_intent=r.adoption_intent, contact_requested=r.contact_requested)
         stmt = (select(event_participations.c.event_id, event_participations.c.attendance_status,
+                       event_participations.c.participation_id,
                        event_participations.c.pre_event_question, participants)
                 .join(participants, participants.c.participant_id == event_participations.c.participant_id))
         self.rows: list[ParticipantContext] = []
@@ -47,7 +48,7 @@ class ParticipantView:
             pid, ev = str(r.participant_id), self.events[r.event_id]
             q = (r.pre_event_question or "").strip() or None
             self.rows.append(ParticipantContext(
-                participant_id=pid, event_id=r.event_id, event_name=ev.name, event_type=ev.event_type,
+                participant_id=pid, event_id=r.event_id, participation_id=str(r.participation_id), event_name=ev.name, event_type=ev.event_type,
                 event_date=ev.event_date, name=r.name, email=r.normalized_email,
                 company=r.company_name_raw or r.company_name_normalized or "", job_title=r.job_title,
                 attended=ATTEND.get(r.attendance_status), marketing_consent=CONSENT.get(consent.get((r.event_id, pid))),

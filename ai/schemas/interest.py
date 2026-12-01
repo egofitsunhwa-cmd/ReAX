@@ -44,6 +44,7 @@ class ParticipantContext(BaseModel):
     """A → B 입력. 행사 참여 1건 단위."""
     participant_id: str
     event_id: str
+    participation_id: Optional[str] = None     # 신청 기록 ID (사전 질문의 근거 기록 ID로 사용)
     event_name: str
     event_type: str
     event_date: date
@@ -103,3 +104,6 @@ class InterestResult(BaseModel):
     needs_review: bool = Field(description="담당자 확인 필요 여부 (분류 불가·LLM 미사용 등)")
     review_reasons: list[str] = []
     new_topic_suggestion: Optional[str] = None
+    specific_interest: Optional[str] = Field(default=None, description='세부 관심사(개인의 구체적 질문 요지)')
+    purpose: Optional[str] = Field(default=None, description='관심 목적(어떤 정보를 원하는지)')
+    llm_failed: bool = Field(default=False, description='LLM이 필요했지만 사용할 수 없었음 → 저장 시 기존 결과를 덮어쓰지 않음')
