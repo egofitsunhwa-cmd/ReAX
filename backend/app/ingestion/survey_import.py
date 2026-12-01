@@ -4,6 +4,8 @@ import re
 from collections import Counter
 from datetime import datetime
 from uuid import uuid4
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile
 from zoneinfo import ZoneInfo
 
 from app.db.schema import (
@@ -15,6 +17,7 @@ from app.db.schema import (
 )
 from app.ingestion.event_roster import cell_text, workbook_rows
 from app.modules.participants.merges import lock_participants
+from openpyxl.utils.exceptions import InvalidFileException
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -35,11 +38,18 @@ ADOPTION = {"": None, "예": "yes", "검토 중": "considering", "아니오": "n
 CONTACT = {"": None, "예": True, "아니오": False}
 
 
-def import_survey_workbook(engine, path):
-    rows = workbook_rows(path, SHEET_HEADERS, sheet_name="응답")
+class SurveyValidationError(ValueError):
+    def __init__(self, message, row=None):
+        super().__init__(message)
+        self.row = row
+
+
+def import_survey_workbook(engine, source, *, source_name=None):
+    name = source_name or source.name
+    rows = workbook_rows(source, SHEET_HEADERS, sheet_name="응답", source_name=name)
     entries = (
         (
-            f"{path.name} {number}행",
+            number,
             None,
             values[0],
             values[1],
@@ -47,7 +57,16 @@ def import_survey_workbook(engine, path):
         )
         for number, values in rows
     )
-    return _import_responses(engine, "file", entries)
+    try:
+        return _import_responses(engine, "file", entries, name)
+    except SurveyValidationError:
+        raise
+    except (BadZipFile, InvalidFileException, KeyError, OSError, ParseError) as exc:
+        raise SurveyValidationError(
+            f"{name}: 엑셀 통합 문서를 읽을 수 없습니다."
+        ) from exc
+    except ValueError as exc:
+        raise SurveyValidationError(str(exc)) from exc
 
 
 def sync_simulated_sheet(engine, path):
@@ -56,7 +75,7 @@ def sync_simulated_sheet(engine, path):
         raise ValueError("가상 시트는 응답 객체로 이루어진 JSON 배열이어야 합니다.")
     entries = (
         (
-            f"{path.name} {index}번째 응답",
+            index,
             row.get("response_id"),
             row.get("event_id"),
             row.get("responded_at"),
@@ -64,16 +83,16 @@ def sync_simulated_sheet(engine, path):
         )
         for index, row in enumerate(rows, start=1)
     )
-    return _import_responses(engine, "simulated_sheet", entries)
+    return _import_responses(engine, "simulated_sheet", entries, path.name)
 
 
-def _import_responses(engine, source_type, entries):
+def _import_responses(engine, source_type, entries, source_name):
     counts = {"inserted": 0, "duplicates": 0, "contact_check": 0}
     occurrences = Counter()
     with engine.begin() as conn:
         lock_participants(conn)
         event_ids = set(conn.scalars(select(events.c.event_id)))
-        for location, source_id, raw_event, raw_timestamp, answers in entries:
+        for row, source_id, raw_event, raw_timestamp, answers in entries:
             try:
                 values = _normalize_response(raw_event, raw_timestamp, answers)
                 event_id = values["event_id"]
@@ -90,7 +109,10 @@ def _import_responses(engine, source_type, entries):
                 elif not isinstance(source_id, str) or not source_id.strip():
                     raise ValueError("가상 시트 응답 ID가 필요합니다.")
             except ValueError as exc:
-                raise ValueError(f"{location}: {exc}") from exc
+                location = f"{row}행" if source_type == "file" else f"{row}번째 응답"
+                raise SurveyValidationError(
+                    f"{source_name} {location}: {exc}", row
+                ) from exc
 
             participant_id, link_issue = _resolve_participant(
                 conn, event_id, values["respondent_email"]

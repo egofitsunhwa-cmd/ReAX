@@ -1,8 +1,8 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 AttendanceStatus = Literal["attended", "absent", "unknown"]
 ConsentStatus = Literal["opted_in", "opted_out", "unknown"]
@@ -96,3 +96,49 @@ class RosterImportResult(BaseModel):
     updated: int
     unchanged: int
     event: EventDetail
+
+
+class SurveyImportResult(BaseModel):
+    inserted: int
+    duplicates: int
+    contact_check: int
+
+
+class ContactCheckItem(BaseModel):
+    response_id: UUID
+    event_id: str
+    responded_at: datetime
+    desired_topic: str | None
+    adoption_intent: AdoptionIntent | None
+    source_type: Literal["file", "simulated_sheet"]
+    link_issue: Literal["missing_email"]
+    status: Literal["연락처 확인 필요"]
+
+
+class FieldNoteCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    commitment: str | None = None
+
+
+class MergeCandidateParticipant(Attendee):
+    company_name_normalized: str
+
+
+class MergeCandidate(BaseModel):
+    status: Literal["확인 필요"]
+    participants: tuple[MergeCandidateParticipant, MergeCandidateParticipant]
+
+
+class ParticipantMergeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    first_id: UUID
+    second_id: UUID
+    keep_representative_event_records: bool = False
+
+
+class ParticipantMergeResult(BaseModel):
+    participant_id: UUID
+    previous_participant_id: UUID

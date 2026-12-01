@@ -57,6 +57,10 @@ def contact_review_queue(conn, event_id=None):
     ]
 
 
+class FieldNoteParticipantNotFound(ValueError):
+    pass
+
+
 def add_field_note(
     engine, event_id, participant_id, author_id, message, commitment=None
 ):
@@ -78,7 +82,9 @@ def add_field_note(
             )
         )
         if participation_id is None:
-            raise ValueError("해당 행사에 등록된 참가자 ID가 필요합니다.")
+            raise FieldNoteParticipantNotFound(
+                "해당 행사에 등록된 참가자 ID가 필요합니다."
+            )
         note = (
             conn.execute(
                 field_notes.insert()

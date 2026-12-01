@@ -43,9 +43,29 @@ def merge_candidates(conn):
     ]
 
 
+class MergeCandidateNotFound(ValueError):
+    pass
+
+
+class InvalidMergeCandidate(ValueError):
+    pass
+
+
+class OverlappingEventRecords(ValueError):
+    def __init__(self, event_id, representative_id):
+        self.event_id = event_id
+        self.representative_id = representative_id
+        super().__init__(
+            f"{event_id}: 같은 행사 이력이 있습니다. 대표 프로필의 참석·질문·동의 기록을 "
+            "유지할지 확인해 주세요."
+        )
+
+
 def merge_participants(
     engine, first_id, second_id, *, keep_representative_event_records=False
 ):
+    if first_id == second_id:
+        raise InvalidMergeCandidate("서로 다른 두 참가자 ID가 필요합니다.")
     with engine.begin() as conn:
         lock_participants(conn)
         profiles = (
@@ -60,7 +80,7 @@ def merge_participants(
             .all()
         )
         if len(profiles) != 2:
-            raise ValueError("확인 목록의 서로 다른 두 참가자 ID가 필요합니다.")
+            raise MergeCandidateNotFound("두 참가자 프로필을 모두 찾을 수 없습니다.")
         keeper, previous = profiles
         company = keeper["company_name_normalized"]
         if (
@@ -68,7 +88,7 @@ def merge_participants(
             or previous["company_name_normalized"] != company
             or previous["name"] != keeper["name"]
         ):
-            raise ValueError(
+            raise InvalidMergeCandidate(
                 "이름과 정규화 회사명이 일치하는 후보만 병합할 수 있습니다."
             )
         keeper_id, previous_id = keeper["participant_id"], previous["participant_id"]
@@ -133,10 +153,7 @@ def _move_event_records(
             is not None
         )
         if overlapping_event and not keep_representative_event_records:
-            raise ValueError(
-                f"{event_id}: 같은 행사 이력이 있습니다. 참석·질문·동의 기록을 확인한 뒤 "
-                "--keep-representative-event-records로 대표 프로필의 행사 기록을 선택해 주세요."
-            )
+            raise OverlappingEventRecords(event_id, keeper_id)
         response_ids = (
             conn.execute(
                 survey_responses.update()
