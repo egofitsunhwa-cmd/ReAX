@@ -5,13 +5,15 @@ from typing import Annotated
 from uuid import UUID
 
 from app.db.schema import events
+from app.ingestion.event_roster import RosterValidationError, load_roster, save_roster
+from app.modules.participants.merges import lock_participants
 from app.modules.participants.queries import (
     event_attendees,
     event_summary,
     participant_detail,
 )
-from app.read_models import Attendee, EventDetail, ParticipantDetail
-from fastapi import Depends, FastAPI, HTTPException, Request
+from app.read_models import Attendee, EventDetail, ParticipantDetail, RosterImportResult
+from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from sqlalchemy import Connection, create_engine, select
 
 
@@ -61,3 +63,37 @@ def read_participant(participant_id: UUID, conn: Database):
     if result is None:
         raise HTTPException(status_code=404, detail="Participant not found.")
     return result
+
+
+@app.post(
+    "/api/events/{event_id}/roster",
+    response_model=RosterImportResult,
+    responses={
+        404: {"description": "Event not found"},
+        415: {"description": "Expected an XLSX file"},
+    },
+)
+def upload_roster(event_id: str, file: UploadFile, conn: Database):
+    filename = file.filename or "upload"
+    if not filename.lower().endswith(".xlsx"):
+        raise HTTPException(
+            status_code=415, detail=".xlsx 명단 파일을 업로드해 주세요."
+        )
+    try:
+        with conn.begin():
+            if (
+                conn.scalar(
+                    select(events.c.event_id).where(events.c.event_id == event_id)
+                )
+                is None
+            ):
+                raise HTTPException(status_code=404, detail="Event not found.")
+            roster = load_roster(file.file, source_name=filename)
+            lock_participants(conn)
+            counts = save_roster(conn, event_id, roster, filename)
+            return {**counts, "event": event_summary(conn, event_id)}
+    except RosterValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": str(exc), "row": exc.row},
+        ) from exc

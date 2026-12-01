@@ -86,3 +86,11 @@ class ParticipantDetail(Attendee):
     survey_responses: list[SurveySummary]
     historical_contacts: list[HistoricalContact]
     field_notes: list[FieldNote]
+
+
+class RosterImportResult(BaseModel):
+    processed: int
+    inserted: int
+    updated: int
+    unchanged: int
+    event: EventDetail
