@@ -69,7 +69,9 @@ def main():
     parser = argparse.ArgumentParser(
         description="ReAx 로컬 개발 DB에 데모 데이터를 적재합니다."
     )
-    parser.add_argument("--data-dir", type=Path, default=ROOT / "가상데이터")
+    parser.add_argument(
+        "--data-dir", type=Path, default=ROOT / "data" / "raw" / "가상데이터"
+    )
     args = parser.parse_args()
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
