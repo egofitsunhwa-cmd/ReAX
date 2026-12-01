@@ -1,6 +1,8 @@
 import re
 from datetime import date, datetime
 from uuid import uuid4
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile
 
 from app.db.schema import (
     consent_records,
@@ -11,7 +13,8 @@ from app.db.schema import (
 )
 from app.modules.participants.merges import lock_participants
 from openpyxl import load_workbook
-from sqlalchemy import func, or_, select
+from openpyxl.utils.exceptions import InvalidFileException
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
 ROSTER_HEADERS = (
@@ -30,18 +33,28 @@ CONSENT = dict.fromkeys(("동의", "Y", "예"), "opted_in") | dict.fromkeys(
 COMPANY_MARKER = re.compile(r"\(주\)|㈜|주식회사")
 
 
-def workbook_rows(path, *header_options, sheet_name=None):
-    workbook = load_workbook(path, read_only=True, data_only=True)
+class RosterValidationError(ValueError):
+    def __init__(self, message, row=None):
+        super().__init__(message)
+        self.row = row
+
+
+def workbook_rows(source, *header_options, sheet_name=None, source_name=None):
+    name = source_name or source.name
+    workbook = load_workbook(source, read_only=True, data_only=True)
     try:
         if sheet_name is not None and sheet_name not in workbook.sheetnames:
-            raise ValueError(f"{path.name}: {sheet_name} 시트를 찾을 수 없습니다.")
-        rows = (workbook[sheet_name] if sheet_name else workbook.active).values
+            raise ValueError(f"{name}: {sheet_name} 시트를 찾을 수 없습니다.")
+        worksheet = workbook[sheet_name] if sheet_name else workbook.active
+        if worksheet is None:
+            raise ValueError(f"{name}: 읽을 수 있는 워크시트가 없습니다.")
+        rows = worksheet.values
         headers = next(rows, ())
         columns = next(
             (option for option in header_options if set(option) <= set(headers)), None
         )
         if columns is None:
-            raise ValueError(f"{path.name}: 지원되는 양식의 필수 열을 확인해 주세요.")
+            raise ValueError(f"{name}: 지원되는 양식의 필수 열을 확인해 주세요.")
         for row_number, row in enumerate(rows, start=2):
             if any(value is not None for value in row):
                 record = dict(zip(headers, row, strict=True))
@@ -83,19 +96,42 @@ def load_event(path, event_id):
     }
 
 
-def load_roster(path):
+def load_roster(source, *, source_name=None):
+    name = source_name or source.name
+    try:
+        return _parse_roster(source, name)
+    except RosterValidationError:
+        raise
+    except (BadZipFile, InvalidFileException, KeyError, OSError, ParseError) as exc:
+        raise RosterValidationError(
+            f"{name}: 엑셀 통합 문서를 읽을 수 없습니다."
+        ) from exc
+    except ValueError as exc:
+        raise RosterValidationError(str(exc)) from exc
+
+
+def _parse_roster(source, source_name):
     roster = {}
-    for row_number, row in workbook_rows(path, *ROSTER_HEADERS):
+    for row_number, row in workbook_rows(
+        source, *ROSTER_HEADERS, source_name=source_name
+    ):
         name, company, title, email, question, attendance, consent = map(cell_text, row)
         normalized_email = email.lower()
-        location = f"{path.name} {row_number}행"
+        location = f"{source_name} {row_number}행"
         if not name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-            raise ValueError(f"{location}: 이름 또는 이메일이 유효하지 않습니다.")
+            raise RosterValidationError(
+                f"{location}: 이름 또는 이메일이 유효하지 않습니다.", row_number
+            )
         if normalized_email in roster:
-            raise ValueError(f"{location}: 동일한 이메일이 명단에 여러 번 나옵니다.")
+            raise RosterValidationError(
+                f"{location}: 동일한 이메일이 명단에 여러 번 나옵니다.", row_number
+            )
         if attendance not in ATTENDANCE or consent not in CONSENT:
-            raise ValueError(f"{location}: 참석 또는 수신 동의 값이 유효하지 않습니다.")
+            raise RosterValidationError(
+                f"{location}: 참석 또는 수신 동의 값이 유효하지 않습니다.", row_number
+            )
         roster[normalized_email] = (
+            row_number,
             {
                 "name": name,
                 "email": email,
@@ -111,7 +147,7 @@ def load_roster(path):
             {"consent_status": CONSENT[consent], "raw_value": consent},
         )
     if not roster:
-        raise ValueError(f"{path.name}: 등록할 참가자가 없습니다.")
+        raise RosterValidationError(f"{source_name}: 등록할 참가자가 없습니다.")
     return roster
 
 
@@ -129,57 +165,73 @@ def import_roster(engine, event_file, roster_file, event_id, event_details):
                 set_={key: value for key, value in event.items() if key != "event_id"},
             )
         )
-        imported_ids = set()
-        for email, (profile, participation, consent) in sorted(
-            roster.items(), key=lambda item: item[0]
-        ):
-            participant_id = conn.execute(
-                select(participant_email_aliases.c.participant_id).where(
-                    participant_email_aliases.c.normalized_email == email
-                )
-            ).scalar_one_or_none()
-            if participant_id is None:
-                participant_id = upsert_profile(conn, profile)
-            elif (
-                conn.execute(
-                    select(event_participations.c.participation_id).where(
-                        event_participations.c.event_id == event_id,
-                        event_participations.c.participant_id == participant_id,
-                    )
-                ).scalar_one_or_none()
-                is not None
-            ):
-                continue
-            if participant_id in imported_ids:
-                raise ValueError(
-                    f"{roster_file.name}: 병합된 참가자의 명단 행이 중복됩니다."
-                )
-            imported_ids.add(participant_id)
-            identity = {"event_id": event_id, "participant_id": participant_id}
-            for table, values in (
-                (event_participations, participation),
-                (consent_records, consent),
-            ):
-                conn.execute(
-                    insert(table)
-                    .values(
-                        **identity,
-                        **values,
-                        **(
-                            {"participation_id": uuid4()}
-                            if table is event_participations
-                            else {}
-                        ),
-                    )
-                    .on_conflict_do_update(
-                        index_elements=[table.c.event_id, table.c.participant_id],
-                        set_=values,
-                    )
-                )
+        save_roster(conn, event_id, roster, roster_file.name)
     return event
 
 
-def upsert_profile(conn, profile):
+def save_roster(conn, event_id, roster, source_name):
+    counts = {"processed": len(roster), "inserted": 0, "updated": 0, "unchanged": 0}
+    event_date = conn.scalar(
+        select(events.c.event_date).where(events.c.event_id == event_id)
+    )
+    imported_ids = set()
+    for email, (row_number, profile, participation, consent) in sorted(roster.items()):
+        participant_id = conn.scalar(
+            select(participant_email_aliases.c.participant_id).where(
+                participant_email_aliases.c.normalized_email == email
+            )
+        )
+        is_alias = participant_id is not None
+        profile_changed = False
+        if not is_alias:
+            participant_id, profile_changed = upsert_profile(
+                conn, profile, event_date, event_id
+            )
+        identity = {"event_id": event_id, "participant_id": participant_id}
+        existing = conn.scalar(
+            select(event_participations.c.participation_id).filter_by(**identity)
+        )
+        if is_alias and existing is not None:
+            counts["unchanged"] += 1
+            continue
+        if participant_id in imported_ids:
+            raise RosterValidationError(
+                f"{source_name} {row_number}행: 병합된 참가자의 명단 행이 중복됩니다.",
+                row_number,
+            )
+        imported_ids.add(participant_id)
+        participation_changed = _save_roster_record(
+            conn,
+            event_participations,
+            identity,
+            participation,
+            participation_id=uuid4(),
+        )
+        consent_changed = _save_roster_record(conn, consent_records, identity, consent)
+        if existing is None:
+            counts["inserted"] += 1
+        elif profile_changed or participation_changed or consent_changed:
+            counts["updated"] += 1
+        else:
+            counts["unchanged"] += 1
+    return counts
+
+
+def _save_roster_record(conn, table, identity, values, **insert_only):
+    statement = insert(table).values(**identity, **values, **insert_only)
+    result = conn.scalar(
+        statement.on_conflict_do_update(
+            index_elements=[table.c.event_id, table.c.participant_id],
+            set_=values,
+            where=or_(
+                *(table.c[key].is_distinct_from(value) for key, value in values.items())
+            ),
+        ).returning(table.c.participant_id)
+    )
+    return result is not None
+
+
+def upsert_profile(conn, profile, event_date, event_id):
     upsert = insert(participants).values(participant_id=uuid4(), **profile)
     changed = or_(
         *(
@@ -187,6 +239,15 @@ def upsert_profile(conn, profile):
             for key, value in profile.items()
             if key != "normalized_email"
         )
+    )
+    has_later_participation = (
+        select(event_participations.c.participation_id)
+        .join(events)
+        .where(
+            event_participations.c.participant_id == participants.c.participant_id,
+            tuple_(events.c.event_date, events.c.event_id) > (event_date, event_id),
+        )
+        .exists()
     )
     participant_id = conn.execute(
         upsert.on_conflict_do_update(
@@ -199,13 +260,14 @@ def upsert_profile(conn, profile):
                 },
                 "updated_at": func.now(),
             },
-            where=changed,
+            where=changed & ~has_later_participation,
         ).returning(participants.c.participant_id)
     ).scalar_one_or_none()
-    if participant_id is None:
+    profile_changed = participant_id is not None
+    if not profile_changed:
         participant_id = conn.execute(
             participants.select()
             .with_only_columns(participants.c.participant_id)
             .where(participants.c.normalized_email == profile["normalized_email"])
         ).scalar_one()
-    return participant_id
+    return participant_id, profile_changed

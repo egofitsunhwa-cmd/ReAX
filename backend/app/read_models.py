@@ -1,0 +1,96 @@
+from datetime import date, datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel
+
+AttendanceStatus = Literal["attended", "absent", "unknown"]
+ConsentStatus = Literal["opted_in", "opted_out", "unknown"]
+AdoptionIntent = Literal["yes", "considering", "no"]
+
+
+class EventDetail(BaseModel):
+    event_id: str
+    name: str
+    event_type: str
+    event_date: date
+    ended_at: datetime | None
+    materials_url: str | None
+    survey_url: str | None
+    reported_application_count: int | None
+    reported_attendance_count: int | None
+    applications: int
+    attended: int
+    absent: int
+    unknown: int
+
+
+class Attendee(BaseModel):
+    participant_id: UUID
+    name: str
+    email: str
+
+
+class Participation(BaseModel):
+    participation_id: UUID
+    event_id: str
+    event_name: str
+    event_date: date
+    participant_id: UUID
+    attendance_status: AttendanceStatus
+    pre_event_question: str | None
+    consent_status: ConsentStatus | None
+    consent_raw_value: str | None
+
+
+class SurveySummary(BaseModel):
+    response_id: UUID
+    event_id: str
+    responded_at: datetime
+    desired_topic: str | None
+    adoption_intent: AdoptionIntent | None
+    contact_requested: bool | None
+
+
+class HistoricalContact(BaseModel):
+    contact_id: UUID
+    event_id: str
+    contact_date: date
+    method: str
+    message: str
+    outcome: str
+    author_id: str | None
+
+
+class FieldNote(BaseModel):
+    note_id: UUID
+    event_id: str
+    participant_id: UUID
+    author_id: str
+    recorded_at: datetime
+    message: str
+    commitment: str | None
+
+
+class ParticipantDetail(Attendee):
+    company_name_raw: str | None
+    company_name_normalized: str | None
+    job_title: str | None
+    company_size: str | None
+    acquisition_source: str | None
+    updated_at: datetime
+    current_consent: ConsentStatus | None
+    consent_conflict: bool
+    consent_event_id: str | None
+    participations: list[Participation]
+    survey_responses: list[SurveySummary]
+    historical_contacts: list[HistoricalContact]
+    field_notes: list[FieldNote]
+
+
+class RosterImportResult(BaseModel):
+    processed: int
+    inserted: int
+    updated: int
+    unchanged: int
+    event: EventDetail
