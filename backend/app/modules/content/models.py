@@ -1,0 +1,58 @@
+"""발행 글 · 관심사 결과 · 관심사 수정 이력."""
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Optional
+
+from sqlalchemy import Index, Uuid, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.orm import Base, now
+
+
+class Article(Base):
+    """FR-044·045·056 발행 글 메타데이터. 본문은 없고 제목·주제·대상 독자·발행일·링크·채널만 관리."""
+    __tablename__ = "articles"
+    article_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    published_at: Mapped[date] = mapped_column(Date)
+    channel: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(300))
+    topic: Mapped[str] = mapped_column(String(64))
+    audience: Mapped[str] = mapped_column(String(64))
+    url: Mapped[str] = mapped_column(String(500))
+    # active | needs_check (발행일이 기준일보다 미래 등 날짜가 이상한 글, FR-194: 확인 전 추천 제외)
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    status_reason: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class InterestRecord(Base):
+    """FR-041 관심사 저장 (+ 근거 FR-042, 추천 FR-049, 도입 의도 FR-129·130 신호)."""
+    __tablename__ = "interest_records"
+    __table_args__ = (Index("ix_interest_records_event_id", "event_id"), UniqueConstraint("participant_id", "event_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    participant_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), ForeignKey("participants.participant_id"))
+    event_id: Mapped[str] = mapped_column(Text, ForeignKey("events.event_id"))
+    primary_topic: Mapped[str] = mapped_column(String(64))
+    tags: Mapped[list] = mapped_column(JSONB, default=list)
+    adoption: Mapped[dict] = mapped_column(JSONB, default=dict)
+    recommendation: Mapped[dict] = mapped_column(JSONB, default=dict)
+    engine: Mapped[str] = mapped_column(String(16))
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
+    review_reasons: Mapped[list] = mapped_column(JSONB, default=list)
+    new_topic_suggestion: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    edited_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)   # 담당자 수정 시 재분석이 덮어쓰지 않음
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class InterestEdit(Base):
+    """FR-043 관심사 수정 이력."""
+    __tablename__ = "interest_edits"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    record_id: Mapped[int] = mapped_column(ForeignKey("interest_records.id"))
+    before_topic: Mapped[str] = mapped_column(String(64))
+    after_topic: Mapped[str] = mapped_column(String(64))
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    editor: Mapped[str] = mapped_column(String(64))
+    edited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

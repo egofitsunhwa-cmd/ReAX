@@ -1,0 +1,184 @@
+"""발행 글 등록·검색, 관심사 분석 실행·조회·수정, 미충족 관심사."""
+from __future__ import annotations
+
+import app.core.config  # noqa: F401  (저장소 최상위를 sys.path 에 추가해 ai 패키지를 불러옴)
+
+from collections import Counter, defaultdict
+from datetime import date
+from typing import Optional
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ai.agents.interest_agent import InterestAgent
+from ai.clients.llm import LLMClient
+from ai.context.loader import load_articles
+from ai.context.reference import load_reference, normalize_text
+from ai.schemas.interest import Article as AIArticle, UNCLASSIFIED
+from app.core.config import DATA_DIR, as_of
+from app.modules.content.models import Article, InterestEdit, InterestRecord
+from app.modules.participants.b_view import ParticipantView
+
+
+# ---------------------------------------------------------------- 발행 글
+def _date_check(published_at: date) -> tuple[str, Optional[str]]:
+    if published_at > as_of():
+        return "needs_check", f"발행일 {published_at}이 기준일 {as_of()}보다 미래 — 확인 전 추천 제외 (FR-194)"
+    return "active", None
+
+
+def seed_articles(db: Session) -> int:
+    n = 0
+    for a in load_articles(DATA_DIR):
+        if db.get(Article, a.article_id):
+            continue
+        status, reason = _date_check(a.published_at)
+        db.add(Article(article_id=a.article_id, published_at=a.published_at, channel=a.channel, title=a.title,
+                       topic=a.topic, audience=a.audience, url=a.url, status=status, status_reason=reason))
+        n += 1
+    db.commit()
+    return n
+
+
+def create_article(db: Session, *, title: str, topic: str, audience: str, channel: str, url: str,
+                   published_at: date) -> Article:
+    """FR-056 신규 글 등록. 주제가 분류 체계에 없으면 등록은 하되 확인 대상으로 둔다."""
+    ids = [int(a[1:]) for a in db.scalars(select(Article.article_id)) if a[1:].isdigit()]
+    status, reason = _date_check(published_at)
+    if topic not in load_reference().topic_names and topic not in load_reference().non_interest_topics:
+        status, reason = "needs_check", f"분류 체계에 없는 주제 '{topic}' — interest_taxonomy.json 추가 여부 확인"
+    art = Article(article_id=f"A{(max(ids) if ids else 0) + 1:02d}", published_at=published_at, channel=channel,
+                  title=title.strip(), topic=topic, audience=audience, url=url, status=status, status_reason=reason)
+    db.add(art)
+    db.commit()
+    return art
+
+
+def search_articles(db: Session, *, q: Optional[str] = None, topic: Optional[str] = None,
+                    audience: Optional[str] = None, channel: Optional[str] = None,
+                    date_from: Optional[date] = None, date_to: Optional[date] = None,
+                    include_needs_check: bool = False) -> list[Article]:
+    """FR-044 검색 / FR-056 발행 기간별 조회."""
+    stmt = select(Article).order_by(Article.published_at.desc())
+    if topic:
+        stmt = stmt.where(Article.topic == topic)
+    if audience:
+        stmt = stmt.where(Article.audience == audience)
+    if channel:
+        stmt = stmt.where(Article.channel == channel)
+    if date_from:
+        stmt = stmt.where(Article.published_at >= date_from)
+    if date_to:
+        stmt = stmt.where(Article.published_at <= date_to)
+    if not include_needs_check:
+        stmt = stmt.where(Article.status == "active")
+    rows = list(db.scalars(stmt))
+    if q:
+        nq = normalize_text(q)
+        rows = [a for a in rows if nq in normalize_text(a.title) or nq in normalize_text(a.topic)]
+    return rows
+
+
+def active_ai_articles(db: Session) -> list[AIArticle]:
+    return [AIArticle(article_id=a.article_id, published_at=a.published_at, channel=a.channel, title=a.title,
+                      topic=a.topic, audience=a.audience, url=a.url)
+            for a in db.scalars(select(Article).where(Article.status == "active"))]
+
+
+# ---------------------------------------------------------------- 관심사
+def build_agent(db: Session, send_date: Optional[date] = None) -> InterestAgent:
+    """답변 모음에서 승인된 질문을 확인 캐시로 넣어 에이전트를 만든다 (FR-195)."""
+    from app.modules.communications.models import AnswerEntry
+    ref = load_reference()
+    ref.known_path = None                       # 파일이 아니라 DB(답변 모음)가 원본
+    ref.known_questions = {}
+    for a in db.scalars(select(AnswerEntry).where(AnswerEntry.status == "approved", AnswerEntry.topic.is_not(None))):
+        ref.known_questions[a.question_norm] = {"topic": a.topic, "article_id": a.article_id,
+                                                "answer_status": "글로 안내 가능"}
+    return InterestAgent(ref, active_ai_articles(db), send_date or as_of(), llm=LLMClient())
+
+
+def run_interests(db: Session, src: ParticipantView, event_id: Optional[str] = None,
+                  send_date: Optional[date] = None) -> dict:
+    agent = build_agent(db, send_date)
+    stats = Counter()
+    for ctx in src.for_event(event_id):
+        r = agent.run(ctx)
+        rec = db.scalar(select(InterestRecord).where(InterestRecord.participant_id == ctx.participant_id,
+                                                     InterestRecord.event_id == ctx.event_id))
+        if rec and rec.edited_by:               # 담당자가 고친 관심사는 유지, 추천만 갱신하지 않음
+            stats["kept_manual"] += 1
+            continue
+        data = dict(primary_topic=r.primary_topic, tags=[t.model_dump() for t in r.tags],
+                    adoption=r.adoption.model_dump(), recommendation=r.recommendation.model_dump(),
+                    engine=r.engine, needs_review=r.needs_review, review_reasons=r.review_reasons,
+                    new_topic_suggestion=r.new_topic_suggestion)
+        if rec:
+            for k, v in data.items():
+                setattr(rec, k, v)
+            stats["updated"] += 1
+        else:
+            db.add(InterestRecord(participant_id=ctx.participant_id, event_id=ctx.event_id, **data))
+            stats["created"] += 1
+        stats["needs_review"] += r.needs_review
+    db.commit()
+    stats["llm"] = int(agent.llm.available)
+    return dict(stats)
+
+
+def get_interest(db: Session, participant_id: str, event_id: str) -> Optional[InterestRecord]:
+    return db.scalar(select(InterestRecord).where(InterestRecord.participant_id == participant_id,
+                                                  InterestRecord.event_id == event_id))
+
+
+def list_interests(db: Session, *, event_id=None, topic=None, needs_review=None) -> list[InterestRecord]:
+    stmt = select(InterestRecord)
+    if event_id:
+        stmt = stmt.where(InterestRecord.event_id == event_id)
+    if topic:
+        stmt = stmt.where(InterestRecord.primary_topic == topic)
+    if needs_review is not None:
+        stmt = stmt.where(InterestRecord.needs_review == needs_review)
+    return list(db.scalars(stmt.order_by(InterestRecord.event_id, InterestRecord.participant_id)))
+
+
+def edit_interest(db: Session, rec: InterestRecord, topic: str, editor: str, note: Optional[str],
+                  src: ParticipantView) -> InterestRecord:
+    """FR-043 담당자 수정. 대표 관심사를 바꾸면 그 주제로 글을 다시 추천한다."""
+    ref = load_reference()
+    if topic not in ref.topic_names:
+        raise ValueError(f"분류 체계에 없는 관심사: {topic}")
+    db.add(InterestEdit(record_id=rec.id, before_topic=rec.primary_topic, after_topic=topic, note=note, editor=editor))
+    from ai.retrieval.content_matcher import recommend
+    ctx = src.get(rec.participant_id, rec.event_id)
+    ref.learn_audience_topics(active_ai_articles(db))
+    rec.primary_topic = topic
+    rec.tags = [{"topic": topic, "source": "pre_question" if ctx and ctx.pre_event_question else "job_title",
+                 "evidence": f"담당자 수정 ({editor})" + (f": {note}" if note else ""), "confidence": 1.0,
+                 "inferred": False}] + [t for t in rec.tags if t["topic"] != topic]
+    if ctx:
+        rec.recommendation = recommend(ctx, topic, active_ai_articles(db), ref, as_of()).model_dump()
+    rec.edited_by, rec.needs_review, rec.review_reasons = editor, False, []
+    db.commit()
+    return rec
+
+
+def unmet_interests(db: Session) -> dict:
+    """FR-051 미충족 관심사: 추천할 글이 없던 관심사 + 에이전트가 제안한 새 주제 (FR-163 콘텐츠 기획 근거)."""
+    no_article = Counter()
+    examples: dict[str, list[str]] = defaultdict(list)
+    suggestions = Counter()
+    for r in db.scalars(select(InterestRecord)):
+        if r.primary_topic != UNCLASSIFIED and not (r.recommendation or {}).get("article_id"):
+            no_article[r.primary_topic] += 1
+        if r.new_topic_suggestion:
+            suggestions[r.new_topic_suggestion] += 1
+        for reason in r.review_reasons or []:
+            if "분류" in reason and len(examples["분류 불가"]) < 5:
+                examples["분류 불가"].append(r.participant_id)
+    covered = {a.topic for a in db.scalars(select(Article).where(Article.status == "active"))}
+    return {
+        "추천 글 없는 관심사": no_article.most_common(),
+        "발행 글이 없는 주제": [t for t in load_reference().topic_names if t not in covered],
+        "새 주제 제안": suggestions.most_common(),
+    }

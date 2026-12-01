@@ -1,0 +1,92 @@
+# B 파트 API · 요구사항 매핑 (담당: 김선화)
+
+관심사 분석 · 발행 글 추천 · 감사/맞춤/격주 콘텐츠 문안 · 글쓰기 기준 · 미리보기/수정 · 영업 인계 목록/결과 입력.
+화면은 아직 없고 API로 제공합니다. (`/docs`에서 바로 호출 가능)
+
+## 실행 (브랜치 `feature/ai-engine`, `feature/data-pipeline` 기반)
+
+```bash
+# 1) 공통 패키지 (README) + B 패키지
+python -m pip install 'alembic==1.20.1' 'SQLAlchemy==2.1.9' 'psycopg[binary]==3.3.9' 'openpyxl>=3.1,<4'
+python -m pip install -r backend/requirements-b.txt
+
+# 2) 로컬 PostgreSQL 빈 DB → A 데이터 적재 → B 데모 생성
+export DATABASE_URL='postgresql+psycopg://reax:local_password@127.0.0.1:5432/reax_demo'
+python scripts/seed_demo_data.py        # 0001~0003 마이그레이션 + 행사·참가자·설문·연락
+python scripts/seed_b_demo.py           # 0004 마이그레이션 + 발행 글·관심사·초안·영업 인계 (--reset-b 로 B만 다시)
+
+# 3) API 서버
+cd backend && uvicorn app.main:app --reload   # http://localhost:8000/docs
+
+# 4) 테스트 (테스트 전용 DB, 이름에 test 필수 — 실행할 때마다 비우고 다시 만듦)
+export TEST_DATABASE_URL='postgresql+psycopg://reax:local_password@127.0.0.1:5432/reax_test'
+python -m pytest ai/tests backend/tests -q
+python -m evaluation.evaluators.eval_interest
+```
+
+| 환경 변수 | 기본값 | 설명 |
+|---|---|---|
+| `DATABASE_URL` | (필수) | 팀 공통 PostgreSQL 접속 주소 |
+| `TEST_DATABASE_URL` | 없음 | API 통합 테스트용 별도 DB. 없으면 해당 테스트는 건너뜀 |
+| `REAX_AS_OF` | `2026-10-01` | 시연 기준일 (NFR-031). 발송 기준일·발행일 검증 |
+| `ANTHROPIC_API_KEY` | 없음 | 있으면 관심사 에이전트·문장 다듬기(LLM) 사용 |
+| `REAX_LLM_MODEL` | `claude-haiku-5-5` | 모델 교체 (NFR-026) |
+
+**권한 헤더**: `X-Role: head | ops | sales`, `X-User: <영문 ID>` (HTTP 헤더는 ASCII만 가능). 인증(FR-169, feature/security)이 붙으면 `backend/app/security/roles.py`의 `get_actor`만 바꿉니다.
+
+**DB 구조**: A의 테이블(`app/db/schema.py`, Core)과 B의 테이블(ORM, `app/modules/{content,communications,sales}/models.py`)이 같은 `metadata`를 씁니다. B 테이블은 `backend/alembic/versions/0004_add_b_part_tables.py`. B는 A의 테이블을 읽기만 합니다 (`app/modules/participants/b_view.py`).
+
+## 엔드포인트
+
+| 메서드 · 경로 | 역할 | 요구사항 |
+|---|---|---|
+| `GET /api/content/articles?q&topic&audience&channel&date_from&date_to` | 전체 | FR-044 검색, FR-045 메타데이터, FR-056 기간별 조회 |
+| `POST /api/content/articles` | 본부장·운영 | FR-056 신규 등록. 미래 발행일·체계 밖 주제는 `needs_check`(추천 제외, FR-194) |
+| `POST /api/interests/run?event_id` | 본부장·운영 | FR-036~041 관심사 분석·저장 (Q-01) |
+| `GET /api/interests?event_id&topic&needs_review` | 본부장·운영 | FR-041·042 근거 포함 |
+| `GET /api/interests/{pid}/{event}` | 전체 (영업팀장은 인계 대상만) | FR-042, FR-175·191 |
+| `PATCH /api/interests/{pid}/{event}` | 본부장·운영 | FR-043 수정 + 이력, 추천 글 재계산 |
+| `GET /api/interests/unmet` | 본부장·운영 | FR-051 미충족 관심사, 새 주제 제안 |
+| `POST /api/drafts/generate` `{kind, event_id | issue_date}` | 본부장·운영 | FR-057 감사, FR-064 맞춤, FR-076 정기 |
+| `GET /api/drafts?kind&event_id&status&issue_date` | 본부장·운영 | 상태: `ready` `needs_answer` `blocked` `excluded` |
+| `GET /api/drafts/{id}/preview` | 본부장·운영 | FR-098 수신자·제목·본문·링크·발신 명의 (개인정보 결합 NFR-006) |
+| `PATCH /api/drafts/{id}` | 본부장·운영 | FR-096 수정 → 정책 재검사, 제품명 자동 교정 |
+| `POST /api/drafts/{id}/regenerate?polish=false` | 본부장·운영 | FR-097 재생성 (polish=true: LLM 다듬기, 위반 시 원문 유지) |
+| `GET /api/drafts/{id}/revisions` | 본부장·운영 | FR-193 수정 이력 |
+| `POST /api/policy/check` | 전체 | FR-095 글쓰기·수신 동의 정책 검사 |
+| `POST /api/answers` · `GET /api/answers` | 운영·영업 작성 | FR-197 답변 작성, FR-196 현장 답변자 |
+| `POST /api/answers/{id}/approve` | 본부장 | FR-197 승인 → FR-195 같은 질문 초안 자동 갱신 |
+| `POST /api/sales/handoffs/build?event_id` | 본부장·운영 | 인계 후보 생성 (**임시 규칙**, 아래 참고) |
+| `GET /api/sales/handoffs?status&priority&event_id&overdue` | 전체 | FR-139 인계 목록 (우선순위·기한 순, 기한 초과 표시) |
+| `GET /api/sales/handoffs/{id}` | 전체 | FR-212 전달 양식 (행사·질문·누가 어떤 답·설문·관심사·추천 글·과거 연락) |
+| `POST /api/sales/handoffs/{id}/results` | **영업팀장만** | FR-140 결과, FR-141 상태, FR-142 후속 약속(담당·기한 필수), FR-176 |
+| `GET /api/sales/handoffs/{id}/results` | 전체 | FR-144 연락 이력 |
+| `PATCH /api/sales/handoffs/{id}/status` | 상태별 | FR-141, FR-214 `영업팀 요청`은 운영 매니저·본부장만 |
+
+## 문안 규칙 구현 위치
+
+| 요구사항 | 구현 |
+|---|---|
+| FR-086 합니다체 · FR-087 호칭 · FR-088 목적 · FR-089 요청 1개 · FR-090 서비스명 · FR-091 과장 · FR-092 재촉 · FR-093 고객사/금액 · FR-094 느낌표·이모지 | `ai/validators/writing_policy.py` + `data/reference/writing_policy.json` |
+| FR-057·058·060·061 감사 메일, FR-198 링크 없으면 승인 불가 | `ai/agents/draft_writer.py::write_thank_you` |
+| FR-064~068 맞춤, FR-065 질문 먼저, FR-066 글 1편, FR-067 도입 안내(동의자만), FR-072 재참석 한 문장, FR-074 본부장 명의, FR-199 미동의자 답변 메일, FR-200 '이 메일에 답장해 주세요' | `write_custom` |
+| FR-052 근거 기반 답변, FR-053 `[담당자 답변 필요]`, FR-054 참고 글 명시, FR-055 없는 글 금지 | `write_custom` + `ai/validators/interest_validator.py` |
+| FR-076·078·080·082·084·203 격주 콘텐츠 (월요일 회차, 직전 2주 글, 최대 3편, 보낸 글 제외, 행사 후기는 그 행사 참석자만), FR-079·081 대상·중복, FR-085 전달 이력 | `write_regular` + `communications/service.py::generate_regular` |
+| FR-036~043·046~051·194 관심사·추천 | `ai/agents/interest_agent.py` (ADR-B01) |
+
+## 가상데이터 실행 결과 (2026-12-01, 규칙만)
+
+| 항목 | 결과 |
+|---|---|
+| 관심사 분석 | 306건, 담당자 확인 필요 102건 (LLM 연결 시 감소 예상) |
+| 감사 메일 | 준비 208 · 승인 불가 42 (E05 설문 링크 없음 → FR-198 확인용으로 비워 둠) |
+| 맞춤 연락 | 질문 있는 참석자 148명 전원 초안 생성. 준비 52 · 담당자 답변 필요 106 · 제외 2 (질문 없는 미동의자) |
+| 격주 콘텐츠 (10/5 회차) | 준비 212 · 제외 4 (맞는 글 없음). 대상 기간 9/21~10/4 발행 4편 |
+| 영업 인계 후보 | 73건 (높음 32 · 보통 41) |
+| 정책 검사 | 준비 상태 초안 472건 전부 통과 |
+
+## 다른 담당과 맞출 것
+
+- **A (참가자·행사)**: `b_view.py`가 A의 테이블(events·participants·event_participations·consent_records·survey_responses·historical_contacts·field_notes)을 읽습니다. 설문은 A가 참가자와 연결한 응답(45건 중 25건)만 씁니다. 행사 자료·설문 링크 컬럼이 비어 있어 `seed_b_demo.py`가 데모 링크를 채웁니다 (`data/fixtures/event_meta.json`, E05 설문은 FR-198 확인용으로 비움). 실제 링크는 A의 행사 등록(FR-016)에서 받아야 합니다.
+- **C (승인·발송·영업 규칙)**: 초안의 `status`(ready/needs_answer/blocked/excluded)를 승인 큐가 이어받습니다. 영업 인계 판정은 `backend/app/rules/sales_rules.py`의 **임시 규칙**(`provisional-B`)이며, 기한(3영업일/7일)도 C 확정 전 값입니다.
+- **확인 필요**: 기존 뉴스레터 구독자 명단(약 1,200명, FR-079·083)은 받지 못해 fixture 2건으로 대신했습니다. 영업팀장의 연락처 열람 범위(FR-191)는 인계 대상의 이메일까지 보여 주는 것으로 가정했습니다.

@@ -1,0 +1,179 @@
+"""관심사 추출 에이전트 (Q-01, FR-036~043·049·053, NFR-014~018).
+
+처리 순서
+ 1. 확인된 질문 캐시(known_questions)에 같은 질문이 있으면 그대로 사용 → LLM 호출 없음
+ 2. 규칙 추출기로 사전 질문·설문 Q5·직함·행사 유형을 판단
+ 3. 규칙이 자신 없는 경우만 LLM 에이전트 호출
+    - 사전 질문 점수가 낮을 때 (새로운 표현의 질문)
+    - 직함이 사전에 없을 때 (새로운 직함)
+    - 추천 글이 질문에 답하는지 애매할 때 (후보 글 목록을 함께 보여 줌)
+ 4. 우선순위(사전 질문 > 설문 Q5 > 직함 > 행사)로 합쳐 대표 관심사 결정
+ 5. 관심사에 맞는 글 한 편 추천, 근거가 없으면 '담당자 답변 필요'
+ 6. 검증기 통과 후 반환. LLM이 없거나 실패하면 '담당자 확인'으로 표시
+
+LLM에는 이름·이메일·회사명을 보내지 않는다 (NFR-004·005). 질문, 직함, 행사 유형, 설문 Q5·Q6만 보낸다.
+"""
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from typing import Optional
+
+from ai.agents.rule_extractor import (QUESTION_CONFIDENT, adoption_signal, tags_from_event, tags_from_question,
+                                      tags_from_survey, tags_from_title)
+from ai.clients.llm import LLMClient
+from ai.context.reference import Reference, normalize_text
+from ai.retrieval.content_matcher import GRAY_NOTE, candidates, recommend
+from ai.schemas.interest import (SOURCE_PRIORITY, UNCLASSIFIED, Article, InterestResult, InterestTag,
+                                 ParticipantContext, Recommendation)
+from ai.validators.interest_validator import validate
+
+PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "interest_extraction_v1.md"
+
+RECORD_INTEREST_TOOL = {
+    "name": "record_interest",
+    "description": "참가자 관심사 분석 결과를 기록한다",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "topics": {"type": "array", "maxItems": 2, "items": {"type": "object", "properties": {
+                "topic": {"type": "string"}, "evidence": {"type": "string"},
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1}},
+                "required": ["topic", "evidence", "confidence"]}},
+            "new_topic_suggestion": {"type": ["string", "null"]},
+            "adoption_signals": {"type": "array", "items": {"type": "string"}},
+            "needs_human_answer": {"type": "boolean"},
+            "title_audience": {"type": ["string", "null"]},
+            "best_article_id": {"type": ["string", "null"]},
+            "reason": {"type": "string"},
+        },
+        "required": ["topics", "needs_human_answer", "reason"],
+    },
+}
+
+
+def _load_prompt() -> tuple[str, str]:
+    text = PROMPT_PATH.read_text(encoding="utf-8")
+    system = text.split("## system", 1)[1].split("## user", 1)[0].strip()
+    user = text.split("## user", 1)[1].strip()
+    return system, user
+
+
+class InterestAgent:
+    def __init__(self, ref: Reference, articles: list[Article], send_date: date, llm: Optional[LLMClient] = None):
+        self.ref = ref
+        self.articles = articles
+        self.send_date = send_date
+        self.llm = llm
+        ref.learn_audience_topics(articles)
+        self._system, self._user_tpl = _load_prompt()
+
+    # --- LLM 단계 -------------------------------------------------------
+    def _ask_llm(self, ctx: ParticipantContext, cands: list[Article]) -> Optional[dict]:
+        if not (self.llm and self.llm.available):
+            return None
+        taxonomy = "\n".join(f"- {t}: {s.get('description', '')}" for t, s in self.ref.topics.items())
+        cand_txt = "\n".join(f"- {a.article_id} | {a.topic} | {a.audience} | {a.title}" for a in cands) or "없음"
+        s = ctx.survey
+        user = self._user_tpl.format(
+            taxonomy=taxonomy, audiences=", ".join(sorted(set(self.ref.title_audience.values()))),
+            known_titles=", ".join(self.ref.title_audience), event_type=ctx.event_type,
+            job_title=ctx.job_title or "없음", question=ctx.pre_event_question or "없음",
+            q5=(s.desired_topic if s else None) or "없음", q6=(s.adoption_intent if s else None) or "없음",
+            candidates=cand_txt,
+        )
+        return self.llm.call_tool(self._system, user, RECORD_INTEREST_TOOL)
+
+    @staticmethod
+    def _merge(tags: list[InterestTag]) -> list[InterestTag]:
+        """우선순위 병합: 같은 주제는 가장 우선순위 높은 근거 하나만 남긴다 (FR-040)."""
+        merged: dict[str, InterestTag] = {}
+        for tag in sorted(tags, key=lambda t: (SOURCE_PRIORITY[t.source], -t.confidence)):
+            merged.setdefault(tag.topic, tag)
+        return sorted(merged.values(), key=lambda t: (SOURCE_PRIORITY[t.source], -t.confidence))
+
+    # --- 실행 -----------------------------------------------------------
+    def run(self, ctx: ParticipantContext) -> InterestResult:
+        review: list[str] = []
+        engine = "rules"
+        q = ctx.pre_event_question
+        cached = self.ref.known_questions.get(normalize_text(q)) if q else None
+
+        # 1) 규칙 (또는 캐시)
+        if cached:
+            engine = "cache"
+            q_tags = [InterestTag(topic=cached["topic"], source="known_question", evidence=q, confidence=1.0,
+                                  inferred=False)]
+            q_score = 1.0
+        else:
+            q_tags, q_score = tags_from_question(ctx, self.ref, self.articles)
+        t_tags, unknown_title = tags_from_title(ctx, self.ref)
+        other = tags_from_survey(ctx, self.ref) + tags_from_event(ctx, self.ref)
+        ordered = self._merge(q_tags + t_tags + other)
+        primary = ordered[0].topic if ordered else UNCLASSIFIED
+        rec = self._cached_rec(cached) if cached and cached.get("article_id") else \
+            recommend(ctx, primary, self.articles, self.ref, self.send_date)
+
+        # 2) 규칙이 자신 없을 때만 에이전트
+        low_q = bool(q and not cached and q_score < QUESTION_CONFIDENT)
+        gray = bool(q and not cached and GRAY_NOTE in rec.reason)
+        llm_out = None
+        if low_q or unknown_title or gray:
+            cands = candidates(q, primary, self.articles, self.send_date, all_topics=low_q) if q else []
+            llm_out = self._ask_llm(ctx, cands)
+            if llm_out:
+                engine = "rules+llm"
+                if low_q:
+                    q_tags = [InterestTag(topic=i["topic"], source="pre_question", evidence=i.get("evidence") or q,
+                                          confidence=float(i.get("confidence", 0.5)), inferred=True)
+                              for i in llm_out.get("topics", [])[:2] if i.get("topic") in self.ref.topics]
+                if unknown_title and llm_out.get("title_audience") in set(self.ref.title_audience.values()):
+                    aud = llm_out["title_audience"]
+                    t_tags = [InterestTag(topic=t, source="job_title", evidence=f"{ctx.job_title} → {aud} (에이전트 제안)",
+                                          confidence=round(0.4 * share + 0.1, 3), inferred=True)
+                              for t, share in self.ref.audience_topics.get(aud, [])[:2]]
+                    review.append(f"새 직함 '{ctx.job_title}' → '{aud}' 매핑 확인 필요")
+                ordered = self._merge(q_tags + t_tags + other)
+                primary = ordered[0].topic if ordered else UNCLASSIFIED
+                rec = recommend(ctx, primary, self.articles, self.ref, self.send_date)
+                best = next((a for a in cands if a.article_id == llm_out.get("best_article_id")), None)
+                if best and q:
+                    status = "담당자 답변 필요" if llm_out.get("needs_human_answer") else "글로 안내 가능"
+                    rec = Recommendation(article_id=best.article_id, title=best.title, url=best.url, topic=best.topic,
+                                         reason=f"에이전트 판단: {llm_out.get('reason', '')}".strip(), score=rec.score,
+                                         answer_status=status)
+                elif q and llm_out.get("needs_human_answer"):
+                    rec = rec.model_copy(update={"answer_status": "담당자 답변 필요"})
+                new_topic = llm_out.get("new_topic_suggestion")
+            else:
+                if low_q:
+                    review.append("사전 질문 분류 신뢰도 낮음 → 담당자 확인" + ("" if self.llm and self.llm.available else " (LLM 미사용)"))
+                if unknown_title:
+                    review.append(f"직함 '{ctx.job_title}'이 직함 사전에 없음 → 매핑 추가 필요")
+                if gray:
+                    review.append("추천 글이 질문에 답하는지 확인 필요")
+        new_topic = llm_out.get("new_topic_suggestion") if llm_out else None
+        if q and not any(t.source in ("pre_question", "known_question") for t in ordered):
+            review.append("사전 질문의 관심사를 정하지 못함 (질문 외 근거로 대표 관심사 결정)")
+
+        # 3) 도입 의도 (리드 판정은 C의 rules)
+        adoption = adoption_signal(ctx, self.ref)
+        if llm_out and llm_out.get("adoption_signals"):
+            extra = [s for s in llm_out["adoption_signals"] if q and normalize_text(s) in normalize_text(q)]
+            if extra and adoption.level == "none":
+                adoption = adoption.model_copy(update={"level": "planning", "evidence": extra,
+                                                       "reasons": ["에이전트가 도입 계획 표현을 찾음"]})
+
+        result = InterestResult(
+            participant_id=ctx.participant_id, event_id=ctx.event_id, primary_topic=primary, tags=ordered,
+            adoption=adoption, recommendation=rec, engine=engine, needs_review=bool(review),
+            review_reasons=review, new_topic_suggestion=new_topic,
+        )
+        return validate(result, ctx, self.ref, self.articles, self.send_date)
+
+    def _cached_rec(self, cached: dict) -> Recommendation:
+        art = next((a for a in self.articles if a.article_id == cached["article_id"]), None)
+        return Recommendation(article_id=cached["article_id"], title=art.title if art else None,
+                              url=art.url if art else None, topic=cached["topic"],
+                              reason="담당자가 확인한 질문의 추천 글 재사용 (FAQ)", score=1.0,
+                              answer_status=cached.get("answer_status", "글로 안내 가능"))
