@@ -118,3 +118,25 @@ class FieldNoteCreate(BaseModel):
 
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     commitment: str | None = None
+
+
+class MergeCandidateParticipant(Attendee):
+    company_name_normalized: str
+
+
+class MergeCandidate(BaseModel):
+    status: Literal["확인 필요"]
+    participants: tuple[MergeCandidateParticipant, MergeCandidateParticipant]
+
+
+class ParticipantMergeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    first_id: UUID
+    second_id: UUID
+    keep_representative_event_records: bool = False
+
+
+class ParticipantMergeResult(BaseModel):
+    participant_id: UUID
+    previous_participant_id: UUID

@@ -11,7 +11,14 @@ from app.modules.interactions.records import (
     FieldNoteParticipantNotFound,
     add_field_note,
 )
-from app.modules.participants.merges import lock_participants
+from app.modules.participants.merges import (
+    InvalidMergeCandidate,
+    MergeCandidateNotFound,
+    OverlappingEventRecords,
+    lock_participants,
+    merge_candidates,
+    merge_participants,
+)
 from app.modules.participants.queries import (
     event_attendees,
     event_summary,
@@ -24,11 +31,15 @@ from app.read_models import (
     EventDetail,
     FieldNote,
     FieldNoteCreate,
+    MergeCandidate,
     ParticipantDetail,
+    ParticipantMergeRequest,
+    ParticipantMergeResult,
     RosterImportResult,
     SurveyImportResult,
 )
 from app.security.field_note_author import get_field_note_author
+from app.security.merge_manager import require_merge_manager
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from sqlalchemy import Connection, create_engine, select
 
@@ -71,6 +82,47 @@ def read_attendees(event_id: str, conn: Database):
     ):
         raise HTTPException(status_code=404, detail="Event not found.")
     return event_attendees(conn, event_id)
+
+
+@app.get(
+    "/api/participants/merge-candidates",
+    response_model=list[MergeCandidate],
+    dependencies=[Depends(require_merge_manager)],
+)
+def read_merge_candidates(conn: Database):
+    return merge_candidates(conn)
+
+
+@app.post(
+    "/api/participants/merge",
+    response_model=ParticipantMergeResult,
+    dependencies=[Depends(require_merge_manager)],
+    responses={
+        404: {"description": "Participant not found"},
+        409: {"description": "Overlapping event records require confirmation"},
+    },
+)
+def confirm_participant_merge(payload: ParticipantMergeRequest, request: Request):
+    try:
+        return merge_participants(
+            request.app.state.db_engine,
+            payload.first_id,
+            payload.second_id,
+            keep_representative_event_records=payload.keep_representative_event_records,
+        )
+    except MergeCandidateNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InvalidMergeCandidate as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OverlappingEventRecords as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": str(exc),
+                "event_id": exc.event_id,
+                "representative_participant_id": str(exc.representative_id),
+            },
+        ) from exc
 
 
 @app.get("/api/participants/{participant_id}", response_model=ParticipantDetail)
