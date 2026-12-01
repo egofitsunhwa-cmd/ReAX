@@ -28,7 +28,7 @@ echo "사용: $PY ($($PY --version))"
 source .venv/bin/activate
 python -m pip install -q --upgrade pip
 python -m pip install -q 'alembic==1.20.1' 'SQLAlchemy==2.1.9' 'psycopg[binary]==3.3.9' 'openpyxl>=3.1,<4'
-python -m pip install -q -r backend/requirements-b.txt
+python -m pip install -q -r backend/requirements.txt -r backend/requirements-b.txt
 
 say "2/5 PostgreSQL 확인"
 if ! pg_isready -h 127.0.0.1 -p 5432 >/dev/null 2>&1; then
