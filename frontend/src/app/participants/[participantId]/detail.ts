@@ -1,0 +1,146 @@
+// 서버 전용: 상세 API 응답을 화면에 보일 값으로 바꿉니다.
+import { getOrNull } from "@/lib/api";
+import type { Tag } from "@/lib/participants";
+
+type Attendance = "attended" | "absent" | "unknown";
+type Consent = "opted_in" | "opted_out" | "unknown";
+
+export type ParticipantDetail = {
+  participant_id: string;
+  name: string;
+  email: string;
+  company_name_normalized: string | null;
+  job_title: string | null;
+  current_consent: Consent | null;
+  merged_profile_count: number;
+  participations: {
+    participation_id: string;
+    event_name: string;
+    event_date: string;
+    attendance_status: Attendance;
+    consent_status: Consent | null;
+  }[];
+  survey_responses: {
+    response_id: string;
+    event_id: string;
+    responded_at: string;
+    desired_topic: string | null;
+  }[];
+  historical_contacts: {
+    contact_id: string;
+    contact_date: string;
+    method: string;
+    message: string;
+    outcome: string;
+  }[];
+  field_notes: {
+    note_id: string;
+    recorded_at: string;
+    author_id: string;
+    message: string;
+  }[];
+};
+
+export type TimelineItem = {
+  id: string;
+  /** 정렬용 `YYYY-MM-DD[ HH:mm]` (Asia/Seoul) */
+  at: string;
+  title: string;
+  detail: string;
+  /** 마우스를 올렸을 때 보여줄 본문 */
+  note?: string;
+  tag: Tag;
+};
+
+export const ATTENDANCE: Record<Attendance, Tag> = {
+  attended: { label: "참석", tone: "brand" },
+  absent: { label: "불참", tone: "danger" },
+  unknown: { label: "미확정", tone: "neutral" },
+};
+
+export const CONSENT: Record<Consent, Tag> = {
+  opted_in: { label: "동의", tone: "brand" },
+  opted_out: { label: "미동의", tone: "danger" },
+  unknown: { label: "확인 필요", tone: "warn" },
+};
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export async function getParticipant(id: string) {
+  if (!UUID.test(id)) return null;
+  return getOrNull<ParticipantDetail>(`/api/participants/${id}`);
+}
+
+const seoul = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Seoul",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
+/** `2026-07-09` → `07.09` */
+export function shortDate(value: string) {
+  return value.slice(5, 10).replace("-", ".");
+}
+
+/** 행사별 동의 기록을 오래된 순서로 이어 보여줍니다. */
+export function consentHistory(person: ParticipantDetail) {
+  const records = person.participations
+    .filter((p) => p.consent_status)
+    .reverse()
+    .map(
+      (p) =>
+        `${shortDate(p.event_date)} ${CONSENT[p.consent_status!].label}(명단)`,
+    );
+  return records.length
+    ? `${records.join(" → ")} · 최신 기록 적용`
+    : "동의 기록이 없습니다.";
+}
+
+export function timeline(person: ParticipantDetail): TimelineItem[] {
+  const items: TimelineItem[] = [
+    ...person.historical_contacts.map((contact) => ({
+      id: contact.contact_id,
+      at: contact.contact_date,
+      title: `과거 연락 · ${contact.method}`,
+      detail: `${shortDate(contact.contact_date)} · ${contact.outcome}`,
+      note: contact.message,
+      tag: { label: "연락", tone: "neutral" } as Tag,
+    })),
+    ...person.field_notes.map((note) => {
+      const at = seoul.format(new Date(note.recorded_at));
+      return {
+        id: note.note_id,
+        at,
+        title: "현장 메모 작성",
+        detail: `${shortDate(at)} ${at.slice(11)} · ${note.author_id}`,
+        note: note.message,
+        tag: { label: "메모", tone: "neutral" } as Tag,
+      };
+    }),
+    ...person.survey_responses.map((response) => {
+      const at = seoul.format(new Date(response.responded_at));
+      const topic = response.desired_topic
+        ? `Q5 “${response.desired_topic}”`
+        : response.event_id;
+      return {
+        id: response.response_id,
+        at,
+        title: "설문 응답 연계",
+        detail: `${shortDate(at)} · ${topic}`,
+        note: response.desired_topic ?? undefined,
+        tag: { label: "설문", tone: "info" } as Tag,
+      };
+    }),
+    ...person.participations.map((p) => ({
+      id: p.participation_id,
+      at: p.event_date,
+      title: `${p.event_name} ${ATTENDANCE[p.attendance_status].label}`,
+      detail: `${shortDate(p.event_date)} · 명단 업로드`,
+      tag: {
+        label: ATTENDANCE[p.attendance_status].label,
+        tone: "neutral",
+      } as Tag,
+    })),
+  ];
+  return items.sort((a, b) => b.at.localeCompare(a.at));
+}

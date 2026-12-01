@@ -34,8 +34,9 @@ from app.modules.participants.queries import (
     event_summaries,
     event_summary,
     participant_detail,
+    participant_list,
 )
-from app.modules.surveys.queries import contact_check_queue
+from app.modules.surveys.queries import contact_check_queue, unlinked_responses
 from app.read_models import (
     Attendee,
     ContactCheckItem,
@@ -45,10 +46,12 @@ from app.read_models import (
     ImportPreview,
     MergeCandidate,
     ParticipantDetail,
+    ParticipantListItem,
     ParticipantMergeRequest,
     ParticipantMergeResult,
     RosterImportResult,
     SurveyImportResult,
+    UnlinkedSurvey,
 )
 from app.security.field_note_author import get_field_note_author
 from app.security.merge_manager import require_merge_manager
@@ -106,6 +109,16 @@ def read_attendees(event_id: str, conn: Database):
     ):
         raise HTTPException(status_code=404, detail="Event not found.")
     return event_attendees(conn, event_id)
+
+
+@app.get("/api/participants", response_model=list[ParticipantListItem])
+def read_participants(conn: Database):
+    return participant_list(conn)
+
+
+@app.get("/api/surveys/unlinked", response_model=list[UnlinkedSurvey])
+def read_unlinked_surveys(conn: Database):
+    return unlinked_responses(conn)
 
 
 @app.get(

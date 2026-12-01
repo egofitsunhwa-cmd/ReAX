@@ -19,9 +19,12 @@ export type EventDetail = {
   unknown: number;
 };
 
-async function get<T>(path: string): Promise<T> {
+export async function get<T>(path: string, token?: string): Promise<T> {
   await connection(); // 빌드 시점이 아니라 요청할 때마다 조회합니다.
-  const response = await fetch(`${API_URL}${path}`, { cache: "no-store" });
+  const response = await fetch(`${API_URL}${path}`, {
+    cache: "no-store",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
   if (!response.ok) {
     throw new Error(`API ${path} responded ${response.status}`);
   }
@@ -54,6 +57,31 @@ export async function postFile<T>(
         ? message
         : `요청에 실패했습니다. (${response.status})`,
   };
+}
+
+/** 404는 null로 돌려줍니다. */
+export async function getOrNull<T>(path: string): Promise<T | null> {
+  await connection();
+  const response = await fetch(`${API_URL}${path}`, { cache: "no-store" });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`API ${path} responded ${response.status}`);
+  }
+  return (await response.json()) as T;
+}
+
+/** 상태 코드에 따라 화면에서 다르게 처리하는 JSON 요청입니다. */
+export async function postJson(path: string, body: unknown, token: string) {
+  const response = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  return { status: response.status, data };
 }
 
 export function getEvents() {

@@ -4,6 +4,7 @@
 import { useState } from "react";
 
 import { Badge, button, Caret } from "@/components/ds";
+import { Pagination } from "@/components/pagination";
 import type { EventDetail } from "@/lib/api";
 
 const PAGE_SIZE = 6;
@@ -163,36 +164,17 @@ export function EventManagement({ events }: { events: EventDetail[] }) {
           );
         })}
 
-        <div className="flex h-12 items-center gap-2 px-4">
-          <p className="flex-1 text-xs text-ds-muted">
-            {matches.length === 0
+        <Pagination
+          summary={
+            matches.length === 0
               ? "0건"
-              : `${matches.length}건 중 ${start + 1}–${start + visible.length}`}
-          </p>
-          <PageButton
-            label="‹"
-            name="이전 페이지"
-            disabled={currentPage === 1}
-            onClick={() => setPage(currentPage - 1)}
-          />
-          {Array.from({ length: pageCount }, (_, index) => index + 1).map(
-            (number) => (
-              <PageButton
-                key={number}
-                label={String(number)}
-                name={`${number}페이지`}
-                active={number === currentPage}
-                onClick={() => setPage(number)}
-              />
-            ),
-          )}
-          <PageButton
-            label="›"
-            name="다음 페이지"
-            disabled={currentPage === pageCount}
-            onClick={() => setPage(currentPage + 1)}
-          />
-        </div>
+              : `${matches.length}건 중 ${start + 1}–${start + visible.length}`
+          }
+          page={currentPage}
+          pages={Array.from({ length: pageCount }, (_, index) => index + 1)}
+          pageCount={pageCount}
+          onChange={setPage}
+        />
       </div>
 
       <div className="flex items-start gap-4">
@@ -232,37 +214,6 @@ function Materials({ event }: { event: EventDetail }) {
       {event.materials_url && <Badge>발표</Badge>}
       {event.survey_url && <Badge>설문</Badge>}
     </div>
-  );
-}
-
-function PageButton({
-  label,
-  name,
-  active,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  name: string;
-  active?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={name}
-      aria-current={active ? "page" : undefined}
-      disabled={disabled}
-      onClick={onClick}
-      className={`flex size-7 items-center justify-center rounded-md border text-xs font-medium ${
-        active
-          ? "border-ds-brand-500 bg-ds-brand-50 text-ds-brand-600"
-          : "border-ds-line bg-ds-surface"
-      }`}
-    >
-      {label}
-    </button>
   );
 }
 

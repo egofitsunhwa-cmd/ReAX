@@ -14,6 +14,7 @@ const tones = {
   brand: "bg-ds-brand-50 text-ds-brand-600",
   warn: "bg-ds-warn-50 text-ds-warn-600",
   danger: "bg-ds-danger-50 text-ds-danger-500",
+  info: "bg-ds-info-50 text-ds-info-500",
 };
 
 export function Badge({

@@ -1,6 +1,6 @@
 # ReAx API 명세서
 
-현재 구현된 행사·참가자·설문·현장 메모·동일인 병합 API 12개를 정리했습니다. 기준 주소는 `http://127.0.0.1:8000`입니다. 서버를 실행하면 [Swagger UI](http://127.0.0.1:8000/docs)에서 요청을 보내고 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)에서 필드별 스키마를 확인할 수 있습니다.
+현재 구현된 행사·참가자·설문·현장 메모·동일인 병합 API 14개를 정리했습니다. 기준 주소는 `http://127.0.0.1:8000`입니다. 서버를 실행하면 [Swagger UI](http://127.0.0.1:8000/docs)에서 요청을 보내고 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)에서 필드별 스키마를 확인할 수 있습니다.
 
 ## 시작하기
 
@@ -19,6 +19,8 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 | `GET /api/events` | 없음 | `200` 행사 상세 배열(최근 행사일 순) | 없음 |
 | `GET /api/events/{event_id}` | 행사 ID | `200` 행사 상세 | 없음 |
 | `GET /api/events/{event_id}/attendees` | 행사 ID | `200` 참석자 배열 | 없음 |
+| `GET /api/participants` | 없음 | `200` 참가자 배열(이메일 순): 프로필, 참여 이력, 현재 동의와 충돌 여부, 최근 과거 연락 | 없음 |
+| `GET /api/surveys/unlinked` | 없음 | `200` 참가자에 연결되지 않은 설문 중 연락처 확인 대상을 뺀 배열 | 없음 |
 | `GET /api/participants/{participant_id}` | 참가자 UUID | `200` 참가자 상세 | 없음 |
 | `POST /api/events/{event_id}/roster` | 행사 ID, `file` 엑셀 | `200` 처리 건수와 행사 집계 | 없음 |
 | `POST /api/surveys/import` | `file` 엑셀 | `200` 신규·중복·확인 필요 건수 | 없음 |
@@ -64,6 +66,7 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 | `participant_id`, `name`, `email` | 참가자 식별과 표시 |
 | `company_name_raw`, `company_name_normalized`, `job_title`, `company_size`, `acquisition_source`, `updated_at` | 회사 정보, 직책, 회사 규모, 유입 경로, 프로필 수정 시각 |
 | `current_consent`, `consent_event_id`, `consent_conflict` | 현재 마케팅 동의 상태, 근거 행사, 행사 간 동의 값 차이 여부 |
+| `merged_profile_count` | 이 프로필로 병합된 이전 프로필 수 |
 | `participations[]` | 참여 ID, 행사 정보, 출석 상태, 사전 질문, 행사별 수신 동의와 원본 값 |
 | `survey_responses[]` | 응답 ID, 행사, 응답 시각과 Q5~Q7. `desired_topic`은 Q5, `adoption_intent`는 Q6, `contact_requested`는 Q7입니다. |
 | `historical_contacts[]`, `field_notes[]` | 과거 연락 기록과 현장 메모 |

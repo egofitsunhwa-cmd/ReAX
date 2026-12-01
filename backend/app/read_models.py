@@ -82,10 +82,39 @@ class ParticipantDetail(Attendee):
     current_consent: ConsentStatus | None
     consent_conflict: bool
     consent_event_id: str | None
+    merged_profile_count: int
     participations: list[Participation]
     survey_responses: list[SurveySummary]
     historical_contacts: list[HistoricalContact]
     field_notes: list[FieldNote]
+
+
+class ParticipationSummary(BaseModel):
+    event_id: str
+    attendance_status: AttendanceStatus
+
+
+class LastContact(BaseModel):
+    contact_date: date
+    method: str
+
+
+class ParticipantListItem(Attendee):
+    company_name_normalized: str | None
+    job_title: str | None
+    updated_at: datetime
+    current_consent: ConsentStatus | None
+    consent_conflict: bool
+    participations: list[ParticipationSummary]
+    last_contact: LastContact | None
+
+
+class UnlinkedSurvey(BaseModel):
+    response_id: UUID
+    event_id: str
+    responded_at: datetime
+    respondent_email: str | None
+    link_issue: str | None
 
 
 class RosterImportResult(BaseModel):
