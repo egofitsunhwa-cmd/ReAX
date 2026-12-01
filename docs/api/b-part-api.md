@@ -29,12 +29,14 @@ python -m evaluation.evaluators.eval_interest
 | `DATABASE_URL` | (필수) | 팀 공통 PostgreSQL 접속 주소 |
 | `TEST_DATABASE_URL` | 없음 | API 통합 테스트용 별도 DB. 없으면 해당 테스트는 건너뜀 |
 | `REAX_AS_OF` | `2026-10-01` | 시연 기준일 (NFR-031). 발송 기준일·발행일 검증 |
-| `ANTHROPIC_API_KEY` | 없음 | 있으면 관심사 에이전트·문장 다듬기(LLM) 사용 |
-| `REAX_LLM_MODEL` | `claude-haiku-5-5` | 모델 교체 (NFR-026) |
+| `OPENAI_API_KEY` | 없음 | 저장소 `.env` 에서 자동으로 읽음. 있으면 관심사 에이전트·문장 다듬기(LLM) 사용 (기본 모델 `gpt-4.1-mini`) |
+| `ANTHROPIC_API_KEY` | 없음 | OpenAI 키가 없을 때만 Anthropic 사용 (`REAX_LLM_PROVIDER` 로 지정 가능) |
+| `REAX_LLM_MODEL` | 공급자별 기본값 | 모델 교체 (NFR-026) |
+| `REAX_DISABLE_LLM` | 없음 | `1` 이면 키가 있어도 LLM을 쓰지 않음 (테스트·오프라인) |
 
 **권한 헤더**: `X-Role: head | ops | sales`, `X-User: <영문 ID>` (HTTP 헤더는 ASCII만 가능). 인증(FR-169, feature/security)이 붙으면 `backend/app/security/roles.py`의 `get_actor`만 바꿉니다.
 
-**DB 구조**: A의 테이블(`app/db/schema.py`, Core)과 B의 테이블(ORM, `app/modules/{content,communications,sales}/models.py`)이 같은 `metadata`를 씁니다. B 테이블은 `backend/alembic/versions/0004_add_b_part_tables.py`. B는 A의 테이블을 읽기만 합니다 (`app/modules/participants/b_view.py`).
+**DB 구조**: A의 테이블(`app/db/schema.py`, Core)과 B의 테이블(ORM, `app/modules/{content,communications,sales}/models.py`)이 같은 `metadata`를 씁니다. B 테이블은 `backend/alembic/versions/0004_add_b_part_tables.py`, 누적 관심사 프로필(`interest_profiles`)은 `0005_add_interest_profiles.py`. B는 A의 테이블을 읽기만 합니다 (`app/modules/participants/b_view.py`).
 
 ## 엔드포인트
 
@@ -50,10 +52,6 @@ python -m evaluation.evaluators.eval_interest
 | `POST /api/interest-profiles/run?participant_id&send_date` | 본부장·운영 | 참가자별 **누적** 관심사 프로필 생성·저장 (사전 질문·설문·참석 이력 전체). LLM 실패 시 이전 정상 결과 유지 |
 | `GET /api/interest-profiles?needs_review&interest_id` | 본부장·운영 | 프로필 목록 (검토 필요·핵심 관심사 ID 필터) |
 | `GET /api/interest-profiles/{pid}` | 전체 (영업팀장은 인계 대상만) | 관심사별 근거(기록 ID·원문 인용·행사)·질문/설문 수·반복 여부·날짜 간격·참석 수·도입 의향(Q6)·연락 희망(Q7) |
-
-누적 프로필은 점수 없이 기록 수와 근거 유형(`explicit`/`inferred`)만 낸다. 질문 제출일이 없어 행사일을 대리 날짜로 쓰며 `date_basis` 로 표시한다.
-수치는 LLM이 아니라 코드가 검증된 근거에서 계산한다. 근거의 기록 ID·인용문이 원문과 맞지 않으면 제외한다.
-LLM 연결: 저장소 `.env` 의 `OPENAI_API_KEY` 를 자동으로 읽는다 (`REAX_DISABLE_LLM=1` 이면 사용 안 함, 모델은 `REAX_LLM_MODEL`).
 | `POST /api/drafts/generate` `{kind, event_id | issue_date}` | 본부장·운영 | FR-057 감사, FR-064 맞춤, FR-076 정기 |
 | `GET /api/drafts?kind&event_id&status&issue_date` | 본부장·운영 | 상태: `ready` `needs_answer` `blocked` `excluded` |
 | `GET /api/drafts/{id}/preview` | 본부장·운영 | FR-098 수신자·제목·본문·링크·발신 명의 (개인정보 결합 NFR-006) |
@@ -69,6 +67,40 @@ LLM 연결: 저장소 `.env` 의 `OPENAI_API_KEY` 를 자동으로 읽는다 (`R
 | `POST /api/sales/handoffs/{id}/results` | **영업팀장만** | FR-140 결과, FR-141 상태, FR-142 후속 약속(담당·기한 필수), FR-176 |
 | `GET /api/sales/handoffs/{id}/results` | 전체 | FR-144 연락 이력 |
 | `PATCH /api/sales/handoffs/{id}/status` | 상태별 | FR-141, FR-214 `영업팀 요청`은 운영 매니저·본부장만 |
+
+### 누적 관심사 프로필 (참가자 단위)
+
+행사 한 건이 아니라 한 사람의 전체 이력(사전 질문·설문 Q5/Q6/Q7·참석)을 묶어 관심사와 판단 근거를 낸다.
+- 점수 없이 기록 수와 근거 유형(`explicit` 직접 표현 / `inferred` 맥락상 추정)만 낸다. 직함·행사 유형은 직접 근거가 없을 때만 추정 후보로 쓴다.
+- 질문 제출일이 없어 행사일을 대리 날짜로 쓰고 `date_basis` 로 표시한다. 같은 문장이 여러 행사에 있으면 `repeated_records` 로 표시하되 독립 질문인지는 알 수 없다.
+- 수치(질문 수·서로 다른 행사 수·날짜 간격·참석 수)는 LLM이 아니라 코드가 검증된 근거에서 계산한다. 근거의 기록 ID·인용문이 원문과 맞지 않으면 그 근거를 제외한다.
+- 이름·이메일·회사명은 프로필과 LLM 입력에 넣지 않는다 (NFR-004·006). LLM 호출이 실패하면 이전에 저장된 정상 결과를 덮어쓰지 않는다.
+
+```jsonc
+// GET /api/interest-profiles/{participant_id}  (회원 조회 GET /api/participants/{id} 의 interest_profile 과 같은 내용)
+{
+  "participant_id": "…", "taxonomy_version": "0.1",
+  "interests": [{
+    "interest_id": "INT-07", "topic": "생성형 AI 보안·규정", "role": "primary",   // primary | secondary
+    "evidence_type": "explicit",                                                // explicit | inferred
+    "specific_interest": "사내 자료를 넣어도 되는지 기준이 있나요?", "purpose": null,
+    "evidence": [{"record_id": "<신청 기록 ID>", "kind": "question", "event_id": "E02",
+                  "quote": "사내 자료를 넣어도 되는지 기준이 있나요?",
+                  "record_date": "2026-07-23", "date_basis": "event_date"}],
+    "question_record_count": 2, "distinct_question_events": 2, "survey_count": 0,
+    "repeated_records": true, "first_record_date": "2026-07-23", "last_record_date": "2026-09-10", "span_days": 49,
+    "specificity": "general", "related_event_attended": 0,
+    "inferred_basis": [], "requires_review": false, "review_reasons": []
+  }],
+  "unresolved": [], "new_topic_candidates": [],
+  "engagement": {"registrations": 3, "attended": 2, "attendance_unknown": 0},
+  "adoption_intent": {"status": "검토 중", "source_event_id": "E01", "record_id": "<response_id>", "record_date": "2026-07-09"},
+  "contact_requested": {"requested": true, "source_event_id": "E01", "record_id": "<response_id>"},
+  "engines": ["rules"], "llm_failed": false, "requires_review": false, "review_reasons": []
+}
+```
+
+회원 조회 `GET /api/participants/{participant_id}` 응답에도 `interest_profile` 필드로 같은 내용이 들어간다. 분석 전이면 `null`.
 
 ## 문안 규칙 구현 위치
 
