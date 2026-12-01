@@ -106,4 +106,5 @@ class InterestResult(BaseModel):
     new_topic_suggestion: Optional[str] = None
     specific_interest: Optional[str] = Field(default=None, description='세부 관심사(개인의 구체적 질문 요지)')
     purpose: Optional[str] = Field(default=None, description='관심 목적(어떤 정보를 원하는지)')
+    survey_tags: list[InterestTag] = Field(default=[], description='설문 Q5에서 얻은 관심사 (주제가 질문과 같아도 합치지 않고 따로 보존)')
     llm_failed: bool = Field(default=False, description='LLM이 필요했지만 사용할 수 없었음 → 저장 시 기존 결과를 덮어쓰지 않음')

@@ -205,9 +205,40 @@ def test_interest_profile_run_get_and_permissions(client):
     dump = str(p)
     assert "@" not in dump                                                       # 이메일 없음
     again = client.post("/api/interest-profiles/run", headers=H["ops"]).json()
-    assert again.get("created", 0) == 0 and again["updated"] == stats["created"]       # 재실행은 중복 생성 없이 갱신
+    assert again.get("created", 0) == 0                                          # 재실행은 중복 생성 없음
+    assert again["updated"] + again["skipped_unchanged"] == stats["created"]     # 입력이 같은 사람은 건너뜀 (LLM 실패 상태는 재시도)
+    assert again["skipped_unchanged"] > 0
+    assert client.post("/api/interest-profiles/run", params={"force": True}, headers=H["ops"]).json()["updated"] == stats["created"]
     detail = client.get(f"/api/participants/{pid}").json()                       # 회원 조회 API 응답에 관심사·근거 포함
     assert detail["interest_profile"]["interests"][0]["evidence"] or detail["interest_profile"]["interests"][0]["inferred_basis"]
     assert detail["interest_profile"]["participant_id"] == pid and detail["email"]
     assert client.post("/api/interest-profiles/run", headers=H["sales"]).status_code == 403
     assert client.get("/api/interest-profiles", headers=H["sales"]).status_code == 403
+
+
+def test_new_applicants_get_interests_automatically(client):
+    """명단에 새 신청자가 추가되면 업로드 직후 백그라운드에서 관심사·프로필이 만들어진다 (요구사항 FR-036~042)."""
+    import glob
+    import io
+    import openpyxl
+    path = glob.glob(str(ROOT / "data" / "raw" / "가상데이터" / "01_참가자명단_E01*.xlsx"))[0]
+    wb = openpyxl.load_workbook(path)
+    ws = wb.worksheets[0]
+    ws.append(["신규가나", "(주)신규상사", "대표", "new.applicant01@newco.example",
+               "사내 자료를 넣어도 되는지 기준이 있나요?", "참석", "동의"])
+    ws.append(["신규다라", "(주)신규상사", "상무", "new.applicant02@newco.example", None, "불참", "동의"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    r = client.post("/api/events/E01/roster", files={"file": ("e01.xlsx", buf.getvalue(), "application/octet-stream")})
+    assert r.status_code == 200 and r.json()["inserted"] == 2
+    attendees = client.get("/api/events/E01/attendees").json()
+    pid = next(a["participant_id"] for a in attendees if a["email"] == "new.applicant01@newco.example")
+    detail = client.get(f"/api/participants/{pid}").json()                       # 백그라운드 작업은 응답 직후 끝난다
+    prof = detail["interest_profile"]
+    assert prof and prof["interests"][0]["interest_id"] == "INT-07" and prof["interests"][0]["role"] == "primary"
+    assert prof["interests"][0]["evidence"][0]["quote"] == "사내 자료를 넣어도 되는지 기준이 있나요?"
+    # 같은 명단을 다시 올리면 새로 분석하지 않는다
+    again = client.post("/api/interest-profiles/run", params={"event_id": "E01"}, headers=H["ops"]).json()
+    assert again.get("created", 0) == 0
+    # interests 행사 단위 결과도 생성됨
+    assert client.get(f"/api/interests/{pid}/E01", headers=H["ops"]).status_code == 200

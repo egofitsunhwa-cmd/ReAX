@@ -15,7 +15,7 @@ from app.ingestion.event_roster import RosterValidationError, load_roster, save_
 from app.ingestion.survey_import import SurveyValidationError, import_survey_workbook
 from app.modules.communications.router import router as comm_router
 from app.modules.content.router import router as content_router
-from app.modules.content.service import stored_interest_profile
+from app.modules.content.service import auto_analyze, stored_interest_profile
 from app.modules.interactions.records import (
     FieldNoteParticipantNotFound,
     add_field_note,
@@ -50,7 +50,7 @@ from app.read_models import (
 )
 from app.security.field_note_author import get_field_note_author
 from app.security.merge_manager import require_merge_manager
-from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
 from sqlalchemy import Connection, create_engine, select
 
 
@@ -160,7 +160,9 @@ def read_participant(participant_id: UUID, conn: Database):
         415: {"description": "Expected an XLSX file"},
     },
 )
-def upload_roster(event_id: str, file: UploadFile, conn: Database):
+def upload_roster(
+    event_id: str, file: UploadFile, conn: Database, background: BackgroundTasks, request: Request
+):
     filename = file.filename or "upload"
     if not filename.lower().endswith(".xlsx"):
         raise HTTPException(
@@ -178,6 +180,8 @@ def upload_roster(event_id: str, file: UploadFile, conn: Database):
             roster = load_roster(file.file, source_name=filename)
             lock_participants(conn)
             counts = save_roster(conn, event_id, roster, filename)
+            # 새 신청자의 관심사 분석은 응답 후 백그라운드에서 (실패해도 업로드는 성공)
+            background.add_task(auto_analyze, request.app.state.db_engine, event_id)
             return {**counts, "event": event_summary(conn, event_id)}
     except RosterValidationError as exc:
         raise HTTPException(
@@ -191,16 +195,19 @@ def upload_roster(event_id: str, file: UploadFile, conn: Database):
     response_model=SurveyImportResult,
     responses={415: {"description": "Expected an XLSX file"}},
 )
-def upload_surveys(file: UploadFile, request: Request):
+def upload_surveys(file: UploadFile, request: Request, background: BackgroundTasks):
     filename = file.filename or "upload"
     if not filename.lower().endswith(".xlsx"):
         raise HTTPException(
             status_code=415, detail=".xlsx 설문 파일을 업로드해 주세요."
         )
     try:
-        return import_survey_workbook(
+        result = import_survey_workbook(
             request.app.state.db_engine, file.file, source_name=filename
         )
+        # 새 설문이 연결된 사람의 관심사를 백그라운드에서 다시 분석 (입력이 같은 사람은 건너뜀)
+        background.add_task(auto_analyze, request.app.state.db_engine, None)
+        return result
     except SurveyValidationError as exc:
         raise HTTPException(
             status_code=422, detail={"message": str(exc), "row": exc.row}
