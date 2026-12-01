@@ -6,13 +6,40 @@ from uuid import UUID
 
 from app.db.schema import events
 from app.ingestion.event_roster import RosterValidationError, load_roster, save_roster
-from app.modules.participants.merges import lock_participants
+from app.ingestion.survey_import import SurveyValidationError, import_survey_workbook
+from app.modules.interactions.records import (
+    FieldNoteParticipantNotFound,
+    add_field_note,
+)
+from app.modules.participants.merges import (
+    InvalidMergeCandidate,
+    MergeCandidateNotFound,
+    OverlappingEventRecords,
+    lock_participants,
+    merge_candidates,
+    merge_participants,
+)
 from app.modules.participants.queries import (
     event_attendees,
     event_summary,
     participant_detail,
 )
-from app.read_models import Attendee, EventDetail, ParticipantDetail, RosterImportResult
+from app.modules.surveys.queries import contact_check_queue
+from app.read_models import (
+    Attendee,
+    ContactCheckItem,
+    EventDetail,
+    FieldNote,
+    FieldNoteCreate,
+    MergeCandidate,
+    ParticipantDetail,
+    ParticipantMergeRequest,
+    ParticipantMergeResult,
+    RosterImportResult,
+    SurveyImportResult,
+)
+from app.security.field_note_author import get_field_note_author
+from app.security.merge_manager import require_merge_manager
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from sqlalchemy import Connection, create_engine, select
 
@@ -57,6 +84,47 @@ def read_attendees(event_id: str, conn: Database):
     return event_attendees(conn, event_id)
 
 
+@app.get(
+    "/api/participants/merge-candidates",
+    response_model=list[MergeCandidate],
+    dependencies=[Depends(require_merge_manager)],
+)
+def read_merge_candidates(conn: Database):
+    return merge_candidates(conn)
+
+
+@app.post(
+    "/api/participants/merge",
+    response_model=ParticipantMergeResult,
+    dependencies=[Depends(require_merge_manager)],
+    responses={
+        404: {"description": "Participant not found"},
+        409: {"description": "Overlapping event records require confirmation"},
+    },
+)
+def confirm_participant_merge(payload: ParticipantMergeRequest, request: Request):
+    try:
+        return merge_participants(
+            request.app.state.db_engine,
+            payload.first_id,
+            payload.second_id,
+            keep_representative_event_records=payload.keep_representative_event_records,
+        )
+    except MergeCandidateNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InvalidMergeCandidate as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OverlappingEventRecords as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": str(exc),
+                "event_id": exc.event_id,
+                "representative_participant_id": str(exc.representative_id),
+            },
+        ) from exc
+
+
 @app.get("/api/participants/{participant_id}", response_model=ParticipantDetail)
 def read_participant(participant_id: UUID, conn: Database):
     result = participant_detail(conn, participant_id=participant_id)
@@ -97,3 +165,59 @@ def upload_roster(event_id: str, file: UploadFile, conn: Database):
             status_code=422,
             detail={"message": str(exc), "row": exc.row},
         ) from exc
+
+
+@app.post(
+    "/api/surveys/import",
+    response_model=SurveyImportResult,
+    responses={415: {"description": "Expected an XLSX file"}},
+)
+def upload_surveys(file: UploadFile, request: Request):
+    filename = file.filename or "upload"
+    if not filename.lower().endswith(".xlsx"):
+        raise HTTPException(
+            status_code=415, detail=".xlsx 설문 파일을 업로드해 주세요."
+        )
+    try:
+        return import_survey_workbook(
+            request.app.state.db_engine, file.file, source_name=filename
+        )
+    except SurveyValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "row": exc.row}
+        ) from exc
+
+
+@app.get("/api/surveys/contact-check", response_model=list[ContactCheckItem])
+def read_contact_check(conn: Database, event_id: str | None = None):
+    return contact_check_queue(conn, event_id)
+
+
+@app.post(
+    "/api/events/{event_id}/participants/{participant_id}/notes",
+    response_model=FieldNote,
+    status_code=201,
+    responses={
+        401: {"description": "Missing or invalid author credentials"},
+        404: {"description": "Participant is not registered for the event"},
+        503: {"description": "Field note authentication is unavailable"},
+    },
+)
+def create_field_note(
+    event_id: str,
+    participant_id: UUID,
+    note: FieldNoteCreate,
+    request: Request,
+    author_id: Annotated[str, Depends(get_field_note_author)],
+):
+    try:
+        return add_field_note(
+            request.app.state.db_engine,
+            event_id,
+            participant_id,
+            author_id,
+            note.message,
+            (note.commitment or "").strip() or None,
+        )
+    except FieldNoteParticipantNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
