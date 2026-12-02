@@ -26,6 +26,7 @@ from app.ingestion.survey_import import (
 from app.modules.communications.router import router as comm_router
 from app.modules.communications.auto_send import start as start_auto_send
 from app.modules.consent.recheck import auto_recheck
+from app.modules.consent.install import install as install_consent_policy
 from app.modules.consent.router import recheck_router as consent_recheck_router, router as consent_router
 from app.modules.content.router import router as content_router
 from app.modules.content.service import auto_analyze, stored_interest_profile
@@ -89,6 +90,7 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Set DATABASE_URL before starting the ReAx API.")
     engine = create_engine(database_url)
     app.state.db_engine = engine
+    install_consent_policy()                       # 내 영역(수신 동의 판단)을 김선화 코드 자리에 갈아 끼움. REAX_CONSENT_POLICY=legacy 면 건너뜀
     auto_send_task = start_auto_send(engine)      # 감사 메일 예약 자동 발송 (승인된 초안만, REAX_AUTO_SEND=0 으로 끔)
     try:
         yield
