@@ -55,6 +55,13 @@ describe("buildSummary", () => {
     expect(attention).toEqual(expect.arrayContaining(["q-E01", "repeat", "rv-질문 근거가 부족해 확인 필요"]));
   });
 
+  it("답이 없는 질문 줄에는 답변 작성 화면으로 가는 링크가 붙고, 답이 있으면 붙지 않는다", () => {
+    const q = (lines: ReturnType<typeof buildSummary>) => lines.find((l) => l.key === "q-E01");
+    expect(q(buildSummary(person, profile, history))?.action).toEqual({ label: "답변 작성하기", href: "/interests" });
+    const answered = { ...history, questions: [{ ...history.questions[0], answer: "확인한 기준을 정리해 드립니다." }] } as ContactHistory;
+    expect(q(buildSummary(person, profile, answered))?.action).toBeUndefined();
+  });
+
   it("분석·이력이 없으면 명단 기반 줄만 만든다", () => {
     const keys = buildSummary(person, null, null).map((l) => l.key);
     expect(keys).toEqual(["events", "consent", "notes"]);

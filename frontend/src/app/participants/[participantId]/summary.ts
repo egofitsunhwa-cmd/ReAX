@@ -11,6 +11,8 @@ export type SummaryLine = {
   source: string;
   /** 담당자가 봐야 하는 줄 */
   attention?: boolean;
+  /** 이 줄의 일을 처리하는 화면 (답변이 필요한 질문 → 질문 답변 초안) */
+  action?: { label: string; href: string };
 };
 
 const ADOPTION: Record<string, string> = { yes: "예", considering: "검토 중", no: "아니오" };
@@ -52,6 +54,7 @@ export function buildSummary(
       }`,
       source: "사전 질문 · 답변 모음",
       attention: !q.answer,
+      action: q.answer ? undefined : { label: "답변 작성하기", href: "/interests" },
     });
   }
 
