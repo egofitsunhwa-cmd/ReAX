@@ -48,6 +48,7 @@ from app.modules.participants.queries import (
     participant_list,
 )
 from app.modules.sales.router import router as sales_router
+from app.workflows.router import router as approvals_router
 from app.modules.surveys.queries import contact_check_queue, unlinked_responses
 from app.read_models import (
     Attendee,
@@ -105,6 +106,7 @@ app = FastAPI(title="ReAx API", version="0.1.0", lifespan=lifespan)
 app.include_router(content_router)
 app.include_router(comm_router)
 app.include_router(sales_router)
+app.include_router(approvals_router)
 Database = Annotated[Connection, Depends(get_connection)]
 
 
