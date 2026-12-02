@@ -76,6 +76,8 @@ export interface Delegation {
   end_date: string;
   active: boolean;
   created_by: string;
+  canceled_by?: string | null;
+  canceled_at?: string | null;
 }
 
 export interface Permissions {

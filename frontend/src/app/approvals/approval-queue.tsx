@@ -11,6 +11,7 @@ import { button } from "@/components/ds";
 
 import { approveDrafts, approveGroup, previewGroup, requestAgain } from "./actions";
 import type { QueueData } from "./data";
+import { DelegationPanel } from "./delegation-panel";
 import { ApproveDialog, PreviewDialog, RejectDialog } from "./dialogs";
 import { ACTION_LABEL, recipientLine, shortTime } from "./format";
 import { GroupBlock, MailRow, MailTable, type RowActions } from "./queue-rows";
@@ -169,10 +170,10 @@ export function ApprovalQueue({ data }: { data: QueueData }) {
           승인은 본부장이 해요. 지금은 승인 큐를 <b>볼 수만</b> 있어요.
         </p>
       ))}
-      {perms.role === "head" && perms.active_delegations.length > 0 && (
-        <p className="rounded-[10px] bg-ds-neutral px-3.5 py-3 text-sm text-ds-muted">
-          운영 매니저에게 맡긴 기간이 진행 중이에요 · {perms.active_delegations.flatMap((d) => d.kind_labels).join(", ")}
-        </p>
+      {/* 승인 맡기기 설정 (FR-115·116) — 본부장만 */}
+      {perms.role === "head" && (
+        <DelegationPanel delegations={data.delegations} asOf={queue.as_of}
+          onChanged={(text) => { setMsg({ tone: "ok", text }); refresh(); }} />
       )}
 
       {msg && (

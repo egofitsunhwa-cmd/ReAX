@@ -77,6 +77,25 @@ export async function rejectDraft(draftId: number, reason: string): Promise<Resu
   return run(() => bFetch(`/api/approvals/${draftId}/reject`, { method: "POST", body: { reason } }));
 }
 
+// ---- 승인 맡기기 (FR-115·116): 본부장만 정하고 취소한다
+const isHead = async () => (await getRole()) === "head";
+
+export async function createDelegation(input: {
+  kinds: MailKind[]; startDate: string; endDate: string; includeIndividual: boolean; delegate?: string;
+}): Promise<Result<unknown>> {
+  if (!(await isHead())) return DENIED;
+  return run(() => bFetch("/api/approvals/delegations", {
+    method: "POST",
+    body: { kinds: input.kinds, start_date: input.startDate, end_date: input.endDate,
+      include_individual: input.includeIndividual, delegate: input.delegate || null },
+  }));
+}
+
+export async function cancelDelegation(id: number): Promise<Result<unknown>> {
+  if (!(await isHead())) return DENIED;
+  return run(() => bFetch(`/api/approvals/delegations/${id}/cancel`, { method: "POST" }));
+}
+
 export async function requestAgain(draftId: number): Promise<Result<{ requested: number; results: { message: string }[] }>> {
   if (!(await isStaff())) return DENIED;
   return run(() =>
