@@ -125,20 +125,26 @@ def _drop_draft(draft_id: int):
 
 
 def _pick_custom(client):
+    # 영업팀에 넘어간 사람 등 제외 사유가 있는 사람은 다시 만들어지지 않으므로 고르지 않는다
+    out = {p["participant_id"] for p in client.get("/api/consent/exclusions", params={"kind": "custom", "event_id": "E01"},
+                                                   headers=H["ops"]).json()["people"]}
     return next(d for d in client.get("/api/drafts", params={"kind": "custom", "event_id": "E01"}, headers=H["ops"]).json()
-                if d["status"] == "ready" and not d["sent_at"])
+                if d["status"] == "ready" and not d["sent_at"] and d["participant_id"] not in out)
 
 
 def test_recheck_adds_only_the_freed_person_and_leaves_others(client, monkeypatch):
     monkeypatch.setenv("REAX_AS_OF", "2026-07-10")                                   # 행사 다음 날: 기한(7/16) 전
     target = _pick_custom(client)
-    before = {d["id"]: (d["version"], d["status"]) for d in client.get("/api/drafts", params={"event_id": "E01"}, headers=H["ops"]).json()}
+    out = {p["participant_id"] for p in client.get("/api/consent/exclusions", params={"kind": "custom", "event_id": "E01"},
+                                                   headers=H["ops"]).json()["people"]}
+    drafts = lambda: client.get("/api/drafts", params={"event_id": "E01"}, headers=H["ops"]).json()
+    before = {d["id"]: (d["version"], d["status"]) for d in drafts() if d["participant_id"] not in out}   # 제외 사유가 있는 사람은 보류로 바뀔 수 있다
     _drop_draft(target["id"])                                                        # '사유가 풀리기 전'에는 이 사람 초안이 없던 상태
     assert client.post("/api/consent/recheck", params={"event_id": "E01"}, headers=H["sales"]).status_code == 403
     r = client.post("/api/consent/recheck", params={"event_id": "E01"}, headers=H["ops"]).json()
     assert [(d["participant_id"], d["kind"]) for d in r["new_drafts"]] == [(target["participant_id"], "custom")]   # 그 사람만 새로
     assert r["new_drafts"][0]["status"] == "ready"
-    after = {d["id"]: (d["version"], d["status"]) for d in client.get("/api/drafts", params={"event_id": "E01"}, headers=H["ops"]).json()}
+    after = {d["id"]: (d["version"], d["status"]) for d in drafts()}
     assert all(after[i] == v for i, v in before.items() if i != target["id"])         # 다른 사람 초안은 버전·상태 그대로
     again = client.post("/api/consent/recheck", params={"event_id": "E01"}, headers=H["head"]).json()
     assert again["new_drafts"] == []                                                 # 다시 돌려도 더 생기지 않음

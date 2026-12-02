@@ -8,7 +8,7 @@
 바꿔 끼우는 자리 (내 요구사항)                         김선화 쪽 자리
   FR-108 발송 직전 재확인                              communications.batch._recheck
   FR-099 승인할 때도 재검사 · FR-199 답변 메일 한 통씩 승인  communications.batch.approve_batch, thank_you.approve_draft
-  FR-101·105 '미동의자 질문 답변' 스위치                 communications.service._individual_content
+  FR-101·105 '미동의자 질문 답변' 스위치 · 영업팀에 넘어간 고객 보류  communications.service._individual_content
   FR-106 ① 제외 사유를 공통 이름으로                    draft_writer.write_thank_you/custom/answer/regular/newsletter
   FR-106 ④ 감사 메일 누락 알림에서 제외자 빼기           communications.thank_you.monitor
 """
@@ -25,6 +25,7 @@ from app.modules.communications import batch, service, thank_you
 from app.modules.communications.models import Draft
 from app.modules.consent import hooks, reasons as R
 from app.modules.participants.b_view import ParticipantView
+from app.modules.sales.models import SalesHandoff
 from sqlalchemy import select
 
 log = logging.getLogger(__name__)
@@ -89,6 +90,16 @@ def _wrap_individual_content(orig: Callable) -> Callable:
     def _individual_content(db, src, ctx):
         if ctx.marketing_consent is not True and not hooks.answer_enabled(db):
             return None                                # 꺼져 있으면 미동의자는 감사 메일만
+        if db.scalar(select(SalesHandoff.id).where(SalesHandoff.participant_id == ctx.participant_id,
+                                                   SalesHandoff.event_id == ctx.event_id)):
+            # FR-106 영업팀에 넘어간 고객에게는 맞춤·답변 메일을 보내지 않는다 (이미 만들어 둔 미발송 초안도 보류)
+            kind = "custom" if ctx.marketing_consent is True else ("answer" if ctx.pre_event_question else None)
+            for old in db.scalars(select(Draft).where(Draft.participant_id == ctx.participant_id, Draft.event_id == ctx.event_id,
+                                                      Draft.kind.in_(("custom", "answer")), Draft.sent_at.is_(None),
+                                                      Draft.status != "excluded")):
+                old.status, old.approved_by, old.approved_at = "excluded", None, None
+                old.reasons = [R.label(R.HANDED_OFF, "영업팀이 맡아 마케팅 메일을 보류함")]
+            return W.DraftContent(kind, "", "", "excluded", [R.label(R.HANDED_OFF, "영업팀이 맡아 마케팅 메일을 보류함")]) if kind else None
         return orig(db, src, ctx)
     return _individual_content
 
