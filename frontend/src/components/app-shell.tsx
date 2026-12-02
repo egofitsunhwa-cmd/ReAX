@@ -36,7 +36,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
   { section: "영업", items: [{ label: "영업 인계" }] },
   {
     section: "설정",
-    items: [{ label: "연락 기준" }, { label: "사용자·권한" }],
+    items: [{ label: "연락 기준", href: "/contact-criteria" }, { label: "사용자·권한" }],
   },
 ];
 
