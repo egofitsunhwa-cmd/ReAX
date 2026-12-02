@@ -13,7 +13,9 @@ from app.modules.communications.service import approved_answer
 from app.modules.content.models import Article, InterestRecord
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import HANDOFF_STATUSES, OUTCOMES, SalesHandoff, SalesResult
-from app.rules import sales_rules
+from app.core.config import as_of
+from app.modules.sales import status_rules
+from app.rules import lead_rules as sales_rules  # C 확정 규칙 (FR-126~138). B 임시 규칙 sales_rules.py 는 그대로 둠
 
 OUTCOME_TO_STATUS = {"연락 완료": "연락 완료", "회신 없음": "연락 완료", "소개서 발송": "연락 완료",
                      "견적 요청": "견적 요청", "미팅 확정": "미팅 확정", "다음 분기 재연락": "보류", "진행 안 함": "종료"}
@@ -60,11 +62,14 @@ def build_handoffs(db: Session, src: ParticipantView, event_id: Optional[str] = 
         dec = sales_rules.evaluate(
             event_date=ctx.event_date, job_title=ctx.job_title, has_question=bool(ctx.pre_event_question),
             adoption=(rec.adoption if rec else {}) or {}, survey=ctx.survey.model_dump() if ctx.survey else None,
-            previous_events=src.previous_events(ctx.participant_id, ctx.event_date), contacts=src.contacts_for(ctx))
+            previous_events=src.previous_events(ctx.participant_id, ctx.event_date), contacts=src.contacts_for(ctx),
+            exec_titles=sales_rules.exec_titles(db), due_days=sales_rules.handed_due_days(db))  # C: 임원 직함·인계 기한은 FR-105 연락 기준 값 (김선화 확인 필요)
         if not dec.is_lead:
             continue
         h = db.scalar(select(SalesHandoff).where(SalesHandoff.participant_id == ctx.participant_id,
                                                  SalesHandoff.event_id == ctx.event_id))
+        if h:
+            sales_rules.keep_handover(h, dec)          # C: 매니저 판단·영업팀 맡음 표시와 처음 기한은 다시 판정해도 유지
         packet = build_packet(db, src, ctx, rec, dec)
         if h:                                          # 상태·결과는 유지하고 근거만 갱신
             h.lead_types, h.priority, h.due_date, h.packet = dec.lead_types, dec.priority, dec.due_date, packet
@@ -90,13 +95,12 @@ def list_handoffs(db: Session, *, status=None, priority=None, event_id=None, ove
     rows = list(db.scalars(stmt))
     if overdue_on:
         rows = [h for h in rows if h.due_date and h.due_date < overdue_on and h.status == "인계 대기"]
-    order = {"high": 0, "medium": 1}
-    return sorted(rows, key=lambda h: (order.get(h.priority, 2), h.due_date or date.max))
+    return sorted(rows, key=lambda h: (sales_rules.rank_of(h.priority), h.due_date or date.max))  # FR-134 1~5순위
 
 
 def add_result(db: Session, h: SalesHandoff, *, outcome: str, contacted_at: date, method: str, memo: Optional[str],
                promise_text: Optional[str], promise_owner: Optional[str], promise_due: Optional[date],
-               recorded_by: str, status_after: Optional[str] = None) -> SalesResult:
+               recorded_by: str, status_after: Optional[str] = None, follow_up_date: Optional[date] = None) -> SalesResult:
     if outcome not in OUTCOMES:
         raise ValueError(f"결과는 {OUTCOMES} 중 하나")
     status = status_after or OUTCOME_TO_STATUS[outcome]
@@ -107,18 +111,24 @@ def add_result(db: Session, h: SalesHandoff, *, outcome: str, contacted_at: date
     r = SalesResult(handoff_id=h.id, outcome=outcome, status_after=status, contacted_at=contacted_at, method=method,
                     memo=memo, promise_text=promise_text, promise_owner=promise_owner, promise_due=promise_due,
                     recorded_by=recorded_by)
+    status_rules.check(status, memo, follow_up_date, "sales", contacted_at)          # C: 종료 이유·보류 날짜 (FR-141)
+    status_rules.record(db, h, h.status, status, note=memo, follow_up_date=follow_up_date, actor=recorded_by,
+                        role="sales", on=contacted_at)                                 # C: 이력·문의 실적 (FR-141·145)
     h.status = status
     db.add(r)
     db.commit()
     return r
 
 
-def set_status(db: Session, h: SalesHandoff, status: str, note: Optional[str], role: str) -> SalesHandoff:
+def set_status(db: Session, h: SalesHandoff, status: str, note: Optional[str], role: str,
+               actor: str = "unknown", follow_up_date: Optional[date] = None) -> SalesHandoff:
     """FR-214: 운영 매니저는 영업팀이 놓친 건을 '영업팀 요청'으로 바꿀 수 있다."""
     if status == "영업팀 요청" and role not in ("ops", "head"):
         raise PermissionError("'영업팀 요청'은 운영 매니저·본부장만 설정할 수 있습니다")
     if status not in HANDOFF_STATUSES:
         raise ValueError(f"상태는 {HANDOFF_STATUSES} 중 하나")
+    status_rules.check(status, note, follow_up_date, role, as_of())                    # C: 역할·종료 이유·보류 날짜 (FR-141)
+    status_rules.record(db, h, h.status, status, note=note, follow_up_date=follow_up_date, actor=actor, role=role, on=as_of())
     h.status, h.status_note = status, note
     db.commit()
     return h

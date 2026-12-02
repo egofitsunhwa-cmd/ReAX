@@ -50,6 +50,9 @@ from app.modules.participants.queries import (
     participant_detail,
     participant_list,
 )
+from app.modules.reporting.router import router as reports_router
+from app.modules.sales.leads import auto_handoff
+from app.modules.sales.leads_router import router as sales_leads_router
 from app.modules.sales.router import router as sales_router
 from app.security.router import router as auth_router
 from app.modules.user_admin.router import router as users_router
@@ -123,6 +126,8 @@ app.include_router(consent_router)
 app.include_router(consent_recheck_router)
 app.include_router(approvals_router)
 app.include_router(sending_router)
+app.include_router(sales_leads_router)
+app.include_router(reports_router)
 Database = Annotated[Connection, Depends(get_connection)]
 
 
@@ -255,6 +260,7 @@ def upload_roster(
             background.add_task(auto_analyze, request.app.state.db_engine, event_id)
             # 명단을 다시 올리면 사유가 풀린 사람의 초안을 자동으로 만든다 (FR-106 ③)
             background.add_task(auto_recheck, request.app.state.db_engine, event_id)
+            background.add_task(auto_handoff, request.app.state.db_engine, event_id)  # C: 바로 인계 (FR-136)
             return {**counts, "event": event_summary(conn, event_id)}
     except RosterValidationError as exc:
         raise HTTPException(
@@ -285,6 +291,7 @@ def upload_surveys(
         # 새 설문이 연결된 사람의 관심사를 백그라운드에서 다시 분석 (입력이 같은 사람은 건너뜀)
         background.add_task(auto_analyze, request.app.state.db_engine, None)
         background.add_task(auto_recheck, request.app.state.db_engine, None)   # FR-106 ③
+        background.add_task(auto_handoff, request.app.state.db_engine, None)  # C: 설문 연락 희망 바로 인계 (FR-128·136)
         return result
     except SurveyValidationError as exc:
         raise HTTPException(
@@ -359,8 +366,11 @@ def create_field_note(
     participant_id: UUID,
     note: FieldNoteCreate,
     request: Request,
+    background: BackgroundTasks,
     author_id: Annotated[str, Depends(get_field_note_author)],
 ):
+    # C: 현장 메모에 견적·소개서·미팅 요청이 있으면 바로 인계 (FR-127·136)
+    background.add_task(auto_handoff, request.app.state.db_engine, event_id)
     try:
         return add_field_note(
             request.app.state.db_engine,

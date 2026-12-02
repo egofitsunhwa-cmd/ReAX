@@ -5,3 +5,4 @@ from app.modules.content import models as content_models  # noqa: F401
 from app.modules.sales import models as sales_models  # noqa: F401
 from app.security import models as security_models  # noqa: F401
 from app.modules.user_admin import models as user_admin_models  # noqa: F401
+from app.modules.sales import c_models as sales_c_models  # noqa: F401  (C: 상태 이력·문의 실적)
