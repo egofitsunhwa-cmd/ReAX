@@ -33,7 +33,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
       { label: "발송 일정" },
     ],
   },
-  { section: "영업", items: [{ label: "영업 인계" }] },
+  { section: "영업", items: [{ label: "영업 인계", href: "/sales" }] },
   {
     section: "설정",
     items: [{ label: "연락 기준" }, { label: "사용자·권한" }],
