@@ -30,7 +30,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
       { label: "관심사·콘텐츠", href: "/interests" },
       { label: "메일 초안", href: "/drafts" },
       { label: "승인 큐", href: "/approvals" },
-      { label: "발송 일정" },
+      { label: "발송 일정", href: "/sending" },
     ],
   },
   { section: "영업", items: [{ label: "영업 인계" }] },

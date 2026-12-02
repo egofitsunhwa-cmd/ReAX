@@ -9,8 +9,8 @@ import type { DraftPreview } from "@/lib/b/types";
 import { fetchPreview, rejectDraft } from "./actions";
 import type { GroupPreview, Problem, QueueItem } from "./types";
 
-/** 팀 미리보기 창과 같은 모양의 가운데 창 */
-function Modal({ label, onClose, children, footer }: {
+/** 팀 미리보기 창과 같은 모양의 가운데 창 (발송 일정 화면도 같이 씀) */
+export function Modal({ label, onClose, children, footer }: {
   label: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode;
 }) {
   return (
