@@ -26,6 +26,7 @@ DIRECT_REQUEST_WORDS = tuple(_RULES["direct_request_words"])
 RANKS: dict[str, int] = _RULES["ranks"]
 HANDED = set(_RULES["handed"])
 LOWEST_RANK = max(RANKS.values())
+HANDED_DUE_DAYS: int = _RULES["handed_due_business_days"]
 
 
 @dataclass
@@ -64,16 +65,30 @@ def add_business_days(d: date, n: int) -> date:
     return d
 
 
+def _criterion(db, key: str):
+    """FR-105 연락 기준(본부장이 O-11 화면에서 바꾸는 값)을 읽는다.
+    연락 기준 모듈(feature/consent-policy)이 아직 없거나 db 가 없거나 그 항목이 없으면 None → 기준 파일 값."""
+    if db is None:
+        return None
+    try:
+        from app.modules.consent import criteria  # consent 브랜치가 합쳐진 뒤에만 있음
+    except ImportError:
+        return None
+    if key not in getattr(criteria, "BY_KEY", {key: None}):
+        return None
+    return criteria.get_value(db, key)
+
+
 def exec_titles(db=None) -> set[str]:
-    """임원 직함 목록 — FR-105 연락 기준(본부장이 O-11 화면에서 바꾸는 값)을 읽는다.
-    연락 기준 모듈(feature/consent-policy)이 아직 없거나 db 가 없으면 sales_lead_rules.json 의 처음 값."""
-    if db is not None:
-        try:
-            from app.modules.consent import criteria  # consent 브랜치가 합쳐진 뒤에만 있음
-        except ImportError:
-            return EXEC_TITLES
-        return {str(t).strip() for t in criteria.get_value(db, "exec_titles")}
-    return EXEC_TITLES
+    """임원 직함 목록 (연락 기준 "exec_titles")."""
+    v = _criterion(db, "exec_titles")
+    return EXEC_TITLES if v is None else {str(t).strip() for t in v}
+
+
+def handed_due_days(db=None) -> int:
+    """바로 인계 건 기한 = 행사일 + 영업일 N일 (FR-137, 연락 기준 "handoff_due_days", 단위 영업일)."""
+    v = _criterion(db, "handoff_due_days")
+    return HANDED_DUE_DAYS if v is None else int(v)
 
 
 def is_exec(job_title: Optional[str], titles: Optional[set[str]] = None) -> bool:
@@ -82,9 +97,9 @@ def is_exec(job_title: Optional[str], titles: Optional[set[str]] = None) -> bool
 
 def evaluate(*, event_date: date, job_title: Optional[str], has_question: bool, adoption: dict,
              survey: Optional[dict], previous_events: list[str], contacts: list[dict],
-             exec_titles: Optional[set[str]] = None) -> LeadDecision:
+             exec_titles: Optional[set[str]] = None, due_days: Optional[int] = None) -> LeadDecision:
     """참석한 참가자 한 명의 한 행사 기록을 판정한다. previous_events 는 이 행사 전에 실제로 참석한 행사.
-    exec_titles 는 exec_titles(db) 로 읽은 연락 기준 임원 직함 (없으면 기준 파일 값)."""
+    exec_titles·due_days 는 exec_titles(db)·handed_due_days(db) 로 읽은 연락 기준 값 (없으면 기준 파일 값)."""
     hits: list[tuple[str, str]] = []                      # (조건, 근거)
     direct = [c for c in contacts if any(w in (c.get("memo") or "") for w in DIRECT_REQUEST_WORDS)]
     if direct:
@@ -111,7 +126,7 @@ def evaluate(*, event_date: date, job_title: Optional[str], has_question: bool, 
     rank = min(RANKS[t] for t, _ in hits)
     handed = any(t in HANDED for t, _ in hits)
     hits.sort(key=lambda h: RANKS[h[0]])
-    due = add_business_days(event_date, _RULES["handed_due_business_days"]) if handed else None
+    due = add_business_days(event_date, HANDED_DUE_DAYS if due_days is None else due_days) if handed else None
     return LeadDecision(is_lead=handed, lead_types=[t for t, _ in hits], priority=priority_label(rank), due_date=due,
                         reasons=[r for _, r in hits], stage="handed" if handed else "candidate", rank=rank)
 

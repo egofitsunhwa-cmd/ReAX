@@ -371,3 +371,9 @@ def test_exec_titles_without_consent_module_use_rule_file(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", no_consent)
     assert lead_rules.exec_titles(object()) == lead_rules.EXEC_TITLES
     assert lead_rules.exec_titles(None) == lead_rules.EXEC_TITLES
+    assert lead_rules.handed_due_days(object()) == lead_rules.handed_due_days(None) == 2
+
+
+def test_handed_due_days_follow_contact_criteria():                             # FR-137 연락 기준 값 (영업일)
+    assert _eval(survey={"contact_requested": True}, due_days=3).due_date == date(2026, 11, 5)
+    assert _eval(survey={"contact_requested": True}).due_date == date(2026, 11, 4)
