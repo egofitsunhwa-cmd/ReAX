@@ -16,7 +16,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
     section: "참가자",
     items: [
       { label: "참가자", href: "/participants" },
-      { label: "현장 메모" },
+      { label: "현장 메모", href: "/field-notes" },
     ],
   },
   {

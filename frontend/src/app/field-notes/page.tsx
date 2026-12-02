@@ -1,12 +1,13 @@
-// Figma 노드 15:1313 "H-13 현장 메모 (모바일)"
+// 웹 화면. Figma에는 모바일(H-13)만 있어, 같은 입력칸과 문구를 웹 레이아웃에 맞춰 배치했습니다.
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 
-import { Badge } from "@/components/ds";
+import { AppShell } from "@/components/app-shell";
 
 import { loadNoteContext } from "./data";
+import { EventPicker } from "./event-picker";
 import { NoteForm } from "./note-form";
+import { RecentNotes } from "./recent-notes";
 
 export const metadata: Metadata = { title: "현장 메모" };
 
@@ -14,31 +15,18 @@ export default function FieldNotesPage({
   searchParams,
 }: PageProps<"/field-notes">) {
   return (
-    <div className="mx-auto min-h-screen max-w-[480px] bg-ds-canvas leading-[1.21] text-ds-text">
-      <header className="flex h-14 items-center justify-between border-b border-ds-line bg-ds-surface px-4">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="flex size-7 items-center justify-center rounded-lg bg-ds-brand-500 text-[15px] font-bold text-white">
-            R
-          </span>
-          <span className="text-xl font-bold text-ds-strong">ReAX</span>
-        </Link>
-        <Badge>본부장</Badge>
-      </header>
-      <Suspense
-        fallback={<p className="p-4 text-sm text-ds-muted">불러오는 중…</p>}
-      >
-        {searchParams.then((query) => (
-          <LoadedScreen
-            event={typeof query.event === "string" ? query.event : undefined}
-            participant={
-              typeof query.participant === "string"
-                ? query.participant
-                : undefined
-            }
-          />
-        ))}
-      </Suspense>
-    </div>
+    <Suspense fallback={<Screen eventCount={null} />}>
+      {searchParams.then((query) => (
+        <LoadedScreen
+          event={typeof query.event === "string" ? query.event : undefined}
+          participant={
+            typeof query.participant === "string"
+              ? query.participant
+              : undefined
+          }
+        />
+      ))}
+    </Suspense>
   );
 }
 
@@ -51,48 +39,67 @@ async function LoadedScreen({
 }) {
   const context = await loadNoteContext(event, participant);
   if (context === null) {
-    return <p className="p-4 text-sm text-ds-muted">등록된 행사가 없습니다.</p>;
+    return (
+      <Screen eventCount={0}>
+        <p className="text-sm text-ds-muted">등록된 행사가 없습니다.</p>
+      </Screen>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-3.5 p-4">
-      <div className="flex flex-col gap-0.5">
-        <h1 className="text-lg font-bold text-ds-strong">현장 메모</h1>
-        <p className="text-xs text-ds-muted">
-          {context.event.name} · {context.eventDate}
-        </p>
+    <Screen
+      eventCount={context.eventCount}
+      subtitle={`${context.event.name} · ${context.eventDate}`}
+    >
+      <div className="flex items-start gap-4">
+        <section className="flex w-[560px] shrink-0 flex-col gap-3.5 rounded-xl border border-ds-line bg-ds-surface p-5">
+          <h2 className="text-base font-bold text-ds-strong">메모 작성</h2>
+          <EventPicker
+            variant="web"
+            events={context.events}
+            value={context.event.event_id}
+            basePath="/field-notes"
+          />
+          {/* 행사나 참가자가 바뀌면 입력 중인 내용을 비우도록 key를 바꿉니다. */}
+          <NoteForm
+            key={`${context.event.event_id}:${context.selectedId}`}
+            variant="web"
+            eventId={context.event.event_id}
+            participants={context.participants}
+            selectedId={context.selectedId}
+          />
+        </section>
+        <section className="flex min-w-0 flex-1 flex-col gap-2 rounded-xl border border-ds-line bg-ds-surface p-5">
+          <h2 className="text-base font-bold text-ds-strong">
+            최근 메모 · 작성 이력
+          </h2>
+          <RecentNotes notes={context.recent} />
+        </section>
       </div>
+    </Screen>
+  );
+}
 
-      {/* 행사나 참가자가 바뀌면 입력 중인 내용을 비우도록 key를 바꿉니다. */}
-      <NoteForm
-        key={`${context.event.event_id}:${context.selectedId}`}
-        eventId={context.event.event_id}
-        participants={context.participants}
-        selectedId={context.selectedId}
-      />
-
-      <p className="text-xs font-medium text-ds-muted">최근 메모 · 작성 이력</p>
-      {context.recent.length === 0 ? (
-        <p className="text-sm text-ds-muted">—</p>
-      ) : (
-        <ul>
-          {context.recent.map((note) => (
-            <li
-              key={note.id}
-              title={note.message}
-              className="flex items-center gap-3 border-b border-ds-line py-2.5"
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <p className="truncate text-sm font-medium text-ds-strong">
-                  {note.name}
-                </p>
-                <p className="truncate text-xs text-ds-muted">{note.detail}</p>
-              </div>
-              <Badge>메모</Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+function Screen({
+  eventCount,
+  subtitle,
+  children,
+}: {
+  eventCount: number | null;
+  subtitle?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <AppShell
+      current="현장 메모"
+      breadcrumb="참가자 / 현장 메모"
+      eventCount={eventCount}
+    >
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold text-ds-strong">현장 메모</h1>
+        <p className="text-xs text-ds-muted">{subtitle ?? "—"}</p>
+      </div>
+      {children}
+    </AppShell>
   );
 }

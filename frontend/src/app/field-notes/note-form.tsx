@@ -32,11 +32,15 @@ export function NoteForm({
   eventId,
   participants,
   selectedId,
+  variant = "mobile",
 }: {
   eventId: string;
   participants: { id: string; label: string }[];
   selectedId: string;
+  /** web: 카드 안에서 버튼을 오른쪽에 모읍니다. */
+  variant?: "mobile" | "web";
 }) {
+  const web = variant === "web";
   const router = useRouter();
   const [participantId, setParticipantId] = useState(selectedId);
   const [conversation, setConversation] = useState("");
@@ -163,14 +167,17 @@ export function NoteForm({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className={`flex items-center gap-2 ${web ? "justify-end" : ""}`}>
         {/* 서버에 초안 저장 기능이 없어 모양만 둡니다. */}
-        <button type="button" className={`${button.secondary} flex-1`}>
+        <button
+          type="button"
+          className={`${button.secondary} ${web ? "" : "flex-1"}`}
+        >
           임시 저장
         </button>
         <button
           type="submit"
-          className={`${button.primary} flex-1`}
+          className={`${button.primary} ${web ? "" : "flex-1"}`}
           disabled={pending || !participantId}
         >
           저장

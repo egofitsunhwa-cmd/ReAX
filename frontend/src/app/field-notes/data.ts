@@ -5,6 +5,9 @@ import { getParticipants } from "../participants/data";
 
 export type NoteContext = {
   event: EventDetail;
+  eventCount: number;
+  /** 행사 선택 목록(최근 행사 순) */
+  events: { id: string; label: string }[];
   /** `MM.DD` */
   eventDate: string;
   participants: { id: string; label: string }[];
@@ -92,6 +95,11 @@ export async function loadNoteContext(
 
   return {
     event,
+    eventCount: events.length,
+    events: events.map((e) => ({
+      id: e.event_id,
+      label: `${e.name} · ${e.event_date.slice(5).replace("-", ".")}`,
+    })),
     eventDate: event.event_date.slice(5).replace("-", "."),
     participants,
     selectedId: selected,
