@@ -133,3 +133,9 @@ def test_dev_bootstrap_only_for_local_database(tmp_path, monkeypatch):
     monkeypatch.setenv("REAX_DEV_BOOTSTRAP", "0")
     b.bootstrap_dev_login(None, "postgresql+psycopg://u@127.0.0.1/x")                # 끄면 하지 않음
     assert called == []
+
+
+def test_merge_candidates_without_login_or_with_unknown_token_is_401_not_503(client, users):
+    """예전 병합 토큰이 서버에 없을 때 503(서버 오류처럼 보임)이 아니라 401(로그인 필요)로 답한다."""
+    assert client.get("/api/participants/merge-candidates").status_code == 401
+    assert client.get("/api/participants/merge-candidates", headers={"Authorization": "Bearer some-old-local-token"}).status_code == 401
