@@ -72,6 +72,16 @@ class FieldNote(BaseModel):
     commitment: str | None
 
 
+class RecentFieldNote(BaseModel):
+    note_id: UUID
+    event_id: str
+    participant_id: UUID
+    participant_name: str
+    author_id: str
+    recorded_at: datetime
+    message: str
+
+
 class ParticipantDetail(Attendee):
     company_name_raw: str | None
     company_name_normalized: str | None
@@ -82,12 +92,41 @@ class ParticipantDetail(Attendee):
     current_consent: ConsentStatus | None
     consent_conflict: bool
     consent_event_id: str | None
+    merged_profile_count: int
     participations: list[Participation]
     survey_responses: list[SurveySummary]
     historical_contacts: list[HistoricalContact]
     field_notes: list[FieldNote]
     # B(ai-engine): 누적 관심사 프로필(관심사 항목 + 판단 근거). 아직 분석 전이면 null
     interest_profile: dict | None = None
+
+
+class ParticipationSummary(BaseModel):
+    event_id: str
+    attendance_status: AttendanceStatus
+
+
+class LastContact(BaseModel):
+    contact_date: date
+    method: str
+
+
+class ParticipantListItem(Attendee):
+    company_name_normalized: str | None
+    job_title: str | None
+    updated_at: datetime
+    current_consent: ConsentStatus | None
+    consent_conflict: bool
+    participations: list[ParticipationSummary]
+    last_contact: LastContact | None
+
+
+class UnlinkedSurvey(BaseModel):
+    response_id: UUID
+    event_id: str
+    responded_at: datetime
+    respondent_email: str | None
+    link_issue: str | None
 
 
 class RosterImportResult(BaseModel):
@@ -102,6 +141,39 @@ class SurveyImportResult(BaseModel):
     inserted: int
     duplicates: int
     contact_check: int
+
+
+class ImportIssue(BaseModel):
+    row: int
+    kind: Literal["invalid", "unknown_value", "duplicate"]
+    field: str
+    value: str
+    message: str
+
+
+class Standardization(BaseModel):
+    field: str
+    original: str
+    standard: str
+    rule: str
+
+
+class ImportContactCheck(BaseModel):
+    row: int
+    event_id: str
+
+
+class ImportPreview(BaseModel):
+    total: int
+    succeeded: int
+    failed: int
+    duplicates: int
+    needs_review: int
+    template: str | None
+    matched_columns: int
+    standardizations: list[Standardization]
+    issues: list[ImportIssue]
+    contact_checks: list[ImportContactCheck]
 
 
 class ContactCheckItem(BaseModel):

@@ -1,0 +1,88 @@
+"""맞춤 연락·답변 메일·2주 글·뉴스레터 (FR-064~085, 메일 정책 v1.0 §2·3.2~3.6)."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from test_b_api import H, client  # noqa: E402,F401  (같은 테스트 DB·픽스처 사용)
+
+
+def _drafts(client, **params):
+    return client.get("/api/drafts", params=params, headers=H["ops"]).json()
+
+
+def test_custom_and_answer_split_by_consent_and_schedule(client):
+    """정책 §2·3.2·3.3: 동의자는 질문이 없어도 맞춤 연락, 미동의 질문자는 답변 메일(서비스 소개 없음). 일정은 영업일 3일째 09:00, 기한 7일."""
+    custom = [d for d in _drafts(client, kind="custom", event_id="E01") if d["status"] != "excluded"]
+    answer = [d for d in _drafts(client, kind="answer", event_id="E01") if d["status"] != "excluded"]
+    assert custom and answer
+    assert any("남겨 주신 질문" not in d["body"] for d in custom)                      # 질문이 없어도 보낸다
+    assert all("이음 진단" not in d["body"] and "이음 캠프" not in d["body"] for d in answer)   # FR-099·199
+    assert all(d["body"].count("https://") <= 1 for d in answer)                       # FR-102
+    assert {d["scheduled_send_at"] for d in custom + answer} == {"2026-07-14T09:00:00+09:00"}   # 7/9(목) +3영업일
+    assert {d["deadline_at"] for d in custom + answer} == {"2026-07-16T18:00:00+09:00"}          # 행사 후 7일 (FR-070)
+    ids = [d["participant_id"] for d in custom + answer]
+    assert len(ids) == len(set(ids))                                                   # 행사마다 한 통 (FR-073)
+
+
+def test_batch_approval_expiry_and_send(client, monkeypatch):
+    body = {"kind": "custom", "event_id": "E01"}
+    assert client.post("/api/drafts/approve-batch", headers=H["ops"], json=body).status_code == 403   # 승인은 본부장
+    late = client.post("/api/drafts/approve-batch", headers=H["head"], json=body).json()              # 기준일 10/1 = 7일 지남
+    assert late.get("approved", 0) == 0 and late["expired"] > 0
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-15")                                      # 예정일(7/14) 지남, 기한(7/16) 전
+    st = client.get("/api/drafts/batch/status", params=body, headers=H["ops"]).json()
+    assert st["unapproved"] > 0 and st["approval_alert_due"] is True and st["delay"].get("승인 지연")
+    assert client.post("/api/drafts/virtual-send-batch", headers=H["head"], json=body).json().get("sent", 0) == 0   # 자동 승인 없음
+    a = client.post("/api/drafts/approve-batch", headers=H["head"], json=body).json()
+    assert a["approved"] > 0
+    s = client.post("/api/drafts/virtual-send-batch", headers=H["head"], json=body).json()
+    assert s["sent"] == a["approved"] and s["virtual"] is True
+    assert client.post("/api/drafts/virtual-send-batch", headers=H["head"], json=body).json().get("sent", 0) == 0   # 한 통은 한 번만
+    # 승인 안 된 초안이 기한(7/16 18:00)을 넘기면 보내지 않고 담당자 확인으로 남는다
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-20")
+    st2 = client.get("/api/drafts/batch/status", params=body, headers=H["ops"]).json()
+    assert st2["expired"] == st2["unsent"] and any("FR-070" in i for i in st2["issues"]) or st2["unsent"] == 0
+
+
+def test_repeat_contact_is_blocked_and_history_shows_it(client, monkeypatch):
+    """FR-071·075: 다른 행사 개별 연락을 보냈고 회신 기록이 없으면 새 개별 연락은 막고 사유를 남긴다."""
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-15")
+    e2 = {a["participant_id"] for a in client.get("/api/events/E02/attendees", headers=H["ops"]).json()}
+    sent_any = False
+    for kind in ("custom", "answer"):                                                  # E01 에서 E02 에도 온 사람에게 개별 연락을 한 통 보낸다
+        ids = [d["id"] for d in _drafts(client, kind=kind, event_id="E01") if d["participant_id"] in e2 and d["status"] == "ready"]
+        for i in ids:
+            client.post(f"/api/drafts/{i}/approve", headers=H["head"])
+        if ids:
+            r = client.post("/api/drafts/virtual-send-batch", headers=H["head"], json={"kind": kind, "event_id": "E01", "draft_ids": ids}).json()
+            sent_any = sent_any or r.get("sent", 0) + r.get("already_sent", 0) > 0
+    assert sent_any
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-22")
+    r = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "custom", "event_id": "E02"}).json()
+    blocked = [d for kind in ("custom", "answer") for d in _drafts(client, kind=kind, event_id="E02")
+               if any(x.startswith("반복 연락 제한") for x in d["reasons"])]
+    assert blocked and any(d["status"] == "blocked" for d in blocked), r                # 답변이 필요한 초안에도 사유는 남는다
+    blocked = [d for d in blocked if d["status"] == "blocked"]
+    h = client.get(f"/api/participants/{blocked[0]['participant_id']}/contact-history", headers=H["ops"]).json()
+    assert h["repeat_blocked"] is True and h["individual_contacts_sent"] >= 1 and h["reply_tracking"] is False
+    assert any(m["sent_at"] for m in h["mails"]) and "questions" in h
+    assert client.get("/api/participants/00000000-0000-0000-0000-000000000000/contact-history", headers=H["ops"]).status_code == 404
+    assert client.post(f"/api/drafts/{blocked[0]['id']}/approve", headers=H["head"]).status_code == 409   # 막힌 초안은 승인 불가
+
+
+def test_subscribers_get_newsletter_only_and_same_day_is_merged(client):
+    """정책 §2·3.5·3.6: 행사 명단 밖 구독자는 뉴스레터만. 첫째 월요일, 같은 날 2주 글과는 한 통으로."""
+    assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "newsletter", "issue_date": "2026-11-09"}).status_code == 422
+    assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-11-02"}).status_code == 200
+    regular = [d for d in _drafts(client, kind="regular", issue_date="2026-11-02")]
+    assert all(d["participant_id"] is not None for d in regular if d["status"] != "excluded")        # 구독자 몫 2주 글 없음
+    n = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "newsletter", "issue_date": "2026-11-02"}).json()
+    news = [d for d in _drafts(client, kind="newsletter", issue_date="2026-11-02")]
+    assert news
+    live_news = [d for d in news if d["status"] != "excluded"]
+    assert len({d["participant_id"] or d["id"] for d in live_news}) == len(live_news)
+    merged_emails = {d["participant_id"] for d in regular if d["status"] != "excluded"}
+    assert not any(d["participant_id"] in merged_emails for d in live_news)           # 2주 글을 받는 사람은 뉴스레터를 따로 받지 않는다
+    if live_news:
+        assert {d["scheduled_send_at"] for d in live_news} == {"2026-11-02T09:00:00+09:00"}
+        assert len({d["body"].split("\n\n", 1)[1] for d in live_news}) == 1            # 모두 같은 내용 (호칭 줄만 다름)

@@ -12,6 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
+os.environ["REAX_AUTO_SEND"] = "0"            # 테스트에서는 스케줄러를 켜지 않고 점검을 직접 호출한다
 os.environ["REAX_DISABLE_LLM"] = "1"          # 테스트는 실제 LLM을 부르지 않는다 (.env 자동 로드 방지)
 TEST_URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL(테스트 전용 PostgreSQL DB)이 필요합니다")
@@ -483,3 +484,98 @@ def test_recheck_before_send_and_contact_check(client):
     bad = next(d for d in _thank(client, "E06") if d["id"] == other["id"])
     assert bad["status"] == "blocked" and any("연락처 확인 필요" in x for x in bad["reasons"])
     assert client.post(f"/api/drafts/{other['id']}/approve", headers=H["head"]).status_code == 409
+
+
+# ======================================================================================================
+# 일괄 선택 승인·발송, 예약 자동 발송 (감사 메일) — 메일 정책 §1: 승인된 것만, 자동 승인 없음
+# ======================================================================================================
+def _fresh(client, event_id):
+    """앞선 테스트가 남긴 승인·발송 상태 없이 시작하도록 그 행사의 감사 메일 초안을 지우고 다시 만든다."""
+    for stmt in ("delete from content_deliveries where draft_id in (select id from drafts where kind = 'thank_you' and event_id = :e)",
+                 "delete from draft_revisions where draft_id in (select id from drafts where kind = 'thank_you' and event_id = :e)",
+                 "delete from drafts where kind = 'thank_you' and event_id = :e"):
+        _sql(stmt, e=event_id)
+    _links(client, event_id)
+
+
+def _split(drafts):
+    normal = [d for d in drafts if d["status"] == "ready" and not any(r.startswith("한 통씩") for r in d["reasons"])]
+    indiv = [d for d in drafts if d["status"] == "ready" and any(r.startswith("한 통씩") for r in d["reasons"])]
+    return normal, indiv
+
+
+def test_bulk_select_approve_and_send(client):
+    """목록에서 고른 초안만 승인·발송한다. 대표·임원은 일괄에서도 제외, 다른 행사 초안은 무시."""
+    _fresh(client, "E04")
+    normal, indiv = _split(_thank(client, "E04"))
+    assert len(normal) >= 4 and indiv
+    other = next(d for d in _thank(client, "E01"))
+    pick = [d["id"] for d in normal[:3]]
+    r = client.post("/api/thank-you/E04/approve", headers=H["head"], json={"draft_ids": pick + [indiv[0]["id"], other["id"]]}).json()
+    assert r["approved"] == 3 and r["needs_individual"] == 1 and r["ignored"] == 1
+    assert client.post("/api/thank-you/E04/approve", headers=H["ops"], json={"draft_ids": pick}).status_code == 403
+    after = {d["id"]: d for d in _thank(client, "E04")}
+    assert all(after[i]["approved_at"] for i in pick)
+    assert not after[normal[3]["id"]]["approved_at"] and not after[indiv[0]["id"]]["approved_at"]      # 선택 안 한 것·개별 확인 대상은 그대로
+    # 선택 발송: 승인된 2건 + 아직 승인 안 된 1건을 고르면 승인된 것만 나간다
+    send = client.post("/api/thank-you/E04/virtual-send", headers=H["head"], json={"draft_ids": pick[:2] + [normal[3]["id"]]}).json()
+    assert send["sent"] == 2 and send["not_approved"] == 1
+    after = {d["id"]: d for d in _thank(client, "E04")}
+    assert after[pick[0]]["sent_at"] and after[pick[1]]["sent_at"] and not after[pick[2]]["sent_at"]     # 선택하지 않은 승인 건은 그대로
+    # 본문 없이 호출하면 행사 전체(기존 동작)
+    assert client.post("/api/thank-you/E04/virtual-send", headers=H["head"]).json()["sent"] == 1
+
+
+def test_not_sent_before_scheduled_time(client, monkeypatch):
+    """예정 시각(09:00) 전에는 승인됐어도 보내지 않는다."""
+    from datetime import datetime
+    from app.modules.communications import schedule as S
+    _fresh(client, "E03")
+    normal, _ = _split(_thank(client, "E03"))
+    ids = [d["id"] for d in normal[:2]]
+    client.post("/api/thank-you/E03/approve", headers=H["head"], json={"draft_ids": ids})
+    at = S.scheduled_send_at(__import__("datetime").date(2026, 8, 13))
+    monkeypatch.setattr(S, "now", lambda: at.replace(hour=8, minute=59))
+    r = client.post("/api/thank-you/E03/virtual-send", headers=H["head"], json={"draft_ids": ids}).json()
+    assert r.get("sent", 0) == 0 and r["not_due"] == 2
+    monkeypatch.setattr(S, "now", lambda: at)
+    assert client.post("/api/thank-you/E03/virtual-send", headers=H["head"], json={"draft_ids": ids}).json()["sent"] == 2
+
+
+def test_auto_send_only_approved_and_never_approves(client):
+    """예약 자동 발송: 켠 행사에서, 승인된 초안 중 예정 시각이 지난 것만 보낸다. 승인은 하지 않는다."""
+    _fresh(client, "E02")
+    normal, indiv = _split(_thank(client, "E02"))
+    approved_ids = [d["id"] for d in normal[:3]]
+    client.post("/api/thank-you/E02/approve", headers=H["head"], json={"draft_ids": approved_ids})
+    assert client.put("/api/thank-you/E02/auto-send", headers=H["ops"], json={"enabled": True}).status_code == 403     # 켜는 건 본부장
+    assert client.put("/api/thank-you/E99/auto-send", headers=H["head"], json={"enabled": True}).status_code == 404
+    # 꺼져 있으면 아무것도 하지 않는다
+    assert client.post("/api/thank-you/auto-send/run", headers=H["head"]).json() == []
+    assert not any(d["sent_at"] for d in _thank(client, "E02"))
+    s = client.put("/api/thank-you/E02/auto-send", headers=H["head"], json={"enabled": True}).json()
+    assert s["enabled"] and s["updated_by"] == "head.kim"
+    res = client.post("/api/thank-you/auto-send/run", headers=H["head"]).json()
+    assert [r["event_id"] for r in res] == ["E02"] and res[0]["sent"] == 3
+    after = {d["id"]: d for d in _thank(client, "E02")}
+    assert all(after[i]["sent_at"] for i in approved_ids)
+    rest = [d for d in after.values() if d["id"] not in approved_ids and d["status"] == "ready"]
+    assert rest and not any(d["sent_at"] or d["approved_at"] for d in rest)          # 승인 안 된 건 그대로, 자동 승인 없음
+    assert all(d["delay_reason"] == "승인 지연" for d in rest)                         # 승인 지연으로 남는다
+    # 다음 점검에서는 새로 보낼 것이 없다 (사람당 한 통)
+    again = client.post("/api/thank-you/auto-send/run", headers=H["head"]).json()
+    assert again[0].get("sent", 0) == 0 and again[0]["already_sent"] == 3
+    mon = {m["event_id"]: m for m in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E02"]
+    assert mon["auto_send"]["enabled"] and mon["auto_send"]["last_run_at"] and mon["auto_send"]["last_result"]["already_sent"] == 3
+    # 다른 행사는 건드리지 않는다
+    assert not any(d["sent_at"] for d in _thank(client, "E05"))
+    # 승인 후 나중에 승인한 건은 다음 점검에서 나간다
+    late = rest[0]["id"]
+    client.post(f"/api/drafts/{late}/approve", headers=H["head"])
+    assert client.post("/api/thank-you/auto-send/run", headers=H["head"]).json()[0]["sent"] == 1
+    # 끄면 더 이상 보내지 않는다
+    client.put("/api/thank-you/E02/auto-send", headers=H["head"], json={"enabled": False})
+    other = rest[1]["id"]
+    client.post(f"/api/drafts/{other}/approve", headers=H["head"])
+    assert client.post("/api/thank-you/auto-send/run", headers=H["head"]).json() == []
+    assert not next(d for d in _thank(client, "E02") if d["id"] == other)["sent_at"]

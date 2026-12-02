@@ -1,7 +1,7 @@
 """글쓰기 기준 검사(FR-086~095)와 초안 작성기(FR-057~084·199·200) 테스트."""
 from datetime import date
 
-from ai.agents.draft_writer import (ApprovedAnswer, ArticleRef, EventInfo, Recipient, josa, render, write_custom,
+from ai.agents.draft_writer import (ApprovedAnswer, ArticleRef, EventInfo, Recipient, josa, render, write_answer, write_custom, write_newsletter,
                                     write_regular, write_thank_you)
 from ai.validators.writing_policy import check
 
@@ -125,15 +125,39 @@ def test_custom_without_basis_needs_answer_with_reference_article():
     assert "직접적인 답은 아니지만 참고가 될 만한 글" in body                             # FR-054
 
 
-def test_non_consent_gets_answer_without_service_intro():
+def test_non_consent_gets_separate_answer_mail_without_service_intro():
     d, r = custom(recipient=person(consent=False))
-    body = render(d.body, r, "김본부")
-    assert d.status == "ready" and "이음 진단" not in body and "이음 캠프" not in body      # FR-199
+    assert d.status == "excluded" and "답변 메일" in d.reasons[0]                          # 맞춤 연락은 만들지 않고 답변 메일로
+    a = write_answer(EV, r, question="Q", approved_answer=ApprovedAnswer("확인한 기준을 정리해 드립니다.", ART), sender_name="김본부")
+    body = render(a.body, r, "김본부")
+    assert a.kind == "answer" and a.status == "ready"
+    assert "이음 진단" not in body and "이음 캠프" not in body and body.count("https://") == 1   # FR-099·102·199
+
+
+def test_answer_mail_needs_answer_when_no_basis_and_skips_field_answered():
+    r = person(consent=False)
+    assert write_answer(EV, r, question="Q", approved_answer=None, sender_name="김본부").status == "needs_answer"
+    done = write_answer(EV, r, question="Q", approved_answer=ApprovedAnswer("답", None, "이운영"), sender_name="김본부")
+    assert done.status == "excluded" and "이미 답한" in done.reasons[0]                      # 현장에서 이미 답한 질문 제외
+    assert write_answer(EV, person(consent=True), question="Q", approved_answer=None, sender_name="김본부").status == "excluded"
 
 
 def test_non_consent_without_question_excluded():
     d, _ = custom(recipient=person(consent=False), question=None)
     assert d.status == "excluded"
+
+
+def test_consenting_without_question_still_gets_custom_even_without_article():
+    d, r = custom(question=None, recommendation=None)
+    assert d.status == "ready" and "글 없이 안내" in d.personalization and "https://" not in d.body   # 정책 §3.2
+
+
+def test_newsletter_same_for_everyone_and_skips_when_no_articles():
+    r = person(consent=True)
+    n = write_newsletter(date(2026, 12, 7), r, [ART])
+    assert n.kind == "newsletter" and n.status == "ready" and "12월 뉴스레터" in n.subject
+    assert write_newsletter(date(2026, 12, 7), r, []).status == "excluded"
+    assert write_newsletter(date(2026, 12, 7), person(consent=False), [ART]).status == "excluded"
 
 
 def test_non_consent_no_reference_article_when_not_direct():

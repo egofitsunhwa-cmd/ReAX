@@ -11,14 +11,26 @@ from uuid import UUID
 
 import app.core.config  # noqa: F401  (ai 패키지 경로)
 from app.db.schema import events
-from app.ingestion.event_roster import RosterValidationError, load_roster, save_roster
-from app.ingestion.survey_import import SurveyValidationError, import_survey_workbook
+from app.ingestion.event_roster import (
+    RosterValidationError,
+    load_roster,
+    preview_roster,
+    save_roster,
+)
+from app.ingestion.report import ImportReport
+from app.ingestion.survey_import import (
+    SurveyValidationError,
+    import_survey_workbook,
+    preview_survey_workbook,
+)
 from app.modules.communications.router import router as comm_router
+from app.modules.communications.auto_send import start as start_auto_send
 from app.modules.content.router import router as content_router
 from app.modules.content.service import auto_analyze, stored_interest_profile
 from app.modules.interactions.records import (
     FieldNoteParticipantNotFound,
     add_field_note,
+    recent_field_notes,
 )
 from app.modules.participants.merges import (
     InvalidMergeCandidate,
@@ -30,29 +42,43 @@ from app.modules.participants.merges import (
 )
 from app.modules.participants.queries import (
     event_attendees,
+    event_summaries,
     event_summary,
     participant_detail,
+    participant_list,
 )
 from app.modules.reporting.router import router as reports_router
 from app.modules.sales.leads_router import router as sales_leads_router
 from app.modules.sales.router import router as sales_router
-from app.modules.surveys.queries import contact_check_queue
+from app.modules.surveys.queries import contact_check_queue, unlinked_responses
 from app.read_models import (
     Attendee,
     ContactCheckItem,
     EventDetail,
     FieldNote,
     FieldNoteCreate,
+    ImportPreview,
     MergeCandidate,
     ParticipantDetail,
+    ParticipantListItem,
     ParticipantMergeRequest,
     ParticipantMergeResult,
+    RecentFieldNote,
     RosterImportResult,
     SurveyImportResult,
+    UnlinkedSurvey,
 )
 from app.security.field_note_author import get_field_note_author
 from app.security.merge_manager import require_merge_manager
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from sqlalchemy import Connection, create_engine, select
 
 
@@ -63,9 +89,12 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Set DATABASE_URL before starting the ReAx API.")
     engine = create_engine(database_url)
     app.state.db_engine = engine
+    auto_send_task = start_auto_send(engine)      # 감사 메일 예약 자동 발송 (승인된 초안만, REAX_AUTO_SEND=0 으로 끔)
     try:
         yield
     finally:
+        if auto_send_task:
+            auto_send_task.cancel()
         engine.dispose()
 
 
@@ -81,6 +110,18 @@ app.include_router(sales_router)
 app.include_router(sales_leads_router)
 app.include_router(reports_router)
 Database = Annotated[Connection, Depends(get_connection)]
+
+
+def _xlsx_name(file: UploadFile, message: str) -> str:
+    filename = file.filename or "upload"
+    if not filename.lower().endswith(".xlsx"):
+        raise HTTPException(status_code=415, detail=message)
+    return filename
+
+
+@app.get("/api/events", response_model=list[EventDetail])
+def read_events(conn: Database):
+    return event_summaries(conn)
 
 
 @app.get("/health")
@@ -104,6 +145,16 @@ def read_attendees(event_id: str, conn: Database):
     ):
         raise HTTPException(status_code=404, detail="Event not found.")
     return event_attendees(conn, event_id)
+
+
+@app.get("/api/participants", response_model=list[ParticipantListItem])
+def read_participants(conn: Database):
+    return participant_list(conn)
+
+
+@app.get("/api/surveys/unlinked", response_model=list[UnlinkedSurvey])
+def read_unlinked_surveys(conn: Database):
+    return unlinked_responses(conn)
 
 
 @app.get(
@@ -165,13 +216,15 @@ def read_participant(participant_id: UUID, conn: Database):
     },
 )
 def upload_roster(
-    event_id: str, file: UploadFile, conn: Database, background: BackgroundTasks, request: Request
+    event_id: str,
+    file: UploadFile,
+    conn: Database,
+    background: BackgroundTasks,
+    request: Request,
+    skip_invalid: bool = False,
 ):
-    filename = file.filename or "upload"
-    if not filename.lower().endswith(".xlsx"):
-        raise HTTPException(
-            status_code=415, detail=".xlsx 명단 파일을 업로드해 주세요."
-        )
+    filename = _xlsx_name(file, ".xlsx 명단 파일을 업로드해 주세요.")
+    report = ImportReport() if skip_invalid else None
     try:
         with conn.begin():
             if (
@@ -181,9 +234,9 @@ def upload_roster(
                 is None
             ):
                 raise HTTPException(status_code=404, detail="Event not found.")
-            roster = load_roster(file.file, source_name=filename)
+            roster = load_roster(file.file, source_name=filename, report=report)
             lock_participants(conn)
-            counts = save_roster(conn, event_id, roster, filename)
+            counts = save_roster(conn, event_id, roster, filename, report=report)
             # 새 신청자의 관심사 분석은 응답 후 백그라운드에서 (실패해도 업로드는 성공)
             background.add_task(auto_analyze, request.app.state.db_engine, event_id)
             return {**counts, "event": event_summary(conn, event_id)}
@@ -199,15 +252,19 @@ def upload_roster(
     response_model=SurveyImportResult,
     responses={415: {"description": "Expected an XLSX file"}},
 )
-def upload_surveys(file: UploadFile, request: Request, background: BackgroundTasks):
-    filename = file.filename or "upload"
-    if not filename.lower().endswith(".xlsx"):
-        raise HTTPException(
-            status_code=415, detail=".xlsx 설문 파일을 업로드해 주세요."
-        )
+def upload_surveys(
+    file: UploadFile,
+    request: Request,
+    background: BackgroundTasks,
+    skip_invalid: bool = False,
+):
+    filename = _xlsx_name(file, ".xlsx 설문 파일을 업로드해 주세요.")
     try:
         result = import_survey_workbook(
-            request.app.state.db_engine, file.file, source_name=filename
+            request.app.state.db_engine,
+            file.file,
+            source_name=filename,
+            report=ImportReport() if skip_invalid else None,
         )
         # 새 설문이 연결된 사람의 관심사를 백그라운드에서 다시 분석 (입력이 같은 사람은 건너뜀)
         background.add_task(auto_analyze, request.app.state.db_engine, None)
@@ -218,9 +275,56 @@ def upload_surveys(file: UploadFile, request: Request, background: BackgroundTas
         ) from exc
 
 
+@app.post(
+    "/api/events/{event_id}/roster/validate",
+    response_model=ImportPreview,
+    responses={
+        404: {"description": "Event not found"},
+        415: {"description": "Expected an XLSX file"},
+    },
+)
+def validate_roster(event_id: str, file: UploadFile, request: Request):
+    filename = _xlsx_name(file, ".xlsx 명단 파일을 업로드해 주세요.")
+    engine = request.app.state.db_engine
+    with engine.connect() as conn:
+        if (
+            conn.scalar(select(events.c.event_id).where(events.c.event_id == event_id))
+            is None
+        ):
+            raise HTTPException(status_code=404, detail="Event not found.")
+    try:
+        return preview_roster(engine, event_id, file.file, source_name=filename)
+    except RosterValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "row": exc.row}
+        ) from exc
+
+
+@app.post(
+    "/api/surveys/validate",
+    response_model=ImportPreview,
+    responses={415: {"description": "Expected an XLSX file"}},
+)
+def validate_surveys(file: UploadFile, request: Request):
+    filename = _xlsx_name(file, ".xlsx 설문 파일을 업로드해 주세요.")
+    try:
+        return preview_survey_workbook(
+            request.app.state.db_engine, file.file, source_name=filename
+        )
+    except SurveyValidationError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "row": exc.row}
+        ) from exc
+
+
 @app.get("/api/surveys/contact-check", response_model=list[ContactCheckItem])
 def read_contact_check(conn: Database, event_id: str | None = None):
     return contact_check_queue(conn, event_id)
+
+
+@app.get("/api/field-notes/recent", response_model=list[RecentFieldNote])
+def read_recent_field_notes(conn: Database, limit: Annotated[int, Query(ge=1, le=50)] = 5):
+    return recent_field_notes(conn, limit)
 
 
 @app.post(
