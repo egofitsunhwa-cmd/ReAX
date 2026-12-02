@@ -8,6 +8,56 @@ import type { InterestProfile, InterestRecord } from "@/lib/b/types";
 
 import { editInterest } from "../../interests/actions";
 
+const SOURCE_LABEL: Record<string, string> = {
+  pre_question: "사전 질문",
+  known_question: "사전 질문",
+  survey_q5: "설문",
+  job_title: "직함",
+  event_type: "참석 행사",
+};
+
+/** 질문·설문이 없어 누적 프로필은 없지만, 직함·참석 행사로 추정한 관심사가 있는 참가자 (FR-038·039) */
+function InferredInterest({ record }: { record: InterestRecord }) {
+  const others = [...new Set(record.tags.map((t) => t.topic))].filter((t) => t !== record.primary_topic);
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <p className="text-xs text-ds-muted">대표 관심사</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="brand">{record.primary_topic}</Badge>
+          <span className="text-xs text-ds-text">{record.edited_by ? `담당자가 직접 정함 (${record.edited_by})` : "직함·참석 행사로 추정"}</span>
+          {record.needs_review && <Badge tone="warn">담당자 확인 필요</Badge>}
+        </div>
+      </div>
+      {others.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-xs text-ds-muted">그 밖의 관심사 후보</p>
+          <div className="flex flex-wrap gap-2">
+            {others.map((t) => (
+              <Badge key={t}>{t}</Badge>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-col gap-1.5 rounded-lg bg-ds-neutral p-3">
+        <p className="text-xs font-medium text-ds-text">이렇게 판단한 근거</p>
+        <p className="text-xs text-ds-muted">남긴 질문이나 설문 답이 없어 아래 정보로 추정했습니다.</p>
+        <ul className="flex flex-col gap-1">
+          {record.tags.map((t) => (
+            <li key={`${t.source}-${t.topic}`} className="text-xs text-ds-text">
+              <span className="mr-1.5 text-ds-muted">{SOURCE_LABEL[t.source] ?? t.source} · {record.event_id}</span>
+              {t.evidence} → {t.topic}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {record.review_reasons.map((r) => (
+        <p key={r} className="text-xs text-ds-warn-600">• {r}</p>
+      ))}
+    </>
+  );
+}
+
 /** 참가자 상세 "관심사 추출 (Q-01)": 대표·보조 관심사, 판단 근거, 담당자 수정 (FR-041~043) */
 export function InterestCard({
   profile,
@@ -58,7 +108,11 @@ export function InterestCard({
       </div>
 
       {!profile || !main || !shown ? (
-        <p className="text-sm text-ds-muted">{message}</p>
+        target ? (
+          <InferredInterest record={target} />
+        ) : (
+          <p className="text-sm text-ds-muted">{message}</p>
+        )
       ) : (
         <>
           <div className="flex flex-col gap-1.5">

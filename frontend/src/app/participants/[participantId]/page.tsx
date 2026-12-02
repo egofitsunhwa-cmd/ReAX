@@ -105,7 +105,7 @@ async function LoadedScreen({ id }: { id: string }) {
               topics={bundle.topics}
               canEdit={role !== "sales"}
             />
-            <SummaryCard lines={buildSummary(person, profile, history)} notice={notice} canAnswer={role !== "sales"} />
+            <SummaryCard lines={buildSummary(person, profile, history, bundle.records)} notice={notice} canAnswer={role !== "sales"} />
           </div>
           <div className="flex items-start gap-4">
             <Timeline person={person} />
