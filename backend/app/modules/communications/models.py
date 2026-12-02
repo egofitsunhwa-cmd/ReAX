@@ -36,7 +36,7 @@ class Draft(Base):
     __tablename__ = "drafts"
     __table_args__ = (Index("ix_drafts_kind_status", "kind", "status"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    kind: Mapped[str] = mapped_column(String(16))             # thank_you | custom | regular
+    kind: Mapped[str] = mapped_column(String(16))             # thank_you | custom | answer | regular | newsletter
     participant_id: Mapped[Optional[str]] = mapped_column(Uuid(as_uuid=False), ForeignKey("participants.participant_id"), nullable=True)
     recipient_email: Mapped[str] = mapped_column(String(200))
     event_id: Mapped[Optional[str]] = mapped_column(Text, ForeignKey("events.event_id"), nullable=True)
@@ -54,6 +54,8 @@ class Draft(Base):
     # FR-059 발송 예정 시각(감사 메일은 행사 다음 날 오전). sent_at 은 가상 발송 처리 시각 (NFR-013: 실제 메일은 보내지 않는다)
     scheduled_send_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # FR-070 맞춤 연락·답변 메일은 행사 후 7일을 넘기면 보내지 않는다 (None 이면 기한 없음)
+    deadline_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # 승인된 메일만 나간다 (정책 §1). 문안·받는 사람·글이 바뀌면 다시 승인해야 하므로 변경 시 비운다
     approved_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -96,3 +98,15 @@ class MaterialsApproval(Base):
     approved_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     note: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)      # 예: 강사 확인 방법·일시
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ThankYouAutoSend(Base):
+    """감사 메일 예약 자동 발송 설정(행사별). 켜져 있으면 서버가 정기적으로 **승인된 초안 중 예정 시각이 지난 것**만 가상 발송한다.
+    자동으로 승인하지는 않는다 (메일 정책 §1)."""
+    __tablename__ = "thank_you_auto_send"
+    event_id: Mapped[str] = mapped_column(Text, ForeignKey("events.event_id"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    last_run_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_result: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)

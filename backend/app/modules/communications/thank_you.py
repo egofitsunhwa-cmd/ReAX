@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import app.core.config  # noqa: F401
 
+import logging
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Optional
@@ -19,9 +20,10 @@ from sqlalchemy.orm import Session
 from ai.agents import draft_writer as W
 from app.core.config import as_of
 from app.modules.communications import schedule, service
-from app.modules.communications.models import Draft, MaterialsApproval
+from app.modules.communications.models import Draft, MaterialsApproval, ThankYouAutoSend
 from app.modules.participants.b_view import ParticipantView
 
+log = logging.getLogger(__name__)
 MATERIALS_NOTE = "발표 자료 승인 상태가 바뀌었는데 담당자가 고친 초안이라 자동으로 바꾸지 않음 → 자료 문단 확인 필요"
 
 
@@ -63,14 +65,19 @@ def _stamp(d: Draft, actor: str) -> None:
     d.approved_by, d.approved_at = actor, datetime.now(timezone.utc)
 
 
-def approve_event(db: Session, src: ParticipantView, event_id: str, actor: str) -> dict:
-    """행사의 감사 메일 문안을 한 번에 승인한다 (정책 §3.1 '행사마다 문안 1번').
+def approve_event(db: Session, src: ParticipantView, event_id: str, actor: str, draft_ids: Optional[list[int]] = None) -> dict:
+    """행사의 감사 메일 문안을 한 번에 승인한다 (정책 §3.1 '행사마다 문안 1번'). draft_ids 를 주면 선택한 초안만 승인한다 (일괄 선택).
     대표·임원, 설문에서 연락을 요청한 분, 검사 경고가 난 메일은 여기서 승인하지 않고 한 통씩 확인하도록 남긴다 (§6).
     준비 완료(ready)가 아닌 초안(막힘·제외)은 승인하지 않는다."""
     if event_id not in src.events:
         raise LookupError(f"등록되지 않은 행사입니다: {event_id}")
     stats, individual = Counter(), []
-    for d in db.scalars(select(Draft).where(Draft.kind == "thank_you", Draft.event_id == event_id)):
+    stmt = select(Draft).where(Draft.kind == "thank_you", Draft.event_id == event_id)
+    if draft_ids is not None:
+        mine = {d.id for d in db.scalars(stmt)}
+        stats["ignored"] = len([i for i in set(draft_ids) if i not in mine])          # 다른 행사·다른 종류의 초안은 건드리지 않는다
+        stmt = stmt.where(Draft.id.in_(draft_ids))
+    for d in db.scalars(stmt):
         if d.status == "excluded" or d.sent_at:
             continue
         if d.status != "ready":
@@ -170,17 +177,21 @@ def monitor(db: Session, src: ParticipantView, event_id: Optional[str] = None, o
             "unsent": len(unsent), "unapproved": len(unapproved), "overdue": len(overdue), "delay": dict(reasons),
             "overdue_days": schedule.overdue_days(at, today) if overdue else 0,
             "missing": len(missing), "missing_participants": missing[:50], "materials_approved": materials_ok, "issues": issues,
+            "auto_send": get_auto_send(db, ev_id),
         })
     return [r for r in out if r["issues"]] if only_issues else out
 
 
 # ---------------------------------------------------------------- 가상 발송
-def virtual_send(db: Session, src: ParticipantView, event_id: str, actor: str) -> dict:
+def virtual_send(db: Session, src: ParticipantView, event_id: str, actor: str, draft_ids: Optional[list[int]] = None) -> dict:
     """가상 발송: **승인된** 초안 중 예정일이 된 것에 발송 처리 시각을 기록한다. 실제 메일은 보내지 않는다 (NFR-013).
     사람당 한 통(FR-059). 발송 직전에 참석 여부와 이메일을 다시 확인하고, 어긋나면 보내지 않고 건수로 알린다 (정책 §5).
     승인되지 않은 초안은 기한이 지나도 보내지 않는다 (정책 §1-1)."""
-    today, now_ts, stats = as_of(), datetime.now(timezone.utc), Counter()
-    for d in db.scalars(select(Draft).where(Draft.kind == "thank_you", Draft.event_id == event_id)):
+    now_ts, stats = datetime.now(timezone.utc), Counter()
+    stmt = select(Draft).where(Draft.kind == "thank_you", Draft.event_id == event_id)
+    if draft_ids is not None:                              # 목록에서 선택한 초안만 (일괄 선택 발송)
+        stmt = stmt.where(Draft.id.in_(draft_ids))
+    for d in db.scalars(stmt):
         if d.status == "excluded":
             continue
         if d.sent_at:
@@ -189,7 +200,7 @@ def virtual_send(db: Session, src: ParticipantView, event_id: str, actor: str) -
             stats["blocked"] += 1
         elif not d.approved_at:
             stats["not_approved"] += 1                     # 자동 승인 없음
-        elif d.scheduled_send_at and d.scheduled_send_at.astimezone(schedule.TZ).date() > today:
+        elif not schedule.is_due(d.scheduled_send_at):     # 예정 시각(예: 09:00)이 되기 전에는 보내지 않는다
             stats["not_due"] += 1
         else:
             ctx = src.get(d.participant_id, d.event_id)
@@ -202,3 +213,49 @@ def virtual_send(db: Session, src: ParticipantView, event_id: str, actor: str) -
                 stats["sent"] += 1
     db.commit()
     return {"event_id": event_id, "virtual": True, "actor": actor, **dict(stats)}
+
+
+# ---------------------------------------------------------------- 예약 자동 발송
+def get_auto_send(db: Session, event_id: str) -> dict:
+    row = db.get(ThankYouAutoSend, event_id)
+    return {"event_id": event_id, "enabled": bool(row and row.enabled), "updated_by": row.updated_by if row else None,
+            "last_run_at": row.last_run_at.isoformat() if row and row.last_run_at else None,
+            "last_result": row.last_result if row else None}
+
+
+def set_auto_send(db: Session, src: ParticipantView, event_id: str, enabled: bool, actor: str) -> dict:
+    """행사별 예약 자동 발송 켜기·끄기. 켜도 승인되지 않은 초안은 나가지 않는다 (정책 §1)."""
+    if event_id not in src.events:
+        raise LookupError(f"등록되지 않은 행사입니다: {event_id}")
+    row = db.get(ThankYouAutoSend, event_id) or ThankYouAutoSend(event_id=event_id)
+    row.enabled, row.updated_by = enabled, actor
+    db.add(row)
+    db.commit()
+    return get_auto_send(db, event_id)
+
+
+def run_auto_send(db: Session, src: ParticipantView) -> list[dict]:
+    """자동 발송이 켜진 행사마다 '승인된 초안 중 예정 시각이 지난 것'을 가상 발송하고 결과를 기록한다.
+    승인하지 않고, 승인 안 된 초안은 그대로 두어 승인 지연으로 남는다."""
+    out = []
+    for row in db.scalars(select(ThankYouAutoSend).where(ThankYouAutoSend.enabled.is_(True))):
+        if row.event_id not in src.events:
+            continue
+        result = virtual_send(db, src, row.event_id, "auto")
+        result.pop("actor", None)
+        row.last_run_at, row.last_result = datetime.now(timezone.utc), result
+        db.commit()
+        out.append(result)
+    return out
+
+
+def auto_send_tick(engine) -> int:
+    """서버의 정기 실행(스케줄러)이 부르는 한 번의 점검. 실패해도 서버는 계속 돌고, 다음 점검에서 다시 시도한다."""
+    from sqlalchemy.orm import Session as _S
+    try:
+        with _S(engine) as db:
+            src = ParticipantView(db.connection())
+            return sum(r.get("sent", 0) for r in run_auto_send(db, src))
+    except Exception as e:  # noqa: BLE001
+        log.warning("예약 자동 발송 점검 실패: %s", type(e).__name__)
+        return 0

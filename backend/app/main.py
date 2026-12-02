@@ -24,6 +24,7 @@ from app.ingestion.survey_import import (
     preview_survey_workbook,
 )
 from app.modules.communications.router import router as comm_router
+from app.modules.communications.auto_send import start as start_auto_send
 from app.modules.content.router import router as content_router
 from app.modules.content.service import auto_analyze, stored_interest_profile
 from app.modules.interactions.records import (
@@ -86,9 +87,12 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Set DATABASE_URL before starting the ReAx API.")
     engine = create_engine(database_url)
     app.state.db_engine = engine
+    auto_send_task = start_auto_send(engine)      # 감사 메일 예약 자동 발송 (승인된 초안만, REAX_AUTO_SEND=0 으로 끔)
     try:
         yield
     finally:
+        if auto_send_task:
+            auto_send_task.cancel()
         engine.dispose()
 
 

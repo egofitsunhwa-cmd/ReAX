@@ -65,7 +65,7 @@ class ApprovedAnswer:
 
 @dataclass
 class DraftContent:
-    kind: Literal["thank_you", "custom", "regular"]
+    kind: Literal["thank_you", "custom", "answer", "regular", "newsletter"]
     subject: str
     body: str                                  # 토큰 상태
     status: DraftStatus
@@ -184,8 +184,9 @@ def write_custom(ev: EventInfo, r: Recipient, *, question: Optional[str], topic:
     if r.attended is not True:
         return DraftContent("custom", "", "", "excluded", ["참석자가 아님"])
     consent = r.marketing_consent is True
-    if not question and not consent:
-        return DraftContent("custom", "", "", "excluded", ["질문이 없는 미동의자는 감사 메일만 (FR-199)"])
+    if not consent:                                              # 미동의 질문자는 별도 답변 메일(write_answer), 질문 없는 미동의자는 감사 메일만
+        return DraftContent("custom", "", "", "excluded",
+                            ["미동의 질문자는 답변 메일로 안내 (FR-199)" if question else "질문이 없는 미동의자는 감사 메일만 (FR-199)"])
 
     pers, reasons, status = ["직함 호칭"], [], "ready"
     used: Optional[ArticleRef] = None
@@ -194,9 +195,12 @@ def write_custom(ev: EventInfo, r: Recipient, *, question: Optional[str], topic:
     if question:
         paras.append(f"{ev.name}에서 남겨 주신 질문에 답변을 드리고자 연락드립니다.")
         subject = f"[이음러닝] {ev.name}에서 남겨 주신 질문에 답변드립니다"
-    else:
+    elif recommendation:
         paras.append(f"{ev.name}에 참석해 주셔서, 관심 주제와 관련된 자료를 보내 드리고자 연락드립니다.")
         subject = f"[이음러닝] {ev.name} 관련 자료를 보내 드립니다"
+    else:                                                        # 정책 §3.2 맞는 글이 없으면 글 없이 보낸다
+        paras.append(f"{ev.name}에 참석해 주셔서 감사 인사와 함께 후속 안내를 드리고자 연락드립니다.")
+        subject = f"[이음러닝] {ev.name}에 참석해 주셔서 감사합니다"
 
     if r.previous_events:                                        # FR-072 재참석 한 문장
         paras.append(f"지난 {r.previous_events[-1]}에 이어 이번 행사에도 참석해 주셔서 감사합니다.")
@@ -226,7 +230,7 @@ def write_custom(ev: EventInfo, r: Recipient, *, question: Optional[str], topic:
         used = recommendation
         paras.append(f"{topic or recommendation.topic}에 관심을 두고 계실 것 같아 {josa('「' + used.title + '」', '을/를')} 보내 드립니다.\n{used.url}")
     else:
-        return DraftContent("custom", "", "", "excluded", ["질문도 추천 글도 없음 → 감사 메일만"])
+        pers.append("글 없이 안내")
 
     if consent and adoption_level in ("strong", "planning"):    # FR-067 도입 검토자 안내 (동의자만)
         paras.append("사내 AI 교육이나 진단 도입을 검토하고 계신다면, "
@@ -241,9 +245,43 @@ def write_custom(ev: EventInfo, r: Recipient, *, question: Optional[str], topic:
     return _policy(d, r, sender_name, list(other_companies))
 
 
+# ---------------------------------------------------------------- 답변 메일 (미동의 질문자, 정책 §2·3.3)
+def write_answer(ev: EventInfo, r: Recipient, *, question: str, approved_answer: Optional[ApprovedAnswer],
+                 sender_name: str, other_companies: list[str] = ()) -> DraftContent:
+    """수신 미동의 참가자가 남긴 질문에 대한 답변 메일. 서비스 소개·관련 글 추천 없이 질문에 대한 답만 쓴다 (FR-099·102·199).
+    행사장에서 이미 답한 질문은 보내지 않는다."""
+    if r.attended is not True:
+        return DraftContent("answer", "", "", "excluded", ["참석자가 아님"])
+    if r.marketing_consent is True:
+        return DraftContent("answer", "", "", "excluded", ["수신 동의자는 맞춤 연락으로 안내"])
+    if approved_answer and approved_answer.field_answer_by:
+        return DraftContent("answer", "", "", "excluded",
+                            [f"행사장에서 {approved_answer.field_answer_by}이(가) 이미 답한 질문 (정책 §3.3)"])
+    paras: list[Optional[str]] = [_greeting(), f"{ev.name}에서 남겨 주신 질문에 답변을 드리고자 연락드립니다."]
+    pers, reasons, status = ["직함 호칭", "질문 인용"], [], "ready"
+    if r.previous_events:
+        paras.append(f"지난 {r.previous_events[-1]}에 이어 이번 행사에도 참석해 주셔서 감사합니다.")
+        pers.append("재참석 언급")
+    paras.append(f"남겨 주신 질문\n“{question}”")
+    used: Optional[ArticleRef] = None
+    if approved_answer:
+        paras.append(approved_answer.text)
+        used = approved_answer.article                           # 질문에 직접 답하는 글만 (최대 1편)
+        if used:
+            paras.append(f"관련 글: 「{used.title}」\n{used.url}")
+    else:
+        status = "needs_answer"
+        reasons.append("답변 근거가 없어 담당자 답변 필요 (FR-053·197)")
+        paras.append(f"{NEEDS_ANSWER_MARK} 확인된 근거가 없어 담당자가 이 자리에 답변을 작성해야 합니다.")
+    paras += ["더 궁금하신 점은 이 메일에 답장해 주세요.", _closing()]
+    d = DraftContent("answer", f"[이음러닝] {ev.name}에서 남겨 주신 질문에 답변드립니다", _join(*paras), status, reasons,
+                     [used.article_id] if used else [], pers)
+    return _policy(d, r, sender_name, list(other_companies))
+
+
 # ---------------------------------------------------------------- 정기 콘텐츠 (격주)
 def write_regular(issue_date: date, r: Recipient, articles: list[ArticleRef], *, next_event: Optional[EventInfo] = None,
-                  other_companies: list[str] = ()) -> DraftContent:
+                  other_companies: list[str] = (), monthly: list[ArticleRef] = ()) -> DraftContent:
     """articles 는 서비스 계층이 고른 후보 (관심사 일치·발행 기간·이미 보낸 글 제외·행사 후기 대상 확인 완료)."""
     if r.marketing_consent is not True:
         return DraftContent("regular", "", "", "excluded", ["마케팅 수신 미동의 (FR-099)"])
@@ -258,13 +296,32 @@ def write_regular(issue_date: date, r: Recipient, articles: list[ArticleRef], *,
         _greeting(sender=False),
         "관심 가지실 만한 최근 2주간의 글을 정리해 보내 드립니다.",
         "\n".join(items),
+        ("이번 달 뉴스레터에 담은 글도 함께 정리해 드립니다.\n" + "\n".join(
+            f"- 「{a.title}」 {a.url}" for a in monthly) if monthly else None),   # 같은 날 뉴스레터는 한 통으로 합침 (정책 §3.6)
         (f"다음 행사 안내: {next_event.name} ({kdate(next_event.event_date)})" if next_event else None),  # FR-084
         "이 메일은 마케팅 수신에 동의하신 분께 보내 드립니다. 수신을 원하지 않으시면 이 메일에 답장해 주세요.",
         _closing(sender=False),
     ]
     d = DraftContent("regular", f"[이음러닝] {kdate(issue_date)} 콘텐츠 레터 · {picked[0].topic}", _join(*paras), "ready",
                      article_ids=[a.article_id for a in picked],
-                     personalization=["관심사별 글 선택"] + (["다음 행사 안내"] if next_event else []))
+                     personalization=["관심사별 글 선택"] + (["다음 행사 안내"] if next_event else [])
+                     + (["뉴스레터 합침"] if monthly else []))
+    return _policy(d, r, "이음러닝", list(other_companies))
+
+
+# ---------------------------------------------------------------- 뉴스레터 (월 1회, 정책 §3.5)
+def write_newsletter(issue_date: date, r: Recipient, articles: list[ArticleRef], *, other_companies: list[str] = ()) -> DraftContent:
+    """모두 같은 내용. 구독자 또는 수신 동의자만 받는다. 맞는 글이 한 편도 없으면 보내지 않는다."""
+    if r.marketing_consent is not True:
+        return DraftContent("newsletter", "", "", "excluded", ["구독자·수신 동의자가 아님 (FR-099)"])
+    if not articles:
+        return DraftContent("newsletter", "", "", "excluded", ["지난달 발행된 글이 없어 이번 호 제외"])
+    items = "\n".join(f"{i}. 「{a.title}」\n   {a.url}" for i, a in enumerate(articles, start=1))
+    paras = [_greeting(sender=False), f"{issue_date.month}월 이음러닝 뉴스레터로 지난달에 발행한 글을 정리해 보내 드립니다.", items,
+             "이 메일은 뉴스레터 구독 또는 마케팅 수신에 동의하신 분께 보내 드립니다. 수신을 원하지 않으시면 이 메일에 답장해 주세요.",
+             _closing(sender=False)]
+    d = DraftContent("newsletter", f"[이음러닝] {issue_date.month}월 뉴스레터", _join(*paras), "ready",
+                     article_ids=[a.article_id for a in articles], personalization=["모두 같은 내용"])
     return _policy(d, r, "이음러닝", list(other_companies))
 
 
