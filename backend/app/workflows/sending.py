@@ -192,7 +192,22 @@ def calendar(db: Session, src: ParticipantView, start: Optional[date] = None, da
                          "business_day": schedule.is_business_day(day),
                          "groups": [{**g, "states": dict(g["states"]), "chips": dict(g["chips"])} for g in groups]})
     return {"as_of": today.isoformat(), "start": start.isoformat(), "days": out_days,
-            "totals": {s: totals.get(s, 0) for s in STATES}}
+            "totals": {s: totals.get(s, 0) for s in STATES}, "simulation": simulation_summary(db, snap)}
+
+
+def simulation_summary(db: Session, snap: Snapshot) -> dict:
+    """H-09 ② 시뮬레이션 칸: 지금 실행하면 실제로 나갈 메일 수(예정 시각이 된 승인 메일 중 막힘 없는 것),
+    막힐 메일 수, 지금까지 가상 발송한 수, 실제 발송 0."""
+    due = blocked = 0
+    for d in db.scalars(select(Draft).where(Draft.sent_at.is_(None), Draft.status != "excluded")):
+        if _approved(d, snap) and schedule.is_due(d.scheduled_send_at):
+            if why_not_send(db, snap, d):
+                blocked += 1
+            else:
+                due += 1
+    sent = len(list(db.scalars(select(Draft.id).where(Draft.sent_at.is_not(None)))))
+    logs = len(list(db.scalars(select(ApprovalLog.id).where(ApprovalLog.action == "send"))))
+    return {"due_approved": due, "due_blocked": blocked, "sent_total": sent, "send_logs": logs, "real_sent": 0}
 
 
 def items(db: Session, src: ParticipantView, *, day: Optional[date] = None, kind: Optional[str] = None,

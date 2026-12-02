@@ -117,6 +117,7 @@ def test_calendar_week(client):
     assert g["time"] == "09:00" and g["count"] == sum(g["states"].values())
     assert set(cal["totals"]) >= {"초안", "승인 대기", "발송 대기", "가상 발송 완료"}
     assert any(gr["kind"] == "custom" for d in cal["days"] for gr in d["groups"])          # 맞춤 연락도 같은 일정표에
+    assert cal["simulation"]["real_sent"] == 0 and {"due_approved", "due_blocked", "sent_total"} <= set(cal["simulation"])
     assert client.get("/api/sending/schedule", headers=H["sales"]).status_code == 403
 
 
