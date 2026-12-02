@@ -167,7 +167,7 @@ def test_regular_issue_rules(client):
 
 def test_handoff_list_packet_and_results(client):
     hs = client.get("/api/sales/handoffs", headers=H["sales"]).json()
-    assert hs and hs[0]["priority"] == "high"
+    assert hs and hs[0]["priority"] == "1순위"  # C 규칙(lead_rules): 1~5순위, 높은 순 정렬 (FR-134)
     pk = client.get(f"/api/sales/handoffs/{hs[0]['id']}", headers=H["sales"]).json()["packet"]
     assert {"행사", "질문", "답변", "설문", "관심사", "과거 연락", "인계 근거"} <= set(pk)            # FR-212
     url = f"/api/sales/handoffs/{hs[0]['id']}/results"

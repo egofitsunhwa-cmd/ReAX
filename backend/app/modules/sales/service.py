@@ -13,7 +13,7 @@ from app.modules.communications.service import approved_answer
 from app.modules.content.models import Article, InterestRecord
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import HANDOFF_STATUSES, OUTCOMES, SalesHandoff, SalesResult
-from app.rules import sales_rules
+from app.rules import lead_rules as sales_rules  # C 확정 규칙 (FR-126~138). B 임시 규칙 sales_rules.py 는 그대로 둠
 
 OUTCOME_TO_STATUS = {"연락 완료": "연락 완료", "회신 없음": "연락 완료", "소개서 발송": "연락 완료",
                      "견적 요청": "견적 요청", "미팅 확정": "미팅 확정", "다음 분기 재연락": "보류", "진행 안 함": "종료"}
@@ -90,8 +90,7 @@ def list_handoffs(db: Session, *, status=None, priority=None, event_id=None, ove
     rows = list(db.scalars(stmt))
     if overdue_on:
         rows = [h for h in rows if h.due_date and h.due_date < overdue_on and h.status == "인계 대기"]
-    order = {"high": 0, "medium": 1}
-    return sorted(rows, key=lambda h: (order.get(h.priority, 2), h.due_date or date.max))
+    return sorted(rows, key=lambda h: (sales_rules.rank_of(h.priority), h.due_date or date.max))  # FR-134 1~5순위
 
 
 def add_result(db: Session, h: SalesHandoff, *, outcome: str, contacted_at: date, method: str, memo: Optional[str],

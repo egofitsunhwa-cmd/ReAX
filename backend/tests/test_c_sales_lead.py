@@ -1,0 +1,165 @@
+"""C(한지원) 영업 인계 규칙·후보·맡기 테스트 (FR-126~138, 2026-12-02 결정).
+
+규칙 판정은 DB 없이, 후보·맡기 API는 테스트 전용 PostgreSQL 로 확인한다.
+  export TEST_DATABASE_URL=postgresql+psycopg://USER:PW@127.0.0.1:5432/reax_test
+  python -m pytest backend/tests/test_c_sales_lead.py -q
+"""
+
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
+os.environ["REAX_DISABLE_LLM"] = "1"
+TEST_URL = os.environ.get("TEST_DATABASE_URL")
+H = {r: {"X-Role": r, "X-User": u} for r, u in (("head", "head.kim"), ("ops", "ops.lee"), ("sales", "sales.park"))}
+
+EV = date(2026, 11, 2)          # 월요일, 휴일 아님
+
+
+def _eval(**kw):
+    from app.rules import lead_rules
+    base = dict(event_date=EV, job_title="과장", has_question=False, adoption={}, survey=None,
+                previous_events=[], contacts=[])
+    return lead_rules.evaluate(**{**base, **kw})
+
+
+# ---------------------------------------------------------------- 규칙 판정 (DB 없음)
+def test_direct_request_is_handed_first():
+    d = _eval(contacts=[{"source": "현장 메모", "memo": "견적서를 보내 달라고 함"}])
+    assert (d.is_lead, d.stage, d.rank, d.priority) == (True, "handed", 1, "1순위")
+    assert d.lead_types == ["직접 요청"] and "FR-127" in d.reasons[0]
+
+
+def test_contact_wish_is_handed_with_due_two_business_days():
+    d = _eval(survey={"contact_requested": True})
+    assert (d.stage, d.rank) == ("handed", 2)
+    assert d.due_date == date(2026, 11, 4)          # 행사 + 영업일 2일 (FR-143 놓친 고객 기준)
+
+
+def test_due_skips_holidays():
+    d = _eval(event_date=date(2026, 10, 2), survey={"contact_requested": True})   # 금 → 10/5(휴)·10/6·10/7
+    assert d.due_date == date(2026, 10, 7)
+
+
+def test_exec_attending_twice_is_handed_rank4():                                # FR-133
+    d = _eval(job_title="상무", previous_events=["세미나 A"])
+    assert (d.is_lead, d.stage, d.rank) == (True, "handed", 4)
+    assert d.lead_types == ["결정권자 재참석"] and "실제 참석 2회" in d.reasons[0]
+
+
+def test_exec_first_visit_and_repeat_non_exec_are_candidates_rank5():          # 요구사항 밖 추가
+    first = _eval(job_title="CEO")
+    again = _eval(job_title="팀장", previous_events=["세미나 A", "웨비나 D"])
+    assert (first.is_lead, first.stage, first.rank, first.lead_types) == (False, "candidate", 5, ["임원 첫 참석"])
+    assert (again.stage, again.rank, again.lead_types) == ("candidate", 5, ["재참석"])
+    assert "실제 참석 3회" in again.reasons[0]
+
+
+def test_adoption_intent_is_candidate_rank3():
+    d = _eval(survey={"adoption_intent": "considering"})
+    assert (d.is_lead, d.stage, d.rank) == (False, "candidate", 3)
+    assert d.due_date is None
+
+
+def test_specific_question_uses_b_signal():                                     # FR-130 판정은 B 신호
+    d = _eval(has_question=True, adoption={"level": "planning", "reasons": ["사전 질문: 비용이 얼마인가요"]})
+    assert (d.stage, d.rank, d.lead_types) == ("candidate", 5, ["구체적 질문"])
+
+
+def test_several_conditions_take_highest_rank_and_keep_all_reasons():           # FR-134·135
+    d = _eval(job_title="전무", previous_events=["세미나 A"], survey={"adoption_intent": "yes"})
+    assert (d.stage, d.rank) == ("handed", 3)                     # 바로 인계(4) + 도입 의향(3) → 3순위
+    assert d.lead_types == ["도입 의향", "결정권자 재참석"] and len(d.reasons) == 2
+
+
+def test_no_condition_is_not_a_lead():
+    d = _eval()
+    assert (d.is_lead, d.stage, d.lead_types) == (False, None, [])
+
+
+def test_rank_of_orders_old_values_last():
+    from app.rules import lead_rules
+    assert lead_rules.rank_of("3순위") == 3
+    assert lead_rules.rank_of("high") > lead_rules.rank_of("5순위")
+
+
+# ---------------------------------------------------------------- 후보·맡기 API (DB)
+@pytest.fixture(scope="module")
+def client():
+    if not TEST_URL:
+        pytest.skip("TEST_DATABASE_URL(테스트 전용 PostgreSQL DB)이 필요합니다")
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+    assert "test" in (make_url(TEST_URL).database or "")
+    os.environ["DATABASE_URL"] = TEST_URL
+    eng = create_engine(TEST_URL)
+    with eng.begin() as c:
+        c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import seed_demo_data
+    seed_demo_data.seed(ROOT / "data" / "raw" / "가상데이터", TEST_URL)
+    from alembic import command
+    from alembic.config import Config
+    command.upgrade(Config(str(ROOT / "backend" / "alembic.ini")), "head")
+
+    from app.db import b_models  # noqa: F401
+    from app.db.orm import get_db
+    from app.main import app
+    from app.modules.content import service as content
+    from app.modules.participants.b_view import ParticipantView
+    from app.modules.sales import service as sales
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    S = sessionmaker(bind=eng, expire_on_commit=False)
+    with S() as db:
+        src = ParticipantView(db.connection())
+        content.seed_articles(db)
+        content.run_interests(db, src, "E01")
+        sales.build_handoffs(db, src, "E01")
+
+    def override():
+        with S() as db:
+            yield db
+    app.dependency_overrides[get_db] = override
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+    eng.dispose()
+
+
+def test_handoffs_are_only_handed_and_sorted_by_rank(client):
+    from app.rules import lead_rules
+    hs = client.get("/api/sales/handoffs", headers=H["ops"]).json()
+    assert hs
+    ranks = [lead_rules.rank_of(h["priority"]) for h in hs]
+    assert ranks == sorted(ranks)
+    assert all(set(h["lead_types"]) & lead_rules.HANDED for h in hs)       # 후보만 걸린 사람은 인계 목록에 없음
+
+
+def test_candidates_exclude_handed_and_are_sorted(client):
+    hs = {(h["participant_id"], h["event_id"]) for h in client.get("/api/sales/handoffs", headers=H["ops"]).json()}
+    cs = client.get("/api/sales/candidates", params={"event_id": "E01"}, headers=H["sales"]).json()
+    assert cs, "가상데이터 E01 에 영업 후보가 있어야 합니다"
+    assert not {(c["participant_id"], c["event_id"]) for c in cs} & hs
+    assert [c["rank"] for c in cs] == sorted(c["rank"] for c in cs)
+    assert all(c["basis"] for c in cs)
+
+
+def test_sales_takes_candidate_once(client):
+    c = client.get("/api/sales/candidates", params={"event_id": "E01"}, headers=H["sales"]).json()[0]
+    body = {"participant_id": c["participant_id"], "event_id": c["event_id"]}
+    assert client.post("/api/sales/candidates/take", headers=H["ops"], json=body).status_code == 403
+    r = client.post("/api/sales/candidates/take", headers=H["sales"], json=body)
+    assert r.status_code == 201, r.text
+    h = r.json()
+    assert h["status"] == "인계 대기" and h["basis"][0].startswith("영업팀이 맡음")
+    assert h["priority"] == c["priority"] and h["due_date"]
+    left = client.get("/api/sales/candidates", params={"event_id": "E01"}, headers=H["sales"]).json()
+    assert body not in [{"participant_id": x["participant_id"], "event_id": x["event_id"]} for x in left]
+    assert client.post("/api/sales/candidates/take", headers=H["sales"], json=body).status_code == 409

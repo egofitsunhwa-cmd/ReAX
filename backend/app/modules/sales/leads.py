@@ -1,0 +1,68 @@
+"""영업 후보 목록과 '맡기' — C(한지원). 요구사항 밖 추가(번호 미정) + FR-129·130·131·132·134·135.
+
+바로 인계 건은 기존 build_handoffs(B)가 lead_rules 로 판정해 sales_handoffs 에 넣는다.
+영업 후보는 저장하지 않고 요청마다 계산한다 (참가자·설문·관심사 데이터가 바뀌면 바로 반영).
+영업팀이 '맡기'를 누르면 그때 sales_handoffs 에 한 줄을 만든다.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import as_of
+from app.modules.content.models import InterestRecord
+from app.modules.participants.b_view import ParticipantView
+from app.modules.sales.models import SalesHandoff
+from app.modules.sales.service import build_packet
+from app.rules import lead_rules
+
+
+def _decide(db: Session, src: ParticipantView, ctx):
+    rec = db.scalar(select(InterestRecord).where(InterestRecord.participant_id == ctx.participant_id,
+                                                 InterestRecord.event_id == ctx.event_id))
+    dec = lead_rules.evaluate(
+        event_date=ctx.event_date, job_title=ctx.job_title, has_question=bool(ctx.pre_event_question),
+        adoption=(rec.adoption if rec else {}) or {}, survey=ctx.survey.model_dump() if ctx.survey else None,
+        previous_events=src.previous_events(ctx.participant_id, ctx.event_date), contacts=src.contacts_for(ctx))
+    return rec, dec
+
+
+def _handed_keys(db: Session) -> set[tuple[str, str]]:
+    return {(str(p), e) for p, e in db.execute(select(SalesHandoff.participant_id, SalesHandoff.event_id))}
+
+
+def candidates(db: Session, src: ParticipantView, event_id: Optional[str] = None) -> list[dict]:
+    """아직 넘어가지 않은 영업 후보. 순위 → 행사일 → 이름 순."""
+    handed, out = _handed_keys(db), []
+    for ctx in src.for_event(event_id):
+        if ctx.attended is not True or (ctx.participant_id, ctx.event_id) in handed:
+            continue
+        _, dec = _decide(db, src, ctx)
+        if dec.stage != "candidate":
+            continue
+        out.append({"participant_id": ctx.participant_id, "event_id": ctx.event_id, "event_name": ctx.event_name,
+                    "event_date": ctx.event_date.isoformat(), "name": ctx.name, "company": ctx.company,
+                    "job_title": ctx.job_title, "lead_types": dec.lead_types, "priority": dec.priority,
+                    "rank": dec.rank, "basis": dec.reasons})
+    return sorted(out, key=lambda c: (c["rank"], c["event_date"], c["name"]))
+
+
+def take(db: Session, src: ParticipantView, participant_id: str, event_id: str, actor: str) -> SalesHandoff:
+    """영업팀이 후보를 맡는다 → 인계 목록에 넣고 '인계 대기'. 기한은 맡은 날 + 영업일 1일 (FR-143 놓친 고객 기준)."""
+    ctx = src.get(participant_id, event_id)
+    if ctx is None or ctx.attended is not True:
+        raise LookupError("이 행사에 참석한 참가자가 아닙니다")
+    if (str(participant_id), event_id) in _handed_keys(db):
+        raise ValueError("이미 영업팀에 넘어간 고객입니다")
+    rec, dec = _decide(db, src, ctx)
+    if dec.stage != "candidate":
+        raise ValueError("영업 후보가 아닙니다")
+    dec.reasons = [f"영업팀이 맡음 ({actor})"] + dec.reasons
+    h = SalesHandoff(participant_id=ctx.participant_id, event_id=ctx.event_id, lead_types=dec.lead_types,
+                     priority=dec.priority, due_date=lead_rules.add_business_days(as_of(), 1),
+                     packet=build_packet(db, src, ctx, rec, dec), rules_version=lead_rules.RULES_VERSION)
+    db.add(h)
+    db.commit()
+    return h

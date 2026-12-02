@@ -1,0 +1,102 @@
+"""영업 인계 판정 — C(한지원) 규칙 (FR-126~129·131~138, 2026-12-02 결정).
+
+김선화(B)의 임시 규칙 sales_rules.py 와 같은 입력·출력(evaluate → LeadDecision)을 쓰고,
+sales/service.py 는 이 모듈을 쓴다. 기준값은 data/reference/sales_lead_rules.json.
+
+- 바로 인계(자동, 버튼 없음): 직접 요청(1순위) · 연락 희망(2순위) · 결정권자 재참석(4순위)
+- 영업 후보(영업팀이 '맡기'를 눌러야 인계): 도입 의향(3순위) · 구체적 질문 · 임원 첫 참석 · 재참석(5순위)
+- 여러 조건에 걸리면 가장 높은 순위 하나. 근거는 모두 남긴다.
+"""
+from __future__ import annotations
+
+import app.core.config as config  # noqa: F401  (ROOT·ai 패키지 경로)
+
+import json
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Optional
+
+from app.core.config import ROOT
+from app.modules.communications.schedule import is_business_day
+
+_RULES = json.loads((ROOT / "data" / "reference" / "sales_lead_rules.json").read_text(encoding="utf-8"))
+RULES_VERSION = _RULES["version"]
+EXEC_TITLES = set(_RULES["exec_titles"])
+DIRECT_REQUEST_WORDS = tuple(_RULES["direct_request_words"])
+RANKS: dict[str, int] = _RULES["ranks"]
+HANDED = set(_RULES["handed"])
+LOWEST_RANK = max(RANKS.values())
+
+
+@dataclass
+class LeadDecision:
+    """sales_rules.LeadDecision 과 같은 모양 + stage·rank.
+
+    is_lead 는 '바로 인계'일 때만 True — 기존 build_handoffs 는 이것만 인계 목록에 넣는다.
+    영업 후보는 stage='candidate' 로 돌려주고 인계 목록에는 넣지 않는다 (영업팀이 맡기를 누르면 그때 넣음).
+    """
+    is_lead: bool
+    lead_types: list[str] = field(default_factory=list)
+    priority: str = ""
+    due_date: Optional[date] = None
+    reasons: list[str] = field(default_factory=list)
+    stage: Optional[str] = None            # 'handed' | 'candidate' | None
+    rank: Optional[int] = None
+
+
+def priority_label(rank: int) -> str:
+    return f"{rank}순위"
+
+
+def rank_of(priority: Optional[str]) -> int:
+    """'1순위' → 1. 예전 임시 규칙 값(high/medium)이나 빈 값은 맨 뒤로."""
+    try:
+        return int(str(priority).removesuffix("순위"))
+    except ValueError:
+        return LOWEST_RANK + 1
+
+
+def add_business_days(d: date, n: int) -> date:
+    while n > 0:
+        d = date.fromordinal(d.toordinal() + 1)
+        if is_business_day(d):
+            n -= 1
+    return d
+
+
+def is_exec(job_title: Optional[str]) -> bool:
+    return (job_title or "").strip() in EXEC_TITLES
+
+
+def evaluate(*, event_date: date, job_title: Optional[str], has_question: bool, adoption: dict,
+             survey: Optional[dict], previous_events: list[str], contacts: list[dict]) -> LeadDecision:
+    """참석한 참가자 한 명의 한 행사 기록을 판정한다. previous_events 는 이 행사 전에 실제로 참석한 행사."""
+    hits: list[tuple[str, str]] = []                      # (조건, 근거)
+    direct = [c for c in contacts if any(w in (c.get("memo") or "") for w in DIRECT_REQUEST_WORDS)]
+    if direct:
+        hits.append(("직접 요청", f"{direct[0].get('source', '연락 기록')}: {direct[0]['memo']} (FR-127)"))
+    if survey and survey.get("contact_requested"):
+        hits.append(("연락 희망", "설문 Q7 연락 희망 (FR-128)"))
+    if survey and survey.get("adoption_intent") in _RULES["adoption_values"]:
+        label = "예" if survey["adoption_intent"] == "yes" else "검토 중"
+        hits.append(("도입 의향", f"설문 Q6 {label} (FR-129)"))
+    exec_ = is_exec(job_title)
+    times = len(previous_events) + 1                       # 이번 행사 포함 실제 참석 횟수
+    if exec_ and previous_events:
+        hits.append(("결정권자 재참석", f"{job_title} · 실제 참석 {times}회 ({', '.join(previous_events)} 외) (FR-133)"))
+    elif exec_:
+        hits.append(("임원 첫 참석", f"{job_title} · 첫 참석 (FR-132, 요구사항 밖 추가)"))
+    elif previous_events:
+        hits.append(("재참석", f"실제 참석 {times}회 ({', '.join(previous_events)} 외) (FR-131, 요구사항 밖 추가)"))
+    # FR-130 구체적 질문 판정은 B(김선화)의 도입 의도 신호를 그대로 쓴다
+    if has_question and adoption.get("level") in ("planning", "strong") and any("사전 질문" in r for r in adoption.get("reasons", [])):
+        hits.append(("구체적 질문", "도입 방법·범위·비용을 묻는 사전 질문 (FR-130)"))
+
+    if not hits:
+        return LeadDecision(False)
+    rank = min(RANKS[t] for t, _ in hits)
+    handed = any(t in HANDED for t, _ in hits)
+    hits.sort(key=lambda h: RANKS[h[0]])
+    due = add_business_days(event_date, _RULES["handed_due_business_days"]) if handed else None
+    return LeadDecision(is_lead=handed, lead_types=[t for t, _ in hits], priority=priority_label(rank), due_date=due,
+                        reasons=[r for _, r in hits], stage="handed" if handed else "candidate", rank=rank)
