@@ -67,4 +67,11 @@ export const PERMISSIONS: PermissionRow[] = [
     req: "FR-167 · FR-168",
     owner: "한지원 · 이예림 · 김선화 (공동)",
   },
+  {
+    feature: "사용자 목록 · 역할 바꾸기",
+    access: { head: yes(), ops: yes(), sales: no() },
+    req: "FR-167",
+    owner: "한지원 · 이예림 · 김선화 (공동)",
+    note: "내 역할은 다른 사람이 바꿈 · 사용 중인 본부장은 한 명 이상 남김",
+  },
 ];

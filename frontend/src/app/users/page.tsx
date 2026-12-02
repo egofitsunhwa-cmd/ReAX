@@ -1,13 +1,18 @@
-// Figma 섹션 16:1863 "H-12 사용자·권한" — C(한지원)는 ② 권한 표만 (FR-167·168). ① 사용자 목록(FR-166·169)·③ 알림(FR-178)은 담당이 정해지면 채운다.
+// Figma 섹션 16:1863 "H-12 사용자·권한" — C(한지원) FR-167·168: ① 사용자 목록·역할 바꾸기(FR-167), ② 권한 표.
+// ①의 인증 방식·사용자 초대(FR-166·169)와 ③ 알림(FR-178)은 담당이 정해지면 채운다.
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ds";
+import { bFetch, errorText } from "@/lib/b/api";
 import type { Role } from "@/lib/b/role";
 import { ROLE_LABEL } from "@/lib/b/role";
-import { getRole } from "@/lib/b/role-server";
+import { getRole, getSession } from "@/lib/b/role-server";
 import { PERMISSIONS, type Access } from "@/lib/c/permissions";
+import type { RoleChange, UserRow } from "@/lib/c/users";
+
+import { UserList } from "./user-list";
 
 export const metadata: Metadata = { title: "사용자·권한" };
 
@@ -24,9 +29,29 @@ export default function UsersPage() {
       <Suspense fallback={null}>
         <MyRole />
       </Suspense>
+      <Suspense fallback={<p className="text-[13px] text-ds-muted">사용자 목록을 불러오는 중…</p>}>
+        <Users />
+      </Suspense>
       <PermissionTable />
     </AppShell>
   );
+}
+
+/** ① 사용자 목록 · 역할 바꾸기 (FR-167). 본부장·매니저만 (화면 자체가 영업팀에게 막혀 있고, 백엔드도 검사) */
+async function Users() {
+  const session = await getSession();
+  if (!session || session.role === "sales") return null;
+  const loaded = await Promise.all([
+    bFetch<{ users: UserRow[] }>("/api/users"),
+    bFetch<{ changes: RoleChange[] }>("/api/users/role-changes"),
+  ]).then(
+    ([u, c]) => ({ ok: true as const, users: u.users, changes: c.changes }),
+    (e: unknown) => ({ ok: false as const, message: errorText(e) }),
+  );
+  if (!loaded.ok) {
+    return <p role="alert" className="rounded-[10px] bg-ds-danger-50 px-3.5 py-3 text-[13px] text-ds-danger-500">{loaded.message}</p>;
+  }
+  return <UserList users={loaded.users} changes={loaded.changes} me={session.loginId} />;
 }
 
 async function MyRole() {
