@@ -2,7 +2,7 @@
 
 // 승인 큐 서버 함수. 누가 무엇을 승인할 수 있는지(본부장 / 맡긴 기간의 매니저 / 영업 진행 중)는 백엔드가 최종 판단한다.
 import { ApiError, bFetch, errorText } from "@/lib/b/api";
-import { getRole } from "@/lib/b/role-server";
+import { getRole, getToken } from "@/lib/b/role-server";
 import type { DraftPreview } from "@/lib/b/types";
 
 import type { Exclusions, GroupPreview, MailKind, Problem } from "./types";
@@ -25,15 +25,16 @@ const isStaff = async () => (await getRole()) !== "sales";
 const API_URL = process.env.REAX_API_URL ?? "http://127.0.0.1:8000";
 
 /** 승인 API 는 '하나라도 안 되면 하나도 승인 안 함'일 때 409 로 메일별 이유(problems)를 돌려준다.
- *  팀 bFetch 는 오류 본문을 문장 하나로 줄이므로, 승인 호출만 본문을 그대로 읽는다 (헤더는 bFetch 와 같은 방식). */
+ *  팀 bFetch 는 오류 본문을 문장 하나로 줄이므로, 승인 호출만 본문을 그대로 읽는다 (헤더는 bFetch 와 같은 로그인 토큰). */
 async function approveCall<T>(path: string, body: unknown): Promise<Result<T>> {
-  const role = await getRole();
+  const token = await getToken();
+  if (!token) return { ok: false, message: "로그인이 필요합니다." };
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: "POST",
       cache: "no-store",
-      headers: { "X-Role": role, "X-User": `web.${role}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
   } catch {
@@ -42,6 +43,7 @@ async function approveCall<T>(path: string, body: unknown): Promise<Result<T>> {
   const data = await res.json().catch(() => null);
   if (res.ok) return { ok: true, data: data as T };
   const d = data?.detail;
+  if (res.status === 401) return { ok: false, message: "로그인이 만료되었습니다. 다시 로그인해 주세요." };
   if (res.status === 403) return { ok: false, message: typeof d === "string" ? d : "이 권한으로는 승인할 수 없습니다." };
   if (d && typeof d === "object" && "problems" in d) return { ok: false, message: d.message, problems: d.problems };
   return { ok: false, message: typeof d === "string" ? d : "요청을 처리하지 못했습니다." };
