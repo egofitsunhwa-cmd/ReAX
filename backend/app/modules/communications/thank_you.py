@@ -61,8 +61,13 @@ def get_materials_approval(db: Session, event_id: str) -> dict:
 
 
 # ---------------------------------------------------------------- 메일 승인 (정책 §6)
-def _stamp(d: Draft, actor: str) -> None:
+def _stamp(d: Draft, actor: str, db: Optional[Session] = None) -> None:
+    """승인 기록. 메일 초안 화면의 승인도 승인 큐의 승인 이력(FR-120)에 남긴다."""
     d.approved_by, d.approved_at = actor, datetime.now(timezone.utc)
+    if db is not None:
+        from app.workflows.models import APPROVED, ApprovalLog
+        db.add(ApprovalLog(draft_id=d.id, action="approve", from_stage=None, to_stage=APPROVED, actor=actor,
+                           actor_role="head", draft_version=d.version, note="메일 초안 화면에서 승인"))
 
 
 def approve_event(db: Session, src: ParticipantView, event_id: str, actor: str, draft_ids: Optional[list[int]] = None) -> dict:
@@ -88,7 +93,7 @@ def approve_event(db: Session, src: ParticipantView, event_id: str, actor: str, 
             individual.append(d.id)
             stats["needs_individual"] += 1
         else:
-            _stamp(d, actor)
+            _stamp(d, actor, db)
             stats["approved"] += 1
     db.commit()
     return {"event_id": event_id, **dict(stats), "individual_draft_ids": individual}
@@ -100,7 +105,7 @@ def approve_draft(db: Session, d: Draft, actor: str) -> Draft:
         raise ValueError("이미 발송 처리된 초안입니다")
     if d.status != "ready":
         raise ValueError(f"'{d.status}' 상태의 초안은 승인할 수 없습니다. 사유를 먼저 해결해 주세요: " + "; ".join(d.reasons or []))
-    _stamp(d, actor)
+    _stamp(d, actor, db)
     db.commit()
     return d
 
