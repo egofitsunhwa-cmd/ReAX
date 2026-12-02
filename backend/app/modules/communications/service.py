@@ -21,6 +21,7 @@ from ai.context.reference import normalize_text
 from ai.validators.writing_policy import NEEDS_ANSWER_MARK, check
 from app.core.config import as_of
 from app.modules.communications import schedule
+from app.modules.consent import criteria
 from app.modules.communications.models import AnswerEntry, ContentDelivery, Draft, DraftRevision, MaterialsApproval
 from app.modules.content.models import Article, InterestRecord
 from app.modules.participants.b_view import ParticipantView
@@ -166,7 +167,7 @@ def _individual_content(db: Session, src: ParticipantView, ctx) -> Optional[W.Dr
         rec = db.scalar(select(InterestRecord).where(InterestRecord.participant_id == ctx.participant_id,
                                                      InterestRecord.event_id == ctx.event_id))
         return _custom_content(db, src, ctx, rec)
-    if ctx.pre_event_question:
+    if ctx.pre_event_question and criteria.get_value(db, "decliner_answer"):      # 연락 기준: 미동의자 질문 답변 (FR-101·105)
         return W.write_answer(src.event_info(ctx.event_id), src.recipient(ctx), question=ctx.pre_event_question,
                               approved_answer=_approved(db, ctx.pre_event_question), sender_name=src.sender_name,
                               other_companies=src.companies())

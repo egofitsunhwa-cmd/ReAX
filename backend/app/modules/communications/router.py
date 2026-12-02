@@ -236,10 +236,14 @@ def thank_you_approve(event_id: str, body: Optional[SelectIn] = None, db: Sessio
 
 
 @router.post("/drafts/{draft_id}/approve")
-def approve_one(draft_id: int, db: Session = Depends(get_db), actor: Actor = Depends(require("head"))):
-    """한 통씩 승인 (대표·임원, 연락 요청자, 검사 경고 메일). 준비 완료 초안만 가능."""
+def approve_one(draft_id: int, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                actor: Actor = Depends(require("head"))):
+    """한 통씩 승인 (대표·임원, 연락 요청자, 검사 경고 메일). 준비 완료 초안만 가능. 승인할 때도 수신 동의·참석·이메일을 다시 본다 (FR-099)."""
     try:
-        return _draft(thank_you.approve_draft(db, _get(db, draft_id), actor.name))
+        d = _get(db, draft_id)
+        if d.kind != "thank_you" and d.status == "ready" and not d.sent_at and (why := batch._recheck(db, src, d)) is not None:
+            raise ValueError(f"승인 때 확인에서 막힘: {why}")
+        return _draft(thank_you.approve_draft(db, d, actor.name))
     except ValueError as e:
         raise HTTPException(409, str(e))
 

@@ -144,7 +144,7 @@ def write_thank_you(ev: EventInfo, r: Recipient, sender_name: str, other_compani
                     materials_approved: bool = False) -> DraftContent:
     """감사 메일 (FR-057~061). 발표 자료 링크는 강사가 공유를 승인한 행사에서만 넣는다 (FR-060)."""
     if r.attended is not True:
-        return DraftContent("thank_you", "", "", "excluded", ["참석자가 아님 (FR-058)"])
+        return DraftContent("thank_you", "", "", "excluded", ["불참 (FR-058)"])
     body = _join(
         _greeting(),
         f"{ev.name}에 참석해 주셔서 감사 인사를 드리고자 연락드립니다."
@@ -182,11 +182,13 @@ def write_custom(ev: EventInfo, r: Recipient, *, question: Optional[str], topic:
                  approved_answer: Optional[ApprovedAnswer], sender_name: str,
                  other_companies: list[str] = ()) -> DraftContent:
     if r.attended is not True:
-        return DraftContent("custom", "", "", "excluded", ["참석자가 아님"])
+        return DraftContent("custom", "", "", "excluded", ["불참"])
     consent = r.marketing_consent is True
     if not consent:                                              # 미동의 질문자는 별도 답변 메일(write_answer), 질문 없는 미동의자는 감사 메일만
         return DraftContent("custom", "", "", "excluded",
-                            ["미동의 질문자는 답변 메일로 안내 (FR-199)" if question else "질문이 없는 미동의자는 감사 메일만 (FR-199)"])
+                            ["동의 미확인 (미동의로 보고 확인 필요, FR-107)" if r.marketing_consent is None else
+                             "수신 미동의 (질문 있음 → 답변 메일로 감, FR-199)" if question else
+                             "수신 미동의 (질문 없음 → 감사 메일만, FR-199)"])
 
     pers, reasons, status = ["직함 호칭"], [], "ready"
     used: Optional[ArticleRef] = None
@@ -251,12 +253,12 @@ def write_answer(ev: EventInfo, r: Recipient, *, question: str, approved_answer:
     """수신 미동의 참가자가 남긴 질문에 대한 답변 메일. 서비스 소개·관련 글 추천 없이 질문에 대한 답만 쓴다 (FR-099·102·199).
     행사장에서 이미 답한 질문은 보내지 않는다."""
     if r.attended is not True:
-        return DraftContent("answer", "", "", "excluded", ["참석자가 아님"])
+        return DraftContent("answer", "", "", "excluded", ["불참"])
     if r.marketing_consent is True:
         return DraftContent("answer", "", "", "excluded", ["수신 동의자는 맞춤 연락으로 안내"])
     if approved_answer and approved_answer.field_answer_by:
         return DraftContent("answer", "", "", "excluded",
-                            [f"행사장에서 {approved_answer.field_answer_by}이(가) 이미 답한 질문 (정책 §3.3)"])
+                            [f"현장에서 이미 답함 ({approved_answer.field_answer_by}이(가) 행사장에서 이미 답한 질문, 정책 §3.3)"])
     paras: list[Optional[str]] = [_greeting(), f"{ev.name}에서 남겨 주신 질문에 답변을 드리고자 연락드립니다."]
     pers, reasons, status = ["직함 호칭", "질문 인용"], [], "ready"
     if r.previous_events:
@@ -284,10 +286,10 @@ def write_regular(issue_date: date, r: Recipient, articles: list[ArticleRef], *,
                   other_companies: list[str] = (), monthly: list[ArticleRef] = ()) -> DraftContent:
     """articles 는 서비스 계층이 고른 후보 (관심사 일치·발행 기간·이미 보낸 글 제외·행사 후기 대상 확인 완료)."""
     if r.marketing_consent is not True:
-        return DraftContent("regular", "", "", "excluded", ["마케팅 수신 미동의 (FR-099)"])
+        return DraftContent("regular", "", "", "excluded", ["동의 미확인 (미동의로 보고 확인 필요, FR-107)" if r.marketing_consent is None else "수신 미동의 (FR-099)"])
     picked = articles[:3]                                        # FR-203 최대 3편
     if not picked:
-        return DraftContent("regular", "", "", "excluded", ["이번 회차에 맞는 글이 없음 → 회차 제외 (FR-080)"])
+        return DraftContent("regular", "", "", "excluded", ["관련 글 없음 (이번 회차에 맞는 글이 없어 회차 제외, FR-080)"])
     items = []
     for i, a in enumerate(picked, start=1):
         meta = " · ".join(x for x in (a.topic, a.channel, a.published_at.isoformat() if a.published_at else "") if x)
@@ -313,7 +315,7 @@ def write_regular(issue_date: date, r: Recipient, articles: list[ArticleRef], *,
 def write_newsletter(issue_date: date, r: Recipient, articles: list[ArticleRef], *, other_companies: list[str] = ()) -> DraftContent:
     """모두 같은 내용. 구독자 또는 수신 동의자만 받는다. 맞는 글이 한 편도 없으면 보내지 않는다."""
     if r.marketing_consent is not True:
-        return DraftContent("newsletter", "", "", "excluded", ["구독자·수신 동의자가 아님 (FR-099)"])
+        return DraftContent("newsletter", "", "", "excluded", ["동의 미확인 (미동의로 보고 확인 필요, FR-107)" if r.marketing_consent is None else "수신 미동의 (FR-099)"])
     if not articles:
         return DraftContent("newsletter", "", "", "excluded", ["지난달 발행된 글이 없어 이번 호 제외"])
     items = "\n".join(f"{i}. 「{a.title}」\n   {a.url}" for i, a in enumerate(articles, start=1))

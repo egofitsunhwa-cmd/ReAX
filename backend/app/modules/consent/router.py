@@ -1,0 +1,109 @@
+"""연락 기준 · 수신 동의 규칙 API (FR-099·105).
+
+본부장(head)만 바꾼다. 운영 매니저(ops)는 보기 + 변경 요청. 영업팀(sales)에게는 보이지 않는다 (권한정책 v0.9).
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.db.orm import get_db
+from app.modules.consent import criteria, recheck, rules
+from app.modules.participants.b_view import VIEW, ParticipantView
+from app.security.roles import Actor, require
+
+router = APIRouter(prefix="/api/contact-criteria", tags=["consent"])
+recheck_router = APIRouter(prefix="/api/consent", tags=["consent"])
+viewer = require("head", "ops")
+editor = require("head")
+
+
+class ChangeIn(BaseModel):
+    value: Any
+    reason: Optional[str] = None
+
+
+class ReasonIn(BaseModel):
+    reason: Optional[str] = None
+
+
+class DecideIn(BaseModel):
+    note: Optional[str] = None
+
+
+def _guard(fn, *a, **kw):
+    try:
+        return fn(*a, **kw)
+    except criteria.CriteriaError as e:
+        raise HTTPException(422, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.get("")
+def get_criteria(db: Session = Depends(get_db), actor: Actor = Depends(viewer)):
+    """FR-105 연락 기준 한 화면. can_edit 는 본부장만 true, 매니저는 can_request."""
+    return {**criteria.describe(db), "can_edit": actor.role == "head", "can_request": actor.role == "ops",
+            "pending_requests": criteria.list_requests(db, "pending")["pending_count"] if actor.role == "head" else None}
+
+
+@router.get("/rules")
+def get_rules(_: Actor = Depends(viewer)):
+    """FR-099·106 메일 종류별 허용 규칙과 종류별 제외 사유 (O-11 ④ 수신 동의 정책)."""
+    return {"rules": rules.rule_table()}
+
+
+@router.get("/history")
+def get_history(key: Optional[str] = None, db: Session = Depends(get_db), _: Actor = Depends(viewer)):
+    return criteria.history(db, key)
+
+
+@router.get("/change-requests")
+def get_requests(status: Optional[str] = None, db: Session = Depends(get_db), _: Actor = Depends(viewer)):
+    return criteria.list_requests(db, status)
+
+
+@router.post("/change-requests/{request_id}/apply")
+def apply_request(request_id: int, body: DecideIn = DecideIn(), db: Session = Depends(get_db),
+                  actor: Actor = Depends(editor)):
+    return _guard(criteria.decide_request, db, request_id, True, actor.name, actor.role, body.note)
+
+
+@router.post("/change-requests/{request_id}/reject")
+def reject_request(request_id: int, body: DecideIn = DecideIn(), db: Session = Depends(get_db),
+                   actor: Actor = Depends(editor)):
+    return _guard(criteria.decide_request, db, request_id, False, actor.name, actor.role, body.note)
+
+
+@router.put("/{key}")
+def put_value(key: str, body: ChangeIn, db: Session = Depends(get_db), actor: Actor = Depends(editor)):
+    """값 바꾸기 (본부장). 이유 필수, 이전 값·새 값·누가·언제를 이력에 남긴다."""
+    return _guard(criteria.change, db, key, body.value, body.reason, actor.name, actor.role)
+
+
+@router.post("/{key}/reset")
+def reset_value(key: str, body: ReasonIn, db: Session = Depends(get_db), actor: Actor = Depends(editor)):
+    return _guard(criteria.reset, db, key, body.reason, actor.name, actor.role)
+
+
+@router.post("/{key}/change-requests", status_code=201)
+def request_change(key: str, body: ChangeIn, db: Session = Depends(get_db), actor: Actor = Depends(require("ops"))):
+    """매니저의 변경 요청. 본부장 화면의 대기 건수(pending_requests)로 알려 준다."""
+    r = _guard(criteria.request_change, db, key, body.value, body.reason, actor.name)
+    return {"id": r.id, "key": r.key, "status": r.status}
+
+
+@recheck_router.post("/recheck")
+def run_recheck(event_id: Optional[str] = None, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                actor: Actor = Depends(require("head", "ops"))):
+    """FR-106 ③ 이메일·동의·참석을 고쳤거나 명단·설문을 다시 올린 뒤의 재검사. 사유가 풀린 사람의 초안만 새로 생기고
+    (승인 큐 '새로 추가'), 이미 나간 메일·담당자가 고친 초안은 그대로다. 손으로 사람을 넣는 기능은 없다."""
+    try:
+        if event_id:
+            return recheck.recheck_event(db, src, event_id, actor.name)
+        return {"events": recheck.recheck_all(db, src, actor.name)}
+    except LookupError as e:
+        raise HTTPException(404, str(e))
