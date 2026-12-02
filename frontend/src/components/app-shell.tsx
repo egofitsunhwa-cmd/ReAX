@@ -7,7 +7,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
   {
     section: "운영",
     items: [
-      { label: "대시보드" },
+      { label: "대시보드", href: "/" },
       { label: "행사 관리", href: "/events" },
       { label: "데이터 등록", href: "/import" },
     ],
