@@ -122,10 +122,11 @@ def edit(participant_id: str, event_id: str, body: InterestEditIn, db: Session =
 # ---------------------------------------------------------------- 참가자 누적 관심사 프로필 (설계서 §5.6)
 @router.post("/interest-profiles/run")
 def run_profiles(participant_id: Optional[str] = None, send_date: Optional[date] = None,
-                 db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                 event_id: Optional[str] = None, force: bool = False, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
                  _: Actor = Depends(require("head", "ops"))):
-    """참가자별 전체 이력(사전 질문·설문·참석)으로 누적 관심사 프로필 생성·저장. LLM 실패 시 이전 결과 유지."""
-    return service.run_profiles(db, src, participant_id, send_date)
+    """참가자별 전체 이력(사전 질문·설문·참석)으로 누적 관심사 프로필 생성·저장.
+    입력이 달라진 사람(새 신청자 포함)만 분석한다 (force=true 면 전체). event_id 로 특정 행사 신청자만. LLM 실패 시 이전 결과 유지."""
+    return service.run_profiles(db, src, participant_id, send_date, event_id, force)
 
 
 @router.get("/interest-profiles")

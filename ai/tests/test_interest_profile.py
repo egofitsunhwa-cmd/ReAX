@@ -117,3 +117,65 @@ def test_inferred_only_is_not_review():
     p = build_profile([rec("E01", date(2026, 7, 9), event_type="대표 특강")], agent())
     assert p.interests and all(e.evidence_type == "inferred" for e in p.interests)
     assert not any(e.requires_review for e in p.interests)
+
+
+# ---- FR-037 설문 Q5 자유 서술 · LLM 결과 재사용 · FR-040 참석 빈도 -------------------------------------------
+def test_q5_free_text_is_classified_by_llm_without_question_or_title():
+    seen = {}
+
+    class Spy(FakeLLM):
+        def call_tool(self, system, user, tool, max_tokens=800):
+            seen["user"] = user
+            return super().call_tool(system, user, tool, max_tokens)
+
+    llm = Spy({"topics": [{"topic": "현업 부서 자동화", "evidence": "", "confidence": 0.8}], "needs_human_answer": False,
+               "reason": "x"})
+    s = SurveyAnswer(response_id="S1", desired_topic="엑셀 보고서를 알아서 만들어주는 방법", adoption_intent=None)
+    p = build_profile([rec("E03", date(2026, 8, 6), q=Q07, survey=s, event_type="빌더톤")], agent(llm))
+    survey_entry = next(e for e in p.interests if e.survey_count == 1)
+    assert survey_entry.interest_id == "INT-06" and survey_entry.evidence_type == "inferred"
+    assert survey_entry.evidence[0].quote == "엑셀 보고서를 알아서 만들어주는 방법" and survey_entry.requires_review
+    assert "사전 질문: 없음" in seen["user"] and "직함: 없음" in seen["user"]                      # Q5 분류에는 사전 질문을 보내지 않는다
+    assert next(e for e in p.interests if e.question_record_count == 1).interest_id == "INT-07"   # 질문은 그대로 분리
+
+
+def test_q5_free_text_without_llm_is_flagged():
+    s = SurveyAnswer(response_id="S1", desired_topic="그냥 이것저것", adoption_intent=None)
+    p = build_profile([rec("E03", date(2026, 8, 6), survey=s)], agent(DownLLM()))
+    assert p.llm_failed and p.requires_review and not any(e.survey_count for e in p.interests)
+
+
+def test_llm_result_reused_from_cache():
+    out = {"topics": [{"topic": "생성형 AI 보안·규정", "evidence": "x", "confidence": 0.9}], "needs_human_answer": True,
+           "reason": "x"}
+    cache, llm = {}, FakeLLM(out)
+    q = "회사 문서를 AI에 넣어도 안전한가 알고 싶어요"
+    build_profile([rec("E02", date(2026, 7, 23), q)], agent_with_cache(llm, cache))
+    first = llm.calls
+    p = build_profile([rec("E02", date(2026, 7, 23), q), rec("E05", date(2026, 9, 10), "다른 사람 " + q)],
+                      agent_with_cache(llm, cache))
+    assert first == 1 and llm.calls == 2 and p.interests         # 같은 입력은 재사용, 새 입력(두 번째 질문)만 호출
+
+
+def agent_with_cache(llm, cache):
+    a = agent(llm)
+    a.llm_cache = cache
+    return a
+
+
+def test_input_fingerprint_changes_only_when_inputs_change():
+    from ai.agents.profile_builder import input_fingerprint
+    ref = load_reference()
+    base = design_case()
+    assert input_fingerprint(base, ref) == input_fingerprint(list(reversed(base)), ref)
+    more = base + [rec("E06", date(2026, 9, 24), "예산이 한정적일 때의 순서가 궁금합니다.")]
+    assert input_fingerprint(more, ref) != input_fingerprint(base, ref)
+
+
+def test_attendance_frequency_breaks_ties_among_inferred():
+    """직함·행사로만 추정할 때, 연결된 유형의 행사에 더 많이 참석한 관심사가 앞선다 (FR-040)."""
+    recs = [rec("E01", date(2026, 7, 9), event_type="빌더톤"), rec("E03", date(2026, 8, 6), event_type="빌더톤"),
+            rec("E05", date(2026, 9, 10), event_type="커뮤니티")]
+    p = build_profile(recs, agent())
+    inferred = [e for e in p.interests if e.evidence_type == "inferred"]
+    assert inferred[0].topic == "현업 부서 자동화" and inferred[0].related_event_attended == 2

@@ -8,6 +8,8 @@ LLM이 하는 일: 질문의 의미·목적 파악(InterestAgent 안). 코드가
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import defaultdict
 
 from ai.agents.interest_agent import InterestAgent
@@ -30,6 +32,20 @@ def _specificity(quotes: list[str], ref: Reference) -> str:
         return "unknown"
     text = normalize_text(" ".join(quotes))
     return "specific" if any(normalize_text(m) in text for m in ref.specificity_markers) else "general"
+
+
+ANALYSIS_VERSION = "1"   # 분석 규칙·프롬프트가 바뀌면 올려서 저장된 프로필을 다시 분석하게 한다
+
+
+def input_fingerprint(records: list[ParticipantContext], ref: Reference) -> str:
+    """프로필 입력(질문·설문·참석·직함·행사)과 분류 사전 버전의 지문. 같으면 다시 분석하지 않는다."""
+    rows = []
+    for r in sorted(records, key=lambda r: (r.event_date, r.event_id)):
+        s = r.survey
+        rows.append([r.event_id, r.participation_id, r.event_type, r.job_title, r.attended, r.pre_event_question,
+                     [s.response_id, s.desired_topic, s.adoption_intent, s.contact_requested] if s else None])
+    raw = json.dumps([ANALYSIS_VERSION, ref.dictionary_version, rows], ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha1(raw.encode()).hexdigest()
 
 
 def build_profile(records: list[ParticipantContext], agent: InterestAgent) -> InterestProfile:
@@ -59,12 +75,14 @@ def build_profile(records: list[ParticipantContext], agent: InterestAgent) -> In
                 if res.specific_interest and tag.topic == res.primary_topic:
                     c["specific"].append(res.specific_interest)
                     c["purpose"].append(res.purpose)
-            elif tag.source == "survey_q5" and rec.survey and rec.survey.desired_topic:
+            elif tag.source != "survey_q5":
+                c["inferred"].append(f"{tag.evidence} ({rec.event_id})")
+        for tag in res.survey_tags:          # 설문 Q5는 같은 주제의 질문과 합쳐지지 않게 따로 집계한다
+            if rec.survey and rec.survey.desired_topic and tag.topic in ref.topics:
+                c = cand[tag.topic]
                 c["s"].append(Evidence(record_id=rec.survey.response_id, kind="survey", event_id=rec.event_id,
                                        quote=rec.survey.desired_topic, record_date=rec.event_date))
                 c["weak"] |= tag.inferred
-            else:
-                c["inferred"].append(f"{tag.evidence} ({rec.event_id})")
         if rec.pre_event_question and not got_question:
             unresolved.append(UnresolvedQuestion(record_id=question_record_id(rec), event_id=rec.event_id,
                                                  quote=rec.pre_event_question,
@@ -104,9 +122,11 @@ def build_profile(records: list[ParticipantContext], agent: InterestAgent) -> In
             inferred_basis=c["inferred"][:3], requires_review=bool(reasons), review_reasons=reasons))
 
     # 우선순위: 직접 근거(질문 > 설문) → 질문이 나온 서로 다른 행사 수 → 최근성. 추정만 있는 것은 뒤로.
+    # FR-040 '참석 빈도': 같은 조건이면 그 관심사와 연결된 유형의 행사에 더 많이 참석한 쪽을 앞에 둔다.
     def key(e: InterestEntry):
         return (e.evidence_type != "explicit", -(e.question_record_count > 0), -e.distinct_question_events,
-                -e.survey_count, -(e.last_record_date.toordinal() if e.last_record_date else 0))
+                -e.survey_count, -e.related_event_attended,
+                -(e.last_record_date.toordinal() if e.last_record_date else 0))
 
     entries.sort(key=key)
     review: list[str] = []

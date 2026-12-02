@@ -33,10 +33,11 @@ python -m evaluation.evaluators.eval_interest
 | `ANTHROPIC_API_KEY` | 없음 | OpenAI 키가 없을 때만 Anthropic 사용 (`REAX_LLM_PROVIDER` 로 지정 가능) |
 | `REAX_LLM_MODEL` | 공급자별 기본값 | 모델 교체 (NFR-026) |
 | `REAX_DISABLE_LLM` | 없음 | `1` 이면 키가 있어도 LLM을 쓰지 않음 (테스트·오프라인) |
+| `REAX_AUTO_ANALYZE` | `1` | `0` 이면 명단·설문 업로드 뒤 자동 관심사 분석을 하지 않음 |
 
 **권한 헤더**: `X-Role: head | ops | sales`, `X-User: <영문 ID>` (HTTP 헤더는 ASCII만 가능). 인증(FR-169, feature/security)이 붙으면 `backend/app/security/roles.py`의 `get_actor`만 바꿉니다.
 
-**DB 구조**: A의 테이블(`app/db/schema.py`, Core)과 B의 테이블(ORM, `app/modules/{content,communications,sales}/models.py`)이 같은 `metadata`를 씁니다. B 테이블은 `backend/alembic/versions/0004_add_b_part_tables.py`, 누적 관심사 프로필(`interest_profiles`)은 `0005_add_interest_profiles.py`. B는 A의 테이블을 읽기만 합니다 (`app/modules/participants/b_view.py`).
+**DB 구조**: A의 테이블(`app/db/schema.py`, Core)과 B의 테이블(ORM, `app/modules/{content,communications,sales}/models.py`)이 같은 `metadata`를 씁니다. B 테이블은 `backend/alembic/versions/0004_add_b_part_tables.py`, 누적 관심사 프로필(`interest_profiles`)은 `0005_add_interest_profiles.py`, 입력 지문·LLM 결과 캐시(`llm_analysis_cache`)는 `0006_profile_input_hash_and_llm_cache.py`. B는 A의 테이블을 읽기만 합니다 (`app/modules/participants/b_view.py`).
 
 ## 엔드포인트
 
@@ -49,7 +50,7 @@ python -m evaluation.evaluators.eval_interest
 | `GET /api/interests/{pid}/{event}` | 전체 (영업팀장은 인계 대상만) | FR-042, FR-175·191 |
 | `PATCH /api/interests/{pid}/{event}` | 본부장·운영 | FR-043 수정 + 이력, 추천 글 재계산 |
 | `GET /api/interests/unmet` | 본부장·운영 | FR-051 미충족 관심사, 새 주제 제안 |
-| `POST /api/interest-profiles/run?participant_id&send_date` | 본부장·운영 | 참가자별 **누적** 관심사 프로필 생성·저장 (사전 질문·설문·참석 이력 전체). LLM 실패 시 이전 정상 결과 유지 |
+| `POST /api/interest-profiles/run?participant_id&event_id&send_date&force` | 본부장·운영 | 참가자별 **누적** 관심사 프로필 생성·저장 (사전 질문·설문·참석 이력 전체). **입력이 달라진 사람(새 신청자 포함)만** 분석, `force=true` 면 전체. LLM 실패 시 이전 정상 결과 유지 |
 | `GET /api/interest-profiles?needs_review&interest_id` | 본부장·운영 | 프로필 목록 (검토 필요·핵심 관심사 ID 필터) |
 | `GET /api/interest-profiles/{pid}` | 전체 (영업팀장은 인계 대상만) | 관심사별 근거(기록 ID·원문 인용·행사)·질문/설문 수·반복 여부·날짜 간격·참석 수·도입 의향(Q6)·연락 희망(Q7) |
 | `POST /api/drafts/generate` `{kind, event_id | issue_date}` | 본부장·운영 | FR-057 감사, FR-064 맞춤, FR-076 정기 |
@@ -67,6 +68,26 @@ python -m evaluation.evaluators.eval_interest
 | `POST /api/sales/handoffs/{id}/results` | **영업팀장만** | FR-140 결과, FR-141 상태, FR-142 후속 약속(담당·기한 필수), FR-176 |
 | `GET /api/sales/handoffs/{id}/results` | 전체 | FR-144 연락 이력 |
 | `PATCH /api/sales/handoffs/{id}/status` | 상태별 | FR-141, FR-214 `영업팀 요청`은 운영 매니저·본부장만 |
+
+### 새 행사·신청자가 추가될 때 (자동 분석)
+
+`POST /api/events/{id}/roster`(명단)와 `POST /api/surveys/import`(설문) 업로드가 끝나면 **응답 후 백그라운드**에서 관심사 분석이 자동으로 실행된다.
+1. 행사 단위 관심사(`interest_records`)를 만들고, 2. 참가자 누적 프로필(`interest_profiles`)을 만든다. 분석에 실패해도 업로드는 성공하고 이전 결과가 유지된다.
+- **변경분만 분석**: 프로필에 입력 지문(`input_hash`: 질문·설문·참석·직함·행사 + 분류 사전 버전)을 저장해 같으면 건너뛴다. 기존 참가자가 새 행사에 신청하거나 설문이 늘면 그 사람만 다시 분석한다. 이전 분석이 LLM 실패였다면 다음 실행에서 재시도한다.
+- **LLM 결과 재사용**: 같은 입력(모델·프롬프트·질문)은 `llm_analysis_cache` 에서 가져와 다시 호출하지 않는다 (비용 절감, 결과 흔들림 방지).
+- 끄려면 `REAX_AUTO_ANALYZE=0`. 수동으로는 `POST /api/interest-profiles/run?event_id=E07` 처럼 호출한다.
+
+### 요구사항 FR-036~042 구현 현황
+
+| FR | 구현 |
+|---|---|
+| 036 사전 질문 분석 | 확인 캐시 → 규칙 → (신뢰도 낮을 때) LLM. 세부 관심사·목적 포함 |
+| 037 설문 Q5 분석 | 사전 주제와 같으면 규칙으로, 자유 서술이면 **질문·직함을 가린 채 LLM** 으로 분류 (추정 표시·검토 대상) |
+| 038 직함 추론 | 직접 근거(질문·Q5)가 없을 때만 직함 → 대상 독자 → 주제로 추정 (`inferred`) |
+| 039 행사 추론 | 위와 같은 조건에서 행사 유형별 기본 주제로 추정 (`inferred`) |
+| 040 우선순위 | 사전 질문 → 설문 Q5 → 직함 → 참석 행사. 같은 조건이면 **연결된 유형의 행사 참석 횟수(`related_event_attended`)가 많은 관심사를 앞에** 둔다 |
+| 041 분류 저장 | 행사 단위 `interest_records`, 참가자 단위 `interest_profiles` |
+| 042 판단 근거 | `evidence[]` 에 기록 ID·원문 인용·행사·날짜, 직함·행사 추정은 `inferred_basis` |
 
 ### 누적 관심사 프로필 (참가자 단위)
 

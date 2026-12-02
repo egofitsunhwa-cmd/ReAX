@@ -15,9 +15,10 @@ LLM에는 이름·이메일·회사명을 보내지 않는다 (NFR-004·005). �
 """
 from __future__ import annotations
 
+import hashlib
 from datetime import date
 from pathlib import Path
-from typing import Optional
+from typing import MutableMapping, Optional
 
 from ai.agents.rule_extractor import (QUESTION_CONFIDENT, adoption_signal, tags_from_event, tags_from_question,
                                       tags_from_survey, tags_from_title)
@@ -62,7 +63,9 @@ def _load_prompt() -> tuple[str, str]:
 
 
 class InterestAgent:
-    def __init__(self, ref: Reference, articles: list[Article], send_date: date, llm: Optional[LLMClient] = None):
+    def __init__(self, ref: Reference, articles: list[Article], send_date: date, llm: Optional[LLMClient] = None,
+                 llm_cache: Optional[MutableMapping[str, dict]] = None):
+        self.llm_cache = llm_cache        # 같은 입력의 LLM 결과 재사용 (비용·결과 흔들림 방지)
         self.ref = ref
         self.articles = articles
         self.send_date = send_date
@@ -84,7 +87,13 @@ class InterestAgent:
             q5=(s.desired_topic if s else None) or "없음", q6=(s.adoption_intent if s else None) or "없음",
             candidates=cand_txt,
         )
-        return self.llm.call_tool(self._system, user, RECORD_INTEREST_TOOL)
+        key = hashlib.sha1(f"{getattr(self.llm, 'model', '')}\n{self._system}\n{user}".encode()).hexdigest()
+        if self.llm_cache is not None and key in self.llm_cache:
+            return self.llm_cache[key]
+        out = self.llm.call_tool(self._system, user, RECORD_INTEREST_TOOL)
+        if out is not None and self.llm_cache is not None:      # 성공한 결과만 저장
+            self.llm_cache[key] = out
+        return out
 
     @staticmethod
     def _taxonomy_line(topic: str, spec: dict) -> str:
@@ -122,7 +131,9 @@ class InterestAgent:
         else:
             q_tags, q_score = tags_from_question(ctx, self.ref, self.articles)
         t_tags, unknown_title = tags_from_title(ctx, self.ref)
-        other = tags_from_survey(ctx, self.ref) + tags_from_event(ctx, self.ref)
+        s_tags = tags_from_survey(ctx, self.ref)
+        low_s = bool(ctx.survey and ctx.survey.desired_topic and not s_tags)   # 사전과 맞지 않는 Q5 자유 서술 (FR-037)
+        other = s_tags + tags_from_event(ctx, self.ref)
         ordered = self._merge(q_tags + t_tags + other)
         primary = ordered[0].topic if ordered else UNCLASSIFIED
         rec = self._cached_rec(cached) if cached and cached.get("article_id") else \
@@ -168,6 +179,26 @@ class InterestAgent:
                 if gray:
                     review.append("추천 글이 질문에 답하는지 확인 필요")
         new_topic = llm_out.get("new_topic_suggestion") if llm_out else None
+
+        # 2-1) 설문 Q5 자유 서술: 사전 주제와 맞지 않으면 질문·직함을 가린 채 따로 LLM 분류 (FR-037)
+        if low_s:
+            s_out = self._ask_llm(ctx.model_copy(update={"pre_event_question": None, "job_title": None}), [])
+            if s_out:
+                engine = "rules+llm"
+                s_tags = [InterestTag(topic=i["topic"], source="survey_q5", evidence=ctx.survey.desired_topic,
+                                      confidence=float(i.get("confidence", 0.5)), inferred=True)
+                          for i in s_out.get("topics", [])[:2] if i.get("topic") in self.ref.topics]
+                if not s_tags:
+                    review.append("설문 Q5 자유 서술이 분류 기준에 맞지 않음 → 담당자 확인")
+                    new_topic = new_topic or s_out.get("new_topic_suggestion")
+                ordered = self._merge(q_tags + t_tags + s_tags + tags_from_event(ctx, self.ref))
+                new_primary = ordered[0].topic if ordered else UNCLASSIFIED
+                if new_primary != primary and not q and not cached:
+                    rec = recommend(ctx, new_primary, self.articles, self.ref, self.send_date)
+                primary = new_primary
+            else:
+                llm_failed = True
+                review.append("설문 Q5 자유 서술을 분류하지 못함 → 담당자 확인" + ("" if self.llm and self.llm.available else " (LLM 미사용)"))
         if q and not any(t.source in ("pre_question", "known_question") for t in ordered):
             review.append("사전 질문의 관심사를 정하지 못함 (질문 외 근거로 대표 관심사 결정)")
 
@@ -183,7 +214,7 @@ class InterestAgent:
             participant_id=ctx.participant_id, event_id=ctx.event_id, primary_topic=primary, tags=ordered,
             adoption=adoption, recommendation=rec, engine=engine, needs_review=bool(review),
             review_reasons=review, new_topic_suggestion=new_topic, llm_failed=llm_failed,
-            specific_interest=(llm_out or {}).get("specific_interest"), purpose=(llm_out or {}).get("purpose"),
+            survey_tags=s_tags, specific_interest=(llm_out or {}).get("specific_interest"), purpose=(llm_out or {}).get("purpose"),
         )
         return validate(result, ctx, self.ref, self.articles, self.send_date)
 

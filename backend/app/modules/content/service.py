@@ -16,8 +16,14 @@ from ai.context.loader import load_articles
 from ai.context.reference import load_reference, normalize_text
 from ai.schemas.interest import Article as AIArticle, UNCLASSIFIED
 from app.core.config import DATA_DIR, as_of
-from ai.agents.profile_builder import build_profile
-from app.modules.content.models import Article, InterestEdit, InterestProfileRecord, InterestRecord
+import logging
+import os
+
+from ai.agents.profile_builder import build_profile, input_fingerprint
+from app.modules.content.models import (Article, InterestEdit, InterestProfileRecord, InterestRecord,
+                                        LLMAnalysisCache)
+
+log = logging.getLogger(__name__)
 from app.modules.participants.b_view import ParticipantView
 
 
@@ -87,6 +93,21 @@ def active_ai_articles(db: Session) -> list[AIArticle]:
 
 
 # ---------------------------------------------------------------- 관심사
+class DbLLMCache:
+    """InterestAgent 의 llm_cache 로 쓰는 DB 저장소 (dict 처럼 동작)."""
+    def __init__(self, db: Session):
+        self.db = db
+
+    def __contains__(self, key: str) -> bool:
+        return self.db.get(LLMAnalysisCache, key) is not None
+
+    def __getitem__(self, key: str) -> dict:
+        return self.db.get(LLMAnalysisCache, key).result
+
+    def __setitem__(self, key: str, value: dict) -> None:
+        self.db.merge(LLMAnalysisCache(key=key, result=value))
+
+
 def build_agent(db: Session, send_date: Optional[date] = None) -> InterestAgent:
     """답변 모음에서 승인된 질문을 확인 캐시로 넣어 에이전트를 만든다 (FR-195)."""
     from app.modules.communications.models import AnswerEntry
@@ -96,7 +117,7 @@ def build_agent(db: Session, send_date: Optional[date] = None) -> InterestAgent:
     for a in db.scalars(select(AnswerEntry).where(AnswerEntry.status == "approved", AnswerEntry.topic.is_not(None))):
         ref.known_questions[a.question_norm] = {"topic": a.topic, "article_id": a.article_id,
                                                 "answer_status": "글로 안내 가능"}
-    return InterestAgent(ref, active_ai_articles(db), send_date or as_of(), llm=LLMClient())
+    return InterestAgent(ref, active_ai_articles(db), send_date or as_of(), llm=LLMClient(), llm_cache=DbLLMCache(db))
 
 
 def run_interests(db: Session, src: ParticipantView, event_id: Optional[str] = None,
@@ -187,12 +208,15 @@ def unmet_interests(db: Session) -> dict:
 
 # ---------------------------------------------------------------- 참가자 누적 관심사 프로필
 def run_profiles(db: Session, src: ParticipantView, participant_id: Optional[str] = None,
-                 send_date: Optional[date] = None) -> dict:
+                 send_date: Optional[date] = None, event_id: Optional[str] = None, force: bool = False) -> dict:
     """참가자별 전체 이력으로 누적 프로필을 만들어 저장한다 (설계서 §05).
-    LLM이 필요했지만 실패했고 이전에 정상 저장된 결과가 있으면 이전 결과를 유지한다."""
+    - 입력(질문·설문·참석·행사)이 이전 분석과 같으면 건너뛴다 (force=True 면 다시 분석). 새 신청자·바뀐 사람만 분석된다.
+    - LLM이 필요했지만 실패했고 이전에 정상 저장된 결과가 있으면 이전 결과를 유지한다.
+    - event_id 를 주면 그 행사에 신청한 사람만 대상이 된다 (그 사람의 다른 행사 이력도 함께 분석)."""
+    in_event = {r.participant_id for r in src.rows if r.event_id == event_id} if event_id else None
     by_person: dict[str, list] = defaultdict(list)
     for r in src.rows:
-        if participant_id in (None, r.participant_id):
+        if participant_id in (None, r.participant_id) and (in_event is None or r.participant_id in in_event):
             by_person[r.participant_id].append(r)
     agent = build_agent(db, send_date)
     stats = Counter()
@@ -200,14 +224,18 @@ def run_profiles(db: Session, src: ParticipantView, participant_id: Optional[str
         if not any(r.pre_event_question or (r.survey and r.survey.desired_topic) for r in recs):
             stats["skipped_no_evidence"] += 1
             continue
-        prof = build_profile(recs, agent)
         row = db.get(InterestProfileRecord, pid)
+        fp = input_fingerprint(recs, agent.ref)
+        if row and row.input_hash == fp and not row.llm_failed and not force:
+            stats["skipped_unchanged"] += 1
+            continue
+        prof = build_profile(recs, agent)
         if row and prof.llm_failed and not row.llm_failed:
             stats["kept_previous"] += 1                       # 실패한 분석으로 정상 결과를 덮어쓰지 않는다
             continue
         data = dict(taxonomy_version=prof.taxonomy_version, profile=prof.model_dump(mode="json"),
                     primary_interest_id=next((e.interest_id for e in prof.interests if e.role == "primary"), None),
-                    requires_review=prof.requires_review, llm_failed=prof.llm_failed)
+                    requires_review=prof.requires_review, llm_failed=prof.llm_failed, input_hash=fp)
         if row:
             for k, v in data.items():
                 setattr(row, k, v)
@@ -219,6 +247,21 @@ def run_profiles(db: Session, src: ParticipantView, participant_id: Optional[str
     db.commit()
     stats["llm"] = int(agent.llm.available)
     return dict(stats)
+
+
+def auto_analyze(engine, event_id: Optional[str] = None) -> None:
+    """명단·설문이 들어온 뒤 백그라운드에서 호출: 새 신청자·바뀐 사람의 관심사와 누적 프로필을 분석한다.
+    실패해도 업로드 결과에는 영향이 없고(예외를 삼키고 로그만 남김, 개인정보는 로그에 남기지 않음) 이전 결과가 유지된다.
+    REAX_AUTO_ANALYZE=0 이면 하지 않는다."""
+    if os.getenv("REAX_AUTO_ANALYZE", "1") == "0":
+        return
+    try:
+        with Session(engine) as db:
+            src = ParticipantView(db.connection())
+            run_interests(db, src, event_id)
+            run_profiles(db, src, event_id=event_id)
+    except Exception as e:  # noqa: BLE001
+        log.warning("관심사 자동 분석 실패: %s", type(e).__name__)
 
 
 def get_profile(db: Session, participant_id: str) -> Optional[InterestProfileRecord]:

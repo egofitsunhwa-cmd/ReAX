@@ -69,4 +69,15 @@ class InterestProfileRecord(Base):
     primary_interest_id: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     requires_review: Mapped[bool] = mapped_column(Boolean, default=False)
     llm_failed: Mapped[bool] = mapped_column(Boolean, default=False)
+    input_hash: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)   # 입력 지문: 같으면 재분석 생략
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class LLMAnalysisCache(Base):
+    """같은 LLM 입력(모델·프롬프트·질문)의 결과 재사용. 새 신청자가 들어와도 기존 질문은 다시 호출하지 않는다.
+    입력은 질문·직함·행사 유형·설문 Q5 뿐이며 이름·이메일·회사명은 들어 있지 않다 (NFR-004)."""
+    __tablename__ = "llm_analysis_cache"
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    result: Mapped[dict] = mapped_column(JSONB, default=dict)
+    model: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

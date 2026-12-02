@@ -30,7 +30,7 @@ python -m pytest ai/tests backend/tests -q   # 47개, 변경 후 반드시 통�
 | 하는 일 | 파일 |
 |---|---|
 | 관심사 에이전트 (규칙 → 확인 캐시 → LLM, 검증기) | `ai/agents/interest_agent.py`, `ai/agents/rule_extractor.py`, `ai/validators/interest_validator.py`, `ai/prompts/interest_extraction_v1.md` |
-| 참가자 누적 프로필 (질문·설문·참석 이력 집계, 근거 검증) | `ai/agents/profile_builder.py`, `ai/validators/profile_validator.py`, `ai/schemas/profile.py`, 테이블 `interest_profiles` (0005) |
+| 참가자 누적 프로필 (질문·설문·참석 이력 집계, 근거 검증) | `ai/agents/profile_builder.py`, `ai/validators/profile_validator.py`, `ai/schemas/profile.py`, 테이블 `interest_profiles` (0005), 변경분만 재분석·LLM 캐시 (0006), 업로드 후 자동 분석 `content/service.py: auto_analyze` |
 | 글 추천 | `ai/retrieval/content_matcher.py` |
 | 문안 작성 (토큰 상태 저장, 미리보기에서만 개인정보 결합) | `ai/agents/draft_writer.py` |
 | 글쓰기 기준 검사 | `ai/validators/writing_policy.py` + `data/reference/writing_policy.json` |
