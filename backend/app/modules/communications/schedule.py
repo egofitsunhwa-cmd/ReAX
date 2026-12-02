@@ -96,8 +96,7 @@ def custom_target_at(event_date: date) -> datetime:
 
 def custom_deadline_at(event_date: date) -> datetime:
     """FR-070 최대: 행사 후 7일 이내. 그날 영업 종료(18:00)까지."""
-    return datetime.combine(event_date + timedelta(days=_CUSTOM["max_days_after_event"]),
-                            time(_CUSTOM.get("end_hour", 18), _CUSTOM.get("end_minute", 0)), tzinfo=TZ)
+    return datetime.combine(event_date + timedelta(days=_CUSTOM["max_days_after_event"]), time(18, 0), tzinfo=TZ)
 
 
 def custom_alert_at(scheduled: datetime) -> datetime:
@@ -135,39 +134,3 @@ def newsletter_window(issue: date) -> tuple[date, date]:
 
 NEWSLETTER_MAX = _NEWS["max_articles"]
 REGULAR_MAX = _REGULAR["max_articles"]
-
-
-# ---------------------------------------------------------------- 연락 기준(FR-105) 덮어쓰기
-# 기본값은 위 JSON 이다. 본부장이 연락 기준 화면에서 바꾼 항목만 set_overrides 로 덮어쓰고,
-# 바꾼 항목이 없으면 JSON 값 그대로다 (바꾼 뒤 새로 만드는 초안부터 적용). 호출은 consent.runtime 이 한다.
-import copy as _copy
-
-_BASE = {"thank_you": _copy.deepcopy(_POLICY), "custom": _copy.deepcopy(_CUSTOM), "holidays": set(HOLIDAYS)}
-BASE_HOLIDAYS = frozenset(_BASE["holidays"])
-
-
-def set_overrides(changed: dict) -> None:
-    """changed: {연락 기준 key: 값} — 처음 값과 다른 항목만. 모듈 안 사전·집합을 제자리에서 바꿔 이미 import 한 곳도 따라온다."""
-    _POLICY.clear(); _POLICY.update(_copy.deepcopy(_BASE["thank_you"]))
-    _CUSTOM.clear(); _CUSTOM.update(_copy.deepcopy(_BASE["custom"]))
-    HOLIDAYS.clear(); HOLIDAYS.update(_BASE["holidays"])
-
-    def hm(v: str) -> tuple:
-        h, m = v.split(":")
-        return int(h), int(m)
-    if "thank_you_send_time" in changed:
-        _POLICY["hour"], _POLICY["minute"] = hm(changed["thank_you_send_time"])
-    if "approval_alert_time" in changed:                                   # 발송 시각보다 몇 분 앞서 알리는가
-        send = _POLICY["hour"] * 60 + _POLICY["minute"]
-        h, m = hm(changed["approval_alert_time"])
-        _POLICY["alert_minutes_before"] = max(send - (h * 60 + m), 0)
-    if "custom_target_days" in changed:
-        _CUSTOM["business_days_target"] = changed["custom_target_days"]
-    if "custom_max_days" in changed:
-        _CUSTOM["max_days_after_event"] = changed["custom_max_days"]
-    if "business_hours_start" in changed:                                  # 맞춤 연락은 업무 시작 시각에 나간다
-        _CUSTOM["hour"], _CUSTOM["minute"] = hm(changed["business_hours_start"])
-    if "business_hours_end" in changed:
-        _CUSTOM["end_hour"], _CUSTOM["end_minute"] = hm(changed["business_hours_end"])
-    if "holidays" in changed:
-        HOLIDAYS.clear(); HOLIDAYS.update(date.fromisoformat(x) for x in changed["holidays"])

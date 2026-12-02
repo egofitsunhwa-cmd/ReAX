@@ -21,8 +21,6 @@ from app.core.config import as_of
 from app.modules.communications import schedule, service
 from app.modules.communications.models import Draft
 from app.modules.communications.thank_you import _stamp, delay_reason
-from app.modules.consent import reasons as R, rules
-from app.modules.consent.rules import Person
 from app.modules.participants.b_view import ParticipantView
 
 KINDS = ("custom", "answer", "regular", "newsletter")
@@ -66,12 +64,6 @@ def approve_batch(db: Session, src: ParticipantView, kind: str, actor: str, *, e
             stats["expired"] += 1
         elif d.approved_at:
             stats["already_approved"] += 1
-        elif (why := _recheck(db, src, d)) is not None:            # FR-099 승인할 때도 동의·참석·이메일을 다시 본다
-            stats["recheck_failed"] += 1
-            d.reasons = [*[x for x in (d.reasons or []) if not x.startswith("승인 때 확인에서")], f"승인 때 확인에서 막힘: {why}"]
-        elif kind == "answer":                                    # FR-199 답변 메일은 한 통씩 승인
-            individual.append(d.id)
-            stats["needs_individual"] += 1
         elif service.individual_reasons(src.get(d.participant_id, d.event_id) if d.participant_id and d.event_id else None, d.policy):
             individual.append(d.id)
             stats["needs_individual"] += 1
@@ -83,23 +75,17 @@ def approve_batch(db: Session, src: ParticipantView, kind: str, actor: str, *, e
             **dict(stats), "individual_draft_ids": individual}
 
 
-def _recheck(db: Session, src: ParticipantView, d: Draft) -> Optional[str]:
-    """발송 직전 확인 (정책 §5, FR-108): 이메일, 참석 여부, 수신 동의 상태가 지금도 이 종류의 메일을 허용하는가.
-    막히면 FR-106 공통 사유 이름이 든 이유 문장을, 통과하면 None 을 돌려준다. 판단은 consent.rules 와 같다."""
+def _recheck(db: Session, src: ParticipantView, d: Draft) -> bool:
+    """발송 직전 확인 (정책 §5): 이메일, 참석 여부, 수신 동의 상태가 승인 때와 같은가."""
+    if not W.valid_email(d.recipient_email):
+        return False
     if d.kind in ("custom", "answer"):
         ctx = src.get(d.participant_id, d.event_id)
-        if ctx is None:
-            return R.label(R.BAD_CONTACT, "참가 기록을 찾을 수 없음")
-        if ctx.email != d.recipient_email:
-            return R.label(R.BAD_CONTACT, "이메일이 바뀜")
-        who = Person(ctx.attended, ctx.marketing_consent, ctx.email, bool(ctx.pre_event_question))
-    else:
-        emails = {c.email.strip().lower() for c in src.consented_people()} | set(service._subscribers(src))
-        who = Person(None, d.recipient_email.strip().lower() in emails, d.recipient_email)
-    res = rules.recheck(d.kind, who)
-    if res.allowed:
-        return None
-    return res.text or f"{res.note} → 종류가 달라짐"
+        if ctx is None or ctx.attended is not True or ctx.email != d.recipient_email:
+            return False
+        return (ctx.marketing_consent is True) == (d.kind == "custom")        # 동의가 바뀌었으면 종류가 달라져야 함
+    emails = {c.email.strip().lower() for c in src.consented_people()} | set(service._subscribers(src))
+    return d.recipient_email.strip().lower() in emails
 
 
 def virtual_send_batch(db: Session, src: ParticipantView, kind: str, actor: str, *, event_id: Optional[str] = None,
@@ -123,9 +109,9 @@ def virtual_send_batch(db: Session, src: ParticipantView, kind: str, actor: str,
             d.approved_by = d.approved_at = None
         elif not schedule.is_due(d.scheduled_send_at):
             stats["not_due"] += 1
-        elif (why := _recheck(db, src, d)) is not None:
+        elif not _recheck(db, src, d):
             stats["recheck_failed"] += 1
-            d.reasons = [*(d.reasons or []), f"발송 직전 확인에서 달라져 보내지 않음: {why} → 담당자 확인 필요 (FR-108)"]
+            d.reasons = [*(d.reasons or []), "발송 직전 확인에서 이메일·참석·수신 동의가 달라져 보내지 않음 → 담당자 확인 필요"]
             d.approved_by = d.approved_at = None
         else:
             d.sent_at = now_ts

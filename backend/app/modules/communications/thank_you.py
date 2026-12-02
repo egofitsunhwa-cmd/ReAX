@@ -124,10 +124,7 @@ def monitor(db: Session, src: ParticipantView, event_id: Optional[str] = None, o
         ended = schedule.event_ended(ev.event_date, ev.ended_at, today)
         live = [d for d in db.scalars(select(Draft).where(Draft.kind == "thank_you", Draft.event_id == ev_id))
                 if d.status != "excluded"]
-        # FR-106 ④ 제외된 사람(사유가 남은 초안)은 누락이 아니다. 오늘 할 일에는 진짜 누락만 올린다
-        excluded = {d.participant_id for d in db.scalars(select(Draft).where(
-            Draft.kind == "thank_you", Draft.event_id == ev_id, Draft.status == "excluded"))}
-        missing = sorted(attendees - {d.participant_id for d in live} - excluded)
+        missing = sorted(attendees - {d.participant_id for d in live})
         by_status = Counter(d.status for d in live)
         unsent = [d for d in live if not d.sent_at]
         unapproved = [d for d in unsent if d.status == "ready" and not d.approved_at]
@@ -179,7 +176,7 @@ def monitor(db: Session, src: ParticipantView, event_id: Optional[str] = None, o
             "attendees": len(attendees), "drafts": len(live), "by_status": dict(by_status), "sent": len(live) - len(unsent),
             "unsent": len(unsent), "unapproved": len(unapproved), "overdue": len(overdue), "delay": dict(reasons),
             "overdue_days": schedule.overdue_days(at, today) if overdue else 0,
-            "excluded": len(excluded & attendees), "missing": len(missing), "missing_participants": missing[:50], "materials_approved": materials_ok, "issues": issues,
+            "missing": len(missing), "missing_participants": missing[:50], "materials_approved": materials_ok, "issues": issues,
             "auto_send": get_auto_send(db, ev_id),
         })
     return [r for r in out if r["issues"]] if only_issues else out

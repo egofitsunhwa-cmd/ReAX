@@ -1,26 +1,22 @@
 """연락 기준 정의 · 값 검사 · 저장 (FR-105).
 
-한 화면(O-11)에 모으는 값 전부를 여기서 정한다. 항목마다 담당(owner)과 요구사항 번호(fr)를 달아 두어
-'김선화 요구사항 (FR-번호)'처럼 화면에 그대로 표시할 수 있다. 값은 바꾼 뒤 새로 만드는 초안부터 적용된다.
+한지원 담당 항목만 둔다: 수신 동의 규칙(FR-100~104·107·108·199), 대표·임원 직함(FR-113·132), 영업 인계 기한(FR-137).
+다른 사람 요구사항의 값(발송 시각·맞춤 연락 기한·업무 시간·쉬는 날·2주 글 요일·미승인 알림·회신 기한)은 여기서 다루지 않는다
+— 그 값은 각자의 코드가 그대로 갖는다. 다른 코드는 get_value 로 읽어 갈 수 있다(덮어쓰지 않음, hooks.py 참고).
+값은 바꾼 뒤 새로 만드는 초안부터 적용된다.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.communications import schedule
-from app.modules.consent import runtime
 from app.modules.consent.models import ContactCriteriaHistory, ContactCriteriaRequest, ContactCriterion
 
 OWNER_CONSENT = "한지원"
-OWNER_KIM = "김선화"
-TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-WEEKDAYS = ("월", "화", "수", "목", "금")
 
 
 @dataclass(frozen=True)
@@ -28,7 +24,7 @@ class Item:
     key: str
     group: str            # 화면 묶음
     label: str
-    type: str             # bool | int | time | list | dates | weekday
+    type: str             # bool | int | list
     default: Any
     fr: str
     owner: str = OWNER_CONSENT
@@ -39,7 +35,6 @@ class Item:
 
 
 GROUP_CONSENT, GROUP_EXEC, GROUP_HANDOFF = "수신 동의 규칙", "대표·임원 직함", "영업 인계"
-GROUP_TIME, GROUP_REPLY = "발송 일정 (김선화 요구사항)", "회신 처리"
 
 ITEMS: tuple[Item, ...] = (
     # --- 수신 동의 규칙 (FR-100~104·107·108·199) ---------------------------------
@@ -63,21 +58,11 @@ ITEMS: tuple[Item, ...] = (
          "FR-113·132", note="이 직함이면 한 통씩 확인하고, 영업 인계에서 결정권자로 봄"),
     # --- 영업 인계 (FR-137) -----------------------------------------------------
     Item("handoff_due_days", GROUP_HANDOFF, "연락 희망자 영업 인계 기한(일)", "int", 7, "FR-137", min=1, max=30),
-    # --- 김선화 요구사항: 화면에 출처를 표시 -----------------------------------------
-    Item("thank_you_send_time", GROUP_TIME, "감사 메일 발송 시각", "time", "09:00", "FR-059", OWNER_KIM),
-    Item("custom_target_days", GROUP_TIME, "맞춤 연락 목표(영업일)", "int", 3, "FR-069", OWNER_KIM, min=1, max=14),
-    Item("custom_max_days", GROUP_TIME, "맞춤 연락 최대 기한(일)", "int", 7, "FR-070", OWNER_KIM, min=1, max=30),
-    Item("business_hours_start", GROUP_TIME, "업무 시작 시각", "time", "09:00", "FR-069", OWNER_KIM),
-    Item("business_hours_end", GROUP_TIME, "업무 종료 시각", "time", "18:00", "FR-069", OWNER_KIM),
-    Item("holidays", GROUP_TIME, "쉬는 날", "dates", sorted(d.isoformat() for d in schedule.BASE_HOLIDAYS), "FR-069", OWNER_KIM, note="날짜(YYYY-MM-DD) 목록"),
-    Item("regular_weekday", GROUP_TIME, "2주 글 기준 요일", "weekday", "월", "FR-076", OWNER_KIM, editable=False,
-         note="회차 날짜로 정해져 이 화면에서는 보기만"),
-    Item("approval_alert_time", GROUP_TIME, "미승인 알림 시각", "time", "08:30", "FR-063·FR-125", "김선화·한지원 공동",
-         note="김선화(FR-063)·한지원(FR-125) 공동"),
-    # --- 회신 처리 -----------------------------------------------------------
-    Item("reply_business_days", GROUP_REPLY, "회신 처리 기한(영업일)", "int", 1, "FR-201", "노션 담당자 확인 필요", min=1, max=10),
 )
 BY_KEY = {i.key: i for i in ITEMS}
+# 이 값을 실제로 읽는 코드가 연결된 항목. 연결 전 항목은 값만 저장되고 화면에 "연결 전"으로 보인다.
+# 연결은 각 코드 주인이 hooks.py 의 함수를 불러서 한다 (이 브랜치는 남의 코드를 고치지 않는다).
+APPLIED_KEYS: frozenset = frozenset()
 GROUPS = tuple(dict.fromkeys(i.group for i in ITEMS))
 
 
@@ -86,12 +71,6 @@ class CriteriaError(ValueError):
 
 
 # ---------------------------------------------------------------- 값 검사
-def _time(v: Any) -> str:
-    if not isinstance(v, str) or not TIME_RE.match(v):
-        raise CriteriaError("시각은 HH:MM 형식이어야 합니다 (예: 09:00)")
-    return v
-
-
 def _int(item: Item, v: Any) -> int:
     if isinstance(v, bool) or not isinstance(v, int):
         raise CriteriaError("숫자(정수)여야 합니다")
@@ -107,15 +86,6 @@ def _list(v: Any) -> list:
     return out
 
 
-def _dates(v: Any) -> list:
-    if not isinstance(v, list):
-        raise CriteriaError("날짜 목록이어야 합니다")
-    try:
-        return sorted({date.fromisoformat(str(x)).isoformat() for x in v})
-    except ValueError:
-        raise CriteriaError("날짜는 YYYY-MM-DD 형식이어야 합니다")
-
-
 def validate_value(key: str, value: Any) -> Any:
     item = BY_KEY.get(key)
     if item is None:
@@ -128,25 +98,14 @@ def validate_value(key: str, value: Any) -> Any:
         return value
     if item.type == "int":
         return _int(item, value)
-    if item.type == "time":
-        return _time(value)
     if item.type == "list":
         return _list(value)
-    if item.type == "dates":
-        return _dates(value)
-    if item.type == "weekday":
-        if value not in WEEKDAYS:
-            raise CriteriaError(f"요일은 {'·'.join(WEEKDAYS)} 중 하나여야 합니다")
-        return value
     raise CriteriaError("지원하지 않는 항목 형식")
 
 
 def validate_set(values: dict) -> None:
-    """항목끼리의 관계: 시작 < 종료, 목표 기한 ≤ 최대 기한."""
-    if values["business_hours_start"] >= values["business_hours_end"]:
-        raise CriteriaError("업무 시작 시각은 종료 시각보다 빨라야 합니다")
-    if values["custom_target_days"] > values["custom_max_days"]:
-        raise CriteriaError("맞춤 연락 목표 기한은 최대 기한보다 길 수 없습니다")
+    """항목끼리의 관계 검사 자리. 지금 내 항목끼리는 서로 묶인 값이 없다."""
+    return None
 
 
 # ---------------------------------------------------------------- 읽기
@@ -167,10 +126,8 @@ def get_value(db: Session, key: str) -> Any:
 
 
 def _source(i: Item) -> Optional[str]:
-    """화면에 붙이는 출처 표시. 내 항목은 표시하지 않고, 김선화 항목은 '김선화 요구사항 (FR-번호)'."""
-    if i.owner == OWNER_CONSENT:
-        return None
-    return f"{i.owner} 요구사항 ({i.fr})" if i.owner == OWNER_KIM else f"{i.fr}: {i.owner}"
+    """화면에 붙이는 출처 표시. 지금은 전부 내 항목이라 표시하지 않는다."""
+    return None if i.owner == OWNER_CONSENT else f"{i.owner} 요구사항 ({i.fr})"
 
 
 def describe(db: Session) -> dict:
@@ -188,7 +145,7 @@ def describe(db: Session) -> dict:
             "source": _source(i),
             "updated_by": changed[i.key].updated_by if i.key in changed else None,
             "updated_at": changed[i.key].updated_at.isoformat() if i.key in changed else None,
-            "applied": i.key in runtime.APPLIED_KEYS, "pending_requests": pending.get(i.key, 0)} for i in ITEMS if i.group == g]})
+            "applied": i.key in APPLIED_KEYS, "pending_requests": pending.get(i.key, 0)} for i in ITEMS if i.group == g]})
     return {"groups": groups, "applies_from": "바꾼 뒤 새로 만드는 초안부터. 이미 승인 요청·승인된 메일은 그대로, 수신 동의는 보내기 직전에 다시 확인"}
 
 
@@ -219,7 +176,6 @@ def change(db: Session, key: str, value: Any, reason: Optional[str], actor: str,
     db.add(ContactCriteriaHistory(key=key, old_value=old, new_value=new, action=action, reason=reason, actor=actor,
                                   actor_role=role, requested_by=requested_by))
     db.commit()
-    runtime.refresh(db)                                   # 바꾼 뒤 새로 만드는 초안부터 적용
     return {"key": key, "old": old, "new": new}
 
 
@@ -240,7 +196,6 @@ def reset(db: Session, key: str, reason: Optional[str], actor: str, role: str) -
     db.add(ContactCriteriaHistory(key=key, old_value=old, new_value=new, action="reset", reason=reason, actor=actor,
                                   actor_role=role))
     db.commit()
-    runtime.refresh(db)
     return {"key": key, "old": old, "new": new}
 
 
