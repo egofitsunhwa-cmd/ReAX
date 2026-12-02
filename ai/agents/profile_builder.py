@@ -163,6 +163,10 @@ def build_profile(records: list[ParticipantContext], agent: InterestAgent) -> In
         review.append("확정된 관심사 없음")
     if unresolved:
         review.append(f"분류하지 못한 질문 {len(unresolved)}건")
+    needs_answer = sorted(ev for ev, r in results.items()
+                          if r.recommendation.answer_status == "담당자 답변 필요" and any(t.source in DIRECT_SOURCES for t in r.tags))
+    if needs_answer:
+        review.append(f"담당자 답변이 필요한 질문 {len(needs_answer)}건 ({', '.join(needs_answer)})")
 
     attended = sum(1 for r in records if r.attended is True)
     last_survey = next((r for r in reversed(records) if r.survey and r.survey.adoption_intent), None)
@@ -183,5 +187,5 @@ def build_profile(records: list[ParticipantContext], agent: InterestAgent) -> In
         contact_requested=ContactRequest(
             requested=last_contact.survey.contact_requested, source_event_id=last_contact.event_id,
             record_id=last_contact.survey.response_id) if last_contact else ContactRequest(),
-        engines=engines, llm_failed=llm_failed, requires_review=bool(review) or any(e.requires_review for e in entries),
+        engines=engines, needs_answer_events=needs_answer, llm_failed=llm_failed, requires_review=bool(review) or any(e.requires_review for e in entries),
         review_reasons=review)

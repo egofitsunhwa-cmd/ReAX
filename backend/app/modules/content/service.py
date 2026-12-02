@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ai.agents.interest_agent import InterestAgent
 from ai.clients.llm import LLMClient
+from ai.validators.interest_validator import HUMAN_ANSWER_PREFIX
 from ai.context.loader import load_articles
 from ai.context.reference import load_reference, normalize_text
 from ai.schemas.interest import Article as AIArticle, UNCLASSIFIED
@@ -151,6 +152,24 @@ def run_interests(db: Session, src: ParticipantView, event_id: Optional[str] = N
     return dict(stats)
 
 
+def resolve_answered(db: Session, question_norm: str, article_id: Optional[str] = None) -> int:
+    """담당자가 답변을 승인(FR-197)하면 같은 질문의 '담당자 답변 필요' 항목을 내린다. 그 외 사유의 검토 항목은 그대로 둔다."""
+    n = 0
+    for r in db.scalars(select(InterestRecord)):
+        rec = dict(r.recommendation or {})
+        tag = next((t for t in (r.tags or []) if t.get("source") in ("pre_question", "known_question")), None)
+        if rec.get("answer_status") != "담당자 답변 필요" or not tag or normalize_text(tag["evidence"]) != question_norm:
+            continue
+        rec["answer_status"] = "글로 안내 가능"
+        rec["reason"] = "담당자가 승인한 답변 사용 (답변 모음)"
+        r.recommendation = rec
+        r.review_reasons = [x for x in (r.review_reasons or []) if not x.startswith(HUMAN_ANSWER_PREFIX)]
+        r.needs_review = bool(r.review_reasons)
+        n += 1
+    db.commit()
+    return n
+
+
 def get_interest(db: Session, participant_id: str, event_id: str) -> Optional[InterestRecord]:
     return db.scalar(select(InterestRecord).where(InterestRecord.participant_id == participant_id,
                                                   InterestRecord.event_id == event_id))
@@ -183,7 +202,12 @@ def edit_interest(db: Session, rec: InterestRecord, topic: str, editor: str, not
                  "inferred": False}] + [t for t in rec.tags if t["topic"] != topic]
     if ctx:
         rec.recommendation = recommend(ctx, topic, active_ai_articles(db), ref, as_of()).model_dump()
-    rec.edited_by, rec.needs_review, rec.review_reasons = editor, False, []
+    rec.edited_by = editor
+    # 주제를 고쳐도 질문에 대한 답이 생긴 것은 아니므로, 답변이 필요한 상태면 담당자 필요 항목으로 계속 남긴다
+    need = (rec.recommendation or {}).get("answer_status") == "담당자 답변 필요"
+    rec.needs_review = need
+    rec.review_reasons = [HUMAN_ANSWER_PREFIX + ("관련 발행 글이 없어 추천하지 않음" if not (rec.recommendation or {}).get("article_id")
+                                                 else "추천 글이 질문에 직접 답하는지 확인 필요 (제목만으로는 판단 불가)")] if need else []
     db.commit()
     run_profiles(db, src, participant_id=rec.participant_id)      # 누적 프로필에도 반영 (FR-043)
     return rec
@@ -270,7 +294,13 @@ def run_profiles(db: Session, src: ParticipantView, participant_id: Optional[str
                                                     .order_by(InterestEdit.edited_at.desc()))), None)
             prof = apply_manual_edit(prof, agent.ref, last.primary_topic, last.edited_by, note)
         if row and prof.llm_failed and not row.llm_failed:
-            stats["kept_previous"] += 1                       # 실패한 분석으로 정상 결과를 덮어쓰지 않는다
+            # 실패한 분석으로 정상 결과를 덮어쓰지는 않되, 최신 이력이 반영되지 않았음을 담당자 필요 항목으로 남긴다
+            stale = dict(row.profile or {})
+            note = "최신 이력 분석에 실패(LLM)해 이전 결과를 유지함 → 재분석 필요"
+            stale["review_reasons"] = [r for r in stale.get("review_reasons", []) if r != note] + [note]
+            stale["requires_review"] = True
+            row.profile, row.requires_review = stale, True
+            stats["kept_previous"] += 1
             continue
         data = dict(taxonomy_version=prof.taxonomy_version, profile=prof.model_dump(mode="json"),
                     primary_interest_id=next((e.interest_id for e in prof.interests if e.role == "primary"), None),
@@ -321,3 +351,34 @@ def stored_interest_profile(conn, participant_id) -> Optional[dict]:
     """회원 상세 API에 붙이는 저장된 누적 관심사 프로필 (읽기 전용, 없으면 None)."""
     t = InterestProfileRecord.__table__
     return conn.execute(select(t.c.profile).where(t.c.participant_id == str(participant_id))).scalar()
+
+
+def pending_profiles(db: Session, src: ParticipantView) -> list[dict]:
+    """분석이 필요한데 되어 있지 않은 참가자 (자동 분석 실패·서버 종료 등으로 누락된 경우도 여기에 남는다).
+    reason: no_profile(프로필 없음) / stale(입력이 바뀜) / llm_failed(LLM 실패로 재시도 필요)"""
+    ref = load_reference()
+    by_person: dict[str, list] = defaultdict(list)
+    for r in src.rows:
+        by_person[r.participant_id].append(r)
+    out = []
+    for pid, recs in by_person.items():
+        if not any(r.pre_event_question or (r.survey and r.survey.desired_topic) for r in recs):
+            continue
+        row = db.get(InterestProfileRecord, pid)
+        if row is None:
+            reason = "no_profile"
+        elif row.llm_failed:
+            reason = "llm_failed"
+        else:
+            edits = list(db.scalars(select(InterestRecord).where(InterestRecord.participant_id == pid,
+                                                                 InterestRecord.edited_by.is_not(None))
+                                    .order_by(InterestRecord.updated_at)))
+            fp = input_fingerprint(recs, ref)
+            if edits:
+                fp = hashlib.sha1((fp + json.dumps([[e.event_id, e.primary_topic, e.edited_by] for e in edits],
+                                                   ensure_ascii=False)).encode()).hexdigest()
+            if row.input_hash == fp:
+                continue
+            reason = "stale"
+        out.append({"participant_id": pid, "reason": reason})
+    return out

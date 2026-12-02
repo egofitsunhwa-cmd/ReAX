@@ -91,6 +91,11 @@ python -m evaluation.evaluators.eval_interest
 | 050 관련 글 부재 | 주제에 글이 없거나, 에이전트가 후보 중 질문과 관련된 글이 없다고 판단하면 **추천하지 않음** (`article_id: null`, 담당자 답변 필요). 에이전트를 쓸 수 없을 때만 같은 주제 글을 참고용으로 남기고 확인 상태로 둔다 |
 | 051 미충족 관심사 | `GET /api/interests/unmet` — 아래 참고 |
 
+**담당자 필요 항목은 항상 남긴다**: 질문에 답하는 글이 없거나 제목만으로 판단할 수 없으면 추천을 비우더라도 결과를 숨기지 않고 `answer_status: 담당자 답변 필요`와 함께 `needs_review: true`, `review_reasons: ["담당자 답변 필요: …"]` 로 남긴다 → `GET /api/interests?needs_review=true` 로 조회.
+- 담당자가 관심사 주제를 고쳐도 질문의 답이 생긴 것은 아니므로 계속 남는다. **답변을 승인**(`POST /api/answers/{id}/approve`)하면 같은 질문의 항목이 내려간다 (응답의 `resolved_interests`).
+- 누적 프로필: 답변이 필요한 질문이 있으면 `requires_review: true`, `needs_answer_events` 에 행사를 표시한다. LLM 실패로 이전 결과를 유지할 때도 "재분석 필요"로 표시한다.
+- `GET /api/interest-profiles/pending` — 분석이 필요한데 안 된 참가자(`no_profile` / `stale` / `llm_failed`). 자동 분석이 실패하거나 서버가 중간에 종료돼도 여기에 남는다.
+
 **판단의 일관성**: 글이 질문에 답하는지는 질문과 후보 글만으로 정한다 (직함·설문·행사 유형은 LLM에 보내지 않음). 같은 질문은 누구에게나 같은 판단이 나오고 LLM 결과는 캐시를 공유한다. 호출 온도는 0.
 
 `GET /api/interests/unmet` 응답 (콘텐츠 기획용):

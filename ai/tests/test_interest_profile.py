@@ -239,3 +239,15 @@ def test_same_question_gets_same_judgement_regardless_of_person():
     assert "직함: 없음" in prompts[0] and "설문 Q5(듣고 싶은 주제): 없음" in prompts[0]
     assert r1.recommendation.article_id == r2.recommendation.article_id is None
     assert r1.recommendation.answer_status == r2.recommendation.answer_status
+
+
+def test_answer_needed_is_always_flagged_for_staff():
+    """추천을 비우거나 확인이 필요해도 결과를 숨기지 않고 needs_review 와 사유로 남긴다."""
+    llm = FakeLLM({"topics": [], "needs_human_answer": True, "best_article_id": None, "reason": "승인 절차를 다룬 글 없음"})
+    r = agent(llm).run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))
+    assert r.recommendation.answer_status == "담당자 답변 필요" and r.recommendation.article_id is None
+    assert r.needs_review and any(x.startswith("담당자 답변 필요: 관련 발행 글이 없어") for x in r.review_reasons)
+    r2 = agent(DownLLM()).run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))              # LLM 없이도 남는다
+    assert r2.needs_review and any(x.startswith("담당자 답변 필요") for x in r2.review_reasons)
+    p = build_profile([rec("E01", date(2026, 7, 9), NO_MATCH_Q)], agent(llm))
+    assert p.needs_answer_events == ["E01"] and p.requires_review

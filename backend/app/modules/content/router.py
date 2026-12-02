@@ -137,6 +137,13 @@ def list_profiles(needs_review: Optional[bool] = None, interest_id: Optional[str
             for r in service.list_profiles(db, needs_review=needs_review, interest_id=interest_id)]
 
 
+@router.get("/interest-profiles/pending")
+def pending_profiles(db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                     _: Actor = Depends(require("head", "ops"))):
+    """분석이 필요한데 아직 안 된 참가자 (no_profile / stale / llm_failed). 자동 분석이 실패해도 여기에 남는다."""
+    return service.pending_profiles(db, src)
+
+
 @router.get("/interest-profiles/{participant_id}")
 def get_profile(participant_id: str, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     """근거 기록 ID·원문 인용·집계 수치 포함. 영업팀장은 인계 대상만 (FR-175·191)."""

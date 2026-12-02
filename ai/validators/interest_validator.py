@@ -11,6 +11,9 @@ from ai.context.reference import Reference, normalize_text
 from ai.schemas.interest import Article, InterestResult, ParticipantContext, UNCLASSIFIED
 
 
+HUMAN_ANSWER_PREFIX = "담당자 답변 필요: "      # 이 접두사의 사유는 담당자가 답변을 승인하면 내려간다
+
+
 def validate(result: InterestResult, ctx: ParticipantContext, ref: Reference, articles: list[Article],
              send_date: date) -> InterestResult:
     issues: list[str] = []
@@ -40,6 +43,11 @@ def validate(result: InterestResult, ctx: ParticipantContext, ref: Reference, ar
             result.recommendation = rec.model_copy(update={"title": art.title, "url": art.url})
     if ctx.pre_event_question and rec.answer_status == "질문 없음":
         result.recommendation = result.recommendation.model_copy(update={"answer_status": "담당자 답변 필요"})
+    if result.recommendation.answer_status == "담당자 답변 필요":
+        # 상태값만 바꾸지 않고 '담당자 필요' 목록(needs_review)에도 반드시 남긴다
+        why = ("관련 발행 글이 없어 추천하지 않음" if not result.recommendation.article_id
+               else "추천 글이 질문에 직접 답하는지 확인 필요 (제목만으로는 판단 불가)")
+        issues.append(HUMAN_ANSWER_PREFIX + why)
     if issues:
         result.needs_review = True
         result.review_reasons.extend(issues)

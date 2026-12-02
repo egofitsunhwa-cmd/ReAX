@@ -83,6 +83,7 @@ class InterestProfile(BaseModel):
     engagement: Engagement
     adoption_intent: AdoptionIntent = AdoptionIntent()
     contact_requested: ContactRequest = ContactRequest()
+    needs_answer_events: list[str] = Field([], description="담당자 답변이 필요한 질문이 있는 행사")
     engines: list[str] = []
     llm_failed: bool = False
     requires_review: bool = False

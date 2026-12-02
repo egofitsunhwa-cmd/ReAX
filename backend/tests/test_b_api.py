@@ -141,7 +141,11 @@ def test_answer_bank_flow_refreshes_needs_answer_drafts(client):
                                                               "field_answer_by": "이운영"}).json()
     assert client.post(f"/api/answers/{a['id']}/approve", headers=H["ops"]).status_code == 403   # 승인은 본부장
     r = client.post(f"/api/answers/{a['id']}/approve", headers=H["head"]).json()
-    assert r["refreshed_drafts"] >= 1
+    assert r["refreshed_drafts"] >= 1 and r["resolved_interests"] >= 1               # 승인하면 관심사 화면의 '답변 필요' 항목도 내려간다
+    from app.modules.content.service import normalize_text  # noqa: F401
+    left = [i for i in client.get("/api/interests", headers=H["ops"]).json()
+            if any(t["evidence"] == q for t in i["tags"]) and i["recommendation"]["answer_status"] == "담당자 답변 필요"]
+    assert not left
     d2 = client.get(f"/api/drafts/{d['id']}", headers=H["ops"]).json()
     assert d2["status"] == "ready" and "이운영이 말씀드린" in d2["body"]               # FR-195·196
 
@@ -268,3 +272,41 @@ def test_manual_edit_reflected_in_profile_and_unmet_questions(client):
     for q in unmet["답하는 글이 없는 질문"]:
         assert q["question"] and q["participants"] >= 1 and q["topic"]
         assert "@" not in str(q)                                                  # 개인정보 없음
+
+
+def test_every_human_needed_item_stays_visible(client):
+    """담당자 답변이 필요한 항목은 상태값만이 아니라 needs_review 목록에도 사유와 함께 남아 있어야 한다."""
+    rows = client.get("/api/interests", headers=H["ops"]).json()
+    need = [r for r in rows if r["recommendation"]["answer_status"] == "담당자 답변 필요"]
+    assert need and all(r["needs_review"] and any(x.startswith("담당자 답변 필요") for x in r["review_reasons"]) for r in need)
+    listed = client.get("/api/interests", params={"needs_review": True}, headers=H["ops"]).json()
+    assert {(r["participant_id"], r["event_id"]) for r in need} <= {(r["participant_id"], r["event_id"]) for r in listed}
+    # 주제를 고쳐도 질문에 대한 답이 생긴 것은 아니므로 계속 남는다
+    one = need[0]
+    other = next(t for t in ("AI 전환 로드맵", "AI 도입 우선순위") if t != one["primary_topic"])
+    r = client.patch(f"/api/interests/{one['participant_id']}/{one['event_id']}", headers=H["ops"], json={"primary_topic": other}).json()
+    if r["recommendation"]["answer_status"] == "담당자 답변 필요":
+        assert r["needs_review"] and any(x.startswith("담당자 답변 필요") for x in r["review_reasons"])
+    # 누적 프로필: 답변이 필요한 질문이 있으면 검토 대상 + 어느 행사인지 표시
+    client.post("/api/interest-profiles/run", params={"force": True}, headers=H["ops"])
+    flagged = [p for p in (client.get(f"/api/interest-profiles/{x['participant_id']}", headers=H["ops"]).json()
+                           for x in client.get("/api/interest-profiles", params={"needs_review": True}, headers=H["ops"]).json())
+               if p["needs_answer_events"]]
+    assert flagged and all(p["requires_review"] and any("담당자 답변이 필요한 질문" in m for m in p["review_reasons"]) for p in flagged)
+
+
+def test_pending_profiles_lists_unanalyzed_people(client):
+    """자동 분석이 실패하거나 누락돼도 '분석 필요' 목록에 남는다."""
+    from sqlalchemy import text
+    import os
+    from sqlalchemy import create_engine
+    eng = create_engine(os.environ["TEST_DATABASE_URL"])
+    with eng.begin() as c:
+        pid = c.execute(text("select participant_id from interest_profiles where llm_failed = false limit 1")).scalar()
+        c.execute(text("delete from interest_profiles where participant_id = :p"), {"p": pid})
+    eng.dispose()
+    pending = client.get("/api/interest-profiles/pending", headers=H["ops"]).json()
+    assert any(p["participant_id"] == str(pid) and p["reason"] == "no_profile" for p in pending)
+    client.post("/api/interest-profiles/run", headers=H["ops"])
+    assert not any(p["participant_id"] == str(pid) for p in client.get("/api/interest-profiles/pending", headers=H["ops"]).json())
+    assert client.get("/api/interest-profiles/pending", headers=H["sales"]).status_code == 403
