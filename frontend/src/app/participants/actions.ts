@@ -62,7 +62,7 @@ export async function mergeParticipants(
   secondId: string,
   keepRepresentativeRecords: boolean,
 ): Promise<MergeResult> {
-  const token = mergeToken();
+  const token = await mergeToken();
   if (!token) {
     return { ok: false, message: "병합 권한 토큰이 설정되지 않았습니다." };
   }
