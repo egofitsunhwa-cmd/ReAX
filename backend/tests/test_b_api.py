@@ -452,6 +452,7 @@ def test_monitor_missing_overdue_and_delay_reasons(client):
     victim = next(d for d in _thank(client, "E06") if d["status"] != "excluded")
     _sql("delete from content_deliveries where draft_id = :i", i=victim["id"])
     _sql("delete from draft_revisions where draft_id = :i", i=victim["id"])
+    _sql("delete from approval_logs where draft_id = :i", i=victim["id"])
     _sql("delete from drafts where id = :i", i=victim["id"])
     e6 = {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E06"]
     assert e6["state"] == "일부 누락" and e6["missing"] == 1 and victim["participant_id"] in e6["missing_participants"]
@@ -493,6 +494,7 @@ def _fresh(client, event_id):
     """앞선 테스트가 남긴 승인·발송 상태 없이 시작하도록 그 행사의 감사 메일 초안을 지우고 다시 만든다."""
     for stmt in ("delete from content_deliveries where draft_id in (select id from drafts where kind = 'thank_you' and event_id = :e)",
                  "delete from draft_revisions where draft_id in (select id from drafts where kind = 'thank_you' and event_id = :e)",
+                 "delete from approval_logs where draft_id in (select id from drafts where kind = 'thank_you' and event_id = :e)",
                  "delete from drafts where kind = 'thank_you' and event_id = :e"):
         _sql(stmt, e=event_id)
     _links(client, event_id)
