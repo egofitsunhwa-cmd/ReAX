@@ -109,3 +109,13 @@ def test_content_delivery_history(client):
     assert any(r["participant_id"] == d["participant_id"] for r in by_article)
     h = client.get(f"/api/participants/{d['participant_id']}/contact-history", headers=H["ops"]).json()
     assert h["deliveries"]
+
+
+def test_legacy_approvals_are_recorded_in_approval_history(client):
+    """FR-120: 메일 초안 화면(기존 승인 API)에서 한 승인도 승인 큐의 승인 이력에 남는다."""
+    client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "custom", "event_id": "E04"})
+    d = next(x for x in _drafts(client, kind="custom", event_id="E04") if x["status"] == "ready" and not x["approved_at"])
+    assert client.post(f"/api/drafts/{d['id']}/approve", headers=H["head"]).status_code == 200
+    logs = client.get("/api/approvals/logs", headers=H["head"]).json()
+    logs = logs if isinstance(logs, list) else logs.get("items", logs)
+    assert any(x["draft_id"] == d["id"] and x["action"] == "approve" and x["actor"] for x in logs)
