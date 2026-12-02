@@ -17,8 +17,11 @@ python -m pip install 'alembic==1.20.1' 'SQLAlchemy==2.1.9' 'psycopg[binary]==3.
 python -m pip install -r backend/requirements-b.txt
 export DATABASE_URL='postgresql+psycopg://reax:local_password@127.0.0.1:5432/reax_demo'
 python scripts/seed_demo_data.py      # A: 0001~0003 + 데모 데이터
-python scripts/seed_b_demo.py         # B: 0004 + 관심사·초안·영업 인계
+python scripts/seed_b_demo.py         # B: 0004~ + 관심사·초안·영업 인계 (alembic upgrade head 까지 적용)
+export REAX_AUTH_SECRET='16자-이상-아무-문자열'   # 없으면 로그인이 닫힌다(503)
+python scripts/seed_users.py --password 'demo-pass-1234'   # 로그인 계정 head.kim · ops.lee · sales.park
 cd backend && uvicorn app.main:app --reload
+# 프론트: cd frontend && REAX_API_URL=http://127.0.0.1:8000 npm run dev → http://localhost:3000 (127.0.0.1 로 열면 일부 동작이 막힘)
 export TEST_DATABASE_URL='postgresql+psycopg://reax:local_password@127.0.0.1:5432/reax_test'
 python -m pytest ai/tests backend/tests -q   # 47개, 변경 후 반드시 통과시킨다
 ```
