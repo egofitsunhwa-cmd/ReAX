@@ -81,10 +81,13 @@ async function LoadedScreen({ id }: { id: string }) {
           >
             메모 추가
           </Link>
-          {/* C(한지원): 매니저 판단으로 넘기기 — 가장 최근에 실제로 참석한 행사 기준 (권한정책 v0.9 §5.1) */}
-          <Link href={salesHandOverHref(person, events)} className={button.primary}>
-            영업 인계
-          </Link>
+          {/* C(한지원): 매니저 판단으로 넘기기 — 가장 최근에 실제로 참석한 행사 기준 (권한정책 v0.9 §5.1).
+              영업팀장은 넘기는 쪽이 아니라 영업 인계 화면에서 '맡기'를 누른다 */}
+          {role !== "sales" && (
+            <Link href={salesHandOverHref(person, events)} className={button.primary}>
+              영업 인계
+            </Link>
+          )}
         </div>
       </div>
 
