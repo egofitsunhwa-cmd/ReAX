@@ -2,3 +2,4 @@
 from app.modules.communications import models as communications_models  # noqa: F401
 from app.modules.content import models as content_models  # noqa: F401
 from app.modules.sales import models as sales_models  # noqa: F401
+from app.security import models as security_models  # noqa: F401

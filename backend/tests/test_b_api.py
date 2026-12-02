@@ -71,7 +71,7 @@ def client():
 
 
 def test_role_header_required(client):
-    assert client.get("/api/content/articles").status_code == 422
+    assert client.get("/api/content/articles").status_code == 401        # 로그인(또는 개발용 헤더) 없이는 접근 불가
     assert client.get("/api/content/articles", headers={"X-Role": "guest"}).status_code == 401
 
 
