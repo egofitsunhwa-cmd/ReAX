@@ -23,6 +23,10 @@ const actions = vi.hoisted(() => ({
   virtualSend: vi.fn(),
   setAutoSend: vi.fn(),
   runAutoSend: vi.fn(),
+  fetchContactHistory: vi.fn(),
+  fetchBatchStatus: vi.fn(),
+  approveBatch: vi.fn(),
+  virtualSendBatch: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
 
@@ -69,8 +73,23 @@ const DATA: DraftsData = {
     draft(3, { status: "blocked", reasons: ["만족도 설문 링크가 비어 있어 승인할 수 없음 (FR-198)"] }),
     draft(4, { sent_at: "2026-10-01T09:00:00+09:00", approved_at: "2026-10-01T08:00:00+09:00", approved_by: "web.head", delay_reason: null, overdue: false }),
   ],
-  custom: [],
+  custom: [
+    draft(11, { kind: "custom", participant_id: "p1aaaaaa", scheduled_send_at: "2026-07-14T09:00:00+09:00", deadline_at: "2026-07-16T18:00:00+09:00" }),
+    draft(12, { kind: "custom", participant_id: "p2aaaaaa", status: "blocked", reasons: ["반복 연락 제한: 2026-07-01에 다른 행사(E00) 개별 연락을 보냈고 회신 기록이 없음 → 30일 안에는 반복 연락하지 않음 (FR-071). 담당자 확인 필요"] }),
+  ],
+  answer: [draft(21, { kind: "answer", participant_id: "p3aaaaaa", personalization: ["직함 호칭", "질문 인용"] })],
   regular: [],
+  newsletter: [draft(31, { kind: "newsletter", participant_id: null, event_id: null, issue_date: "2026-11-02", article_ids: ["A1", "A2"] })],
+};
+const STATUS = {
+  kind: "custom" as const, event_id: "E01", issue_date: null, drafts: 2, by_status: { ready: 1, blocked: 1 }, sent: 0, unsent: 2,
+  unapproved: 1, delay: { "승인 지연": 1 }, expired: 0, scheduled_send_at: "2026-07-14T09:00:00+09:00",
+  deadline_at: "2026-07-16T18:00:00+09:00", approval_alert_at: "2026-07-13T09:00:00+09:00", approval_alert_due: true,
+  issues: ["07.13 09:00까지 미승인 1건 → 매니저·본부장 알림 대상"],
+};
+const HISTORY = {
+  participant_id: "p2aaaaaa", email_registered: true, mails: [{ draft_id: 5, kind: "custom" as const, event_id: "E00", issue_date: null, subject: "s", status: "ready" as const, scheduled_send_at: null, sent_at: "2026-07-01T09:00:00+09:00" }],
+  questions: [], past_contacts: [], individual_contacts_sent: 1, repeat_blocked: true, repeat_reason: "반복 연락 제한: 최근 개별 연락 있음", reply_tracking: false,
 };
 const PREVIEW = {
   draft_id: 1, kind: "thank_you" as const, status: "ready" as const, reasons: [], version: 1,
@@ -88,6 +107,10 @@ describe("메일 초안 화면", () => {
     actions.virtualSend.mockResolvedValue(ok({ sent: 1, not_approved: 1 }));
     actions.setAutoSend.mockResolvedValue(ok({ event_id: "E01", enabled: true, updated_by: "web.head", last_run_at: null, last_result: null }));
     actions.runAutoSend.mockResolvedValue(ok([{ event_id: "E01", sent: 2, not_approved: 1 }]));
+    actions.fetchBatchStatus.mockResolvedValue(ok(STATUS));
+    actions.fetchContactHistory.mockResolvedValue(ok(HISTORY));
+    actions.approveBatch.mockResolvedValue(ok({ approved: 1, needs_individual: 0 }));
+    actions.virtualSendBatch.mockResolvedValue(ok({ sent: 1 }));
     actions.setMaterialsApproval.mockResolvedValue(ok({ event_id: "E01", approved: true, drafts: {} }));
   });
   afterEach(() => cleanup());
@@ -181,5 +204,62 @@ describe("메일 초안 화면", () => {
     expect(screen.queryAllByRole("checkbox", { name: /선택$/ })).toHaveLength(0);
     expect(screen.queryByRole("checkbox", { name: /예약 자동 발송/ })).not.toBeInTheDocument();
     expect(screen.getByText(/서버가 선택 일괄 처리·예약 자동 발송을 아직 지원하지 않습니다/)).toBeInTheDocument();
+  });
+
+  it("탭은 감사 메일·맞춤 연락·답변 메일·정기 콘텐츠·뉴스레터 다섯 개다", () => {
+    view();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, "").trim())).toEqual([
+      "감사 메일", "맞춤 연락", "답변 메일", "정기 콘텐츠", "뉴스레터",
+    ]);
+  });
+
+  it("맞춤 연락: 일정·기한·알림 대상을 보이고, 반복 연락 제한 사유와 연락 이력을 보여 준다", async () => {
+    const user = userEvent.setup();
+    view({ isHead: true });
+    await user.click(screen.getByRole("tab", { name: /맞춤 연락/ }));
+    const ops = await screen.findByRole("region", { name: "메일 운영" });
+    await waitFor(() => expect(ops).toHaveTextContent("발송 예정 07.14 09:00 · 기한 07.16 18:00"));
+    expect(ops).toHaveTextContent("승인 지연");
+    expect(ops).toHaveTextContent("행사 후 영업일 3일째 09:00");
+    expect(within(ops).getByRole("list", { name: "담당자 확인 필요" })).toHaveTextContent("알림 대상");
+    await user.click(within(screen.getByRole("list", { name: "발송 대상 목록" })).getByText(/반복 연락 제한/));
+    const history = await screen.findByRole("region", { name: "연락 이력" });
+    await waitFor(() => expect(history).toHaveTextContent("개별 연락 발송 1건"));
+    expect(history).toHaveTextContent("회신 기록은 아직 연결되지 않음");
+    expect(actions.fetchContactHistory).toHaveBeenCalledWith("p2aaaaaa");
+  });
+
+  it("맞춤 연락: 본부장이 문안 일괄 승인·가상 발송을 행사 단위로 호출한다", async () => {
+    const user = userEvent.setup();
+    view({ isHead: true });
+    await user.click(screen.getByRole("tab", { name: /맞춤 연락/ }));
+    await user.click(await screen.findByRole("button", { name: "문안 일괄 승인" }));
+    expect(actions.approveBatch).toHaveBeenCalledWith({ kind: "custom", eventId: "E01" });
+    await user.click(screen.getByRole("button", { name: "가상 발송" }));
+    expect(actions.virtualSendBatch).toHaveBeenCalledWith({ kind: "custom", eventId: "E01" });
+    await user.click(screen.getByRole("checkbox", { name: /홍길동.*선택/ }));
+    await user.click(screen.getByRole("button", { name: "선택 승인" }));
+    expect(actions.approveBatch).toHaveBeenLastCalledWith({ kind: "custom", eventId: "E01" }, [11]);
+  });
+
+  it("답변 메일 탭은 미동의 질문자의 초안만 보이고, 운영 매니저는 승인할 수 없다", async () => {
+    const user = userEvent.setup();
+    view({ isHead: false });
+    await user.click(screen.getByRole("tab", { name: /답변 메일/ }));
+    const rows = within(screen.getByRole("list", { name: "발송 대상 목록" })).getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("이설문 (p3aaaa)");
+    expect(rows[0]).toHaveTextContent("서비스 소개 없음");
+    expect(screen.getByRole("button", { name: "문안 일괄 승인" })).toBeDisabled();
+  });
+
+  it("뉴스레터: 회차 단위로 승인하고, 구독자(아이디 없음)도 보인다", async () => {
+    const user = userEvent.setup();
+    view({ isHead: true });
+    await user.click(screen.getByRole("tab", { name: /뉴스레터/ }));
+    expect(screen.getByLabelText("회차 선택")).toHaveValue("2026-11-02");
+    expect(within(screen.getByRole("list", { name: "발송 대상 목록" })).getAllByRole("listitem")[0]).toHaveTextContent("구독자");
+    await user.click(await screen.findByRole("button", { name: "문안 일괄 승인" }));
+    expect(actions.approveBatch).toHaveBeenCalledWith({ kind: "newsletter", issueDate: "2026-11-02" });
   });
 });

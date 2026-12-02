@@ -72,9 +72,11 @@ export function subText(d: Draft, rec?: InterestRecord): string {
   if (kind === 'excluded') return first ?? '발송 제외';
   if (d.kind === 'custom') {
     const contact = rec?.adoption.evidence.some((e) => e.includes('연락 희망'));
-    return [contact ? '연락 희망' : null, q ? '질문 1' : '질문 없음'].filter(Boolean).join(' · ');
+    return [contact ? '연락 희망' : null, q ? '질문 1' : '질문 없음', d.approved_at ? '승인됨' : '승인 전'].filter(Boolean).join(' · ');
   }
-  if (d.kind === 'regular') return d.article_ids.length ? `글 ${d.article_ids.length}편` : '글 없음';
+  const approval = d.approved_at ? '승인됨' : '승인 전';
+  if (d.kind === 'answer') return `질문 답변만 · 서비스 소개 없음 · ${approval}`;
+  if (d.kind === 'regular' || d.kind === 'newsletter') return `${d.article_ids.length ? `글 ${d.article_ids.length}편` : '글 없음'} · ${approval}`;
   const parts = [d.personalization.includes('재참석 안내') ? '재참석' : '참석', d.approved_at ? '승인됨' : '승인 전'];
   return parts.join(' · ');
 }
@@ -94,7 +96,7 @@ export function buildRows({ kind, drafts, people, attended }: BuildInput): Row[]
     key: `d${d.id}`, participantId: d.participant_id, kind: classify(d),
     sub: subText(d, d.participant_id ? recs.get(d.participant_id) : undefined), draft: d,
   }));
-  if (kind !== 'regular') {
+  if (kind === 'thank_you' || kind === 'custom') {                 // 답변 메일·2주 글·뉴스레터는 초안이 있는 사람만 보여 준다
     const have = new Set(drafts.map((d) => d.participant_id));
     for (const p of people) {
       if (have.has(p.participant_id)) continue;
@@ -104,7 +106,7 @@ export function buildRows({ kind, drafts, people, attended }: BuildInput): Row[]
         key: `p${p.participant_id}`, participantId: p.participant_id, draft: null,
         kind: missing ? 'missing' : 'excluded',
         sub: missing ? '참석했지만 초안이 없음 → 다시 생성 필요'
-          : absent ? '불참 · 발송 제외' : '맞춤 연락 대상 아님 (질문·도입 신호 없음)',
+          : absent ? '불참 · 발송 제외' : kind === 'custom' ? '맞춤 연락 대상 아님 (미동의자는 답변 메일 또는 감사 메일만)' : '발송 제외',
       });
     }
   }
@@ -152,3 +154,14 @@ export function fmtSchedule(iso: string | null): string {
   const m = iso.match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
   return m ? `${m[1]}.${m[2]} ${m[3]}` : iso;
 }
+
+/** 탭 이름. 맞춤 연락과 답변 메일은 받는 사람(수신 동의 여부)으로 갈린다 (정책 §2) */
+export const KIND_LABEL: Record<DraftKind, string> = {
+  thank_you: '감사 메일',
+  custom: '맞춤 연락',
+  answer: '답변 메일',
+  regular: '정기 콘텐츠',
+  newsletter: '뉴스레터',
+};
+
+export const isIssueKind = (k: DraftKind): boolean => k === 'regular' || k === 'newsletter';

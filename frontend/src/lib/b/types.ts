@@ -142,7 +142,9 @@ export interface PendingProfile {
 }
 
 // ---- 메일 초안 (O-07) ----------------------------------------------------------------------------------
-export type DraftKind = 'thank_you' | 'custom' | 'regular';
+export type DraftKind = 'thank_you' | 'custom' | 'answer' | 'regular' | 'newsletter';
+/** 행사 단위(맞춤 연락·답변 메일) / 회차 단위(2주 글·뉴스레터) 운영 대상 */
+export type BatchKind = 'custom' | 'answer' | 'regular' | 'newsletter';
 export type DraftStatus = 'ready' | 'needs_answer' | 'blocked' | 'excluded';
 
 export interface PolicyViolation {
@@ -174,6 +176,7 @@ export interface Draft {
   version: number;
   edited_by: string | null;
   scheduled_send_at: string | null;
+  deadline_at?: string | null;
   sent_at: string | null;
   approved_by: string | null;
   approved_at: string | null;
@@ -234,4 +237,57 @@ export interface MaterialsApprovalResult {
   event_id: string;
   approved: boolean;
   drafts: Record<string, number>;
+}
+
+/** GET /api/drafts/batch/status — 맞춤 연락·답변 메일(행사)·2주 글·뉴스레터(회차)의 승인·발송 현황 */
+export interface BatchStatus {
+  kind: BatchKind;
+  event_id: string | null;
+  issue_date: string | null;
+  drafts: number;
+  by_status: Record<string, number>;
+  sent: number;
+  unsent: number;
+  unapproved: number;
+  delay: Record<string, number>;
+  expired: number;
+  scheduled_send_at: string;
+  deadline_at: string | null;
+  approval_alert_at: string;
+  approval_alert_due: boolean;
+  issues: string[];
+}
+
+/** GET /api/participants/{id}/contact-history (FR-075) */
+export interface ContactHistory {
+  participant_id: string;
+  email_registered: boolean;
+  mails: {
+    draft_id: number;
+    kind: DraftKind;
+    event_id: string | null;
+    issue_date: string | null;
+    subject: string;
+    status: DraftStatus;
+    scheduled_send_at: string | null;
+    sent_at: string | null;
+  }[];
+  questions: { event_id: string; question: string; answer: string | null; answered_in_field_by: string | null }[];
+  past_contacts: { source: string; event_id: string; contacted_at: string; method: string; memo: string | null }[];
+  individual_contacts_sent: number;
+  repeat_blocked: boolean;
+  repeat_reason: string | null;
+  reply_tracking: boolean;
+}
+
+export interface BatchResult {
+  approved?: number;
+  needs_individual?: number;
+  not_ready?: number;
+  expired?: number;
+  sent?: number;
+  not_approved?: number;
+  not_due?: number;
+  blocked?: number;
+  recheck_failed?: number;
 }

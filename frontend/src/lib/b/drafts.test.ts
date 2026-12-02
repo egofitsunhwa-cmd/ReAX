@@ -56,7 +56,7 @@ describe('buildRows', () => {
 
   it('맞춤 연락 보조 문구에 연락 희망·질문을 보여 준다', () => {
     const rows = buildRows({ kind: 'custom', drafts: [draft(1, { kind: 'custom', participant_id: 'a' })], people: [person('a')], attended: undefined });
-    expect(rows[0].sub).toBe('연락 희망 · 질문 1');
+    expect(rows[0].sub).toBe('연락 희망 · 질문 1 · 승인 전');
   });
 });
 
