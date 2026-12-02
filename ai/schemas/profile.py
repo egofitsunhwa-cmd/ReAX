@@ -39,6 +39,9 @@ class InterestEntry(BaseModel):
     span_days: Optional[int] = None
     specificity: Literal["specific", "general", "unknown"] = "unknown"
     related_event_attended: int = Field(0, description="이 관심사와 연결된 유형의 행사에 실제 참석한 횟수")
+    manually_set: bool = Field(False, description='담당자가 직접 지정·수정한 관심사 (FR-043)')
+    edited_by: Optional[str] = None
+    edit_note: Optional[str] = None
     inferred_basis: list[str] = Field([], description="직함·행사 유형으로 추정한 경우 그 근거 (직접 근거가 없을 때만)")
     requires_review: bool = False
     review_reasons: list[str] = []

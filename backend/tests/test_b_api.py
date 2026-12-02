@@ -206,11 +206,13 @@ def test_interest_profile_run_get_and_permissions(client):
     assert "@" not in dump                                                       # 이메일 없음
     again = client.post("/api/interest-profiles/run", headers=H["ops"]).json()
     assert again.get("created", 0) == 0                                          # 재실행은 중복 생성 없음
-    assert again["updated"] + again["skipped_unchanged"] == stats["created"]     # 입력이 같은 사람은 건너뜀 (LLM 실패 상태는 재시도)
+    total = len(client.get("/api/interest-profiles", headers=H["head"]).json())
+    assert again["updated"] + again["skipped_unchanged"] == total               # 입력이 같은 사람은 건너뜀 (LLM 실패 상태는 재시도)
     assert again["skipped_unchanged"] > 0
-    assert client.post("/api/interest-profiles/run", params={"force": True}, headers=H["ops"]).json()["updated"] == stats["created"]
+    assert client.post("/api/interest-profiles/run", params={"force": True}, headers=H["ops"]).json()["updated"] == total
     detail = client.get(f"/api/participants/{pid}").json()                       # 회원 조회 API 응답에 관심사·근거 포함
-    assert detail["interest_profile"]["interests"][0]["evidence"] or detail["interest_profile"]["interests"][0]["inferred_basis"]
+    first = detail["interest_profile"]["interests"][0]
+    assert first["evidence"] or first["inferred_basis"] or first["manually_set"]       # 근거 또는 담당자 지정 표시
     assert detail["interest_profile"]["participant_id"] == pid and detail["email"]
     assert client.post("/api/interest-profiles/run", headers=H["sales"]).status_code == 403
     assert client.get("/api/interest-profiles", headers=H["sales"]).status_code == 403
@@ -242,3 +244,27 @@ def test_new_applicants_get_interests_automatically(client):
     assert again.get("created", 0) == 0
     # interests 행사 단위 결과도 생성됨
     assert client.get(f"/api/interests/{pid}/E01", headers=H["ops"]).status_code == 200
+
+
+def test_manual_edit_reflected_in_profile_and_unmet_questions(client):
+    """FR-043 수정이 누적 프로필에 반영되고, FR-051 미충족 관심사가 '답하는 글이 없는 질문'을 보여 준다."""
+    client.post("/api/interest-profiles/run", headers=H["ops"])
+    row = next(r for r in client.get("/api/interests", params={"event_id": "E01"}, headers=H["ops"]).json()
+               if r["primary_topic"] != "AI 전환 로드맵" and not r["edited_by"])
+    pid = row["participant_id"]
+    before = client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).json()
+    r = client.patch(f"/api/interests/{pid}/E01", headers=H["ops"], json={"primary_topic": "AI 전환 로드맵", "note": "통화로 확인"})
+    assert r.status_code == 200
+    after = client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).json()
+    top = after["interests"][0]
+    assert (top["topic"], top["role"], top["manually_set"], top["edited_by"]) == ("AI 전환 로드맵", "primary", True, "ops.lee")
+    assert top["edit_note"] == "통화로 확인" and len(after["interests"]) >= len(before["interests"])
+    assert client.get(f"/api/participants/{pid}").json()["interest_profile"]["interests"][0]["manually_set"] is True
+    # 재분석해도 담당자 수정은 유지된다
+    client.post("/api/interest-profiles/run", params={"participant_id": pid, "force": True}, headers=H["ops"])
+    assert client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).json()["interests"][0]["manually_set"] is True
+    unmet = client.get("/api/interests/unmet", headers=H["ops"]).json()
+    assert "답하는 글이 없는 질문" in unmet and "주제별 미충족 질문 수" in unmet
+    for q in unmet["답하는 글이 없는 질문"]:
+        assert q["question"] and q["participants"] >= 1 and q["topic"]
+        assert "@" not in str(q)                                                  # 개인정보 없음

@@ -7,6 +7,8 @@
     유사도 <  NO_ANSWER      -> '담당자 답변 필요'
     그 사이 (gray)           -> 에이전트가 판단, 에이전트가 없으면 '담당자 답변 필요'
 - 맞는 글이 없으면 억지로 추천하지 않고 미충족 관심사로 남긴다 (FR-050·051)
+    · 주제에 발행 글이 없을 때, 또는 유사도가 매우 낮아 에이전트가 '관련 글 없음'으로 판단했을 때 추천하지 않는다
+    · 에이전트를 쓸 수 없을 때는 주제가 같은 글을 '참고용'으로 남기고 담당자 확인 상태로 둔다
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ from ai.schemas.interest import Article, ParticipantContext, Recommendation, UNC
 DIRECT_ANSWER = 0.40
 NO_ANSWER = 0.10
 GRAY_NOTE = "글이 질문에 답하는지 확인 필요"
+NO_DIRECT_NOTE = "질문에 직접 답하는 글이 없음"
 
 
 def recommend(ctx: ParticipantContext, topic: str, articles: list[Article], ref: Reference,
@@ -55,7 +58,7 @@ def recommend(ctx: ParticipantContext, topic: str, articles: list[Article], ref:
         status = "글로 안내 가능"
     elif q_sim < NO_ANSWER:
         status = "담당자 답변 필요"
-        parts.append("질문에 직접 답하는 글이 없음")
+        parts.append(NO_DIRECT_NOTE)
     else:
         status = "담당자 답변 필요"
         parts.append(GRAY_NOTE)
