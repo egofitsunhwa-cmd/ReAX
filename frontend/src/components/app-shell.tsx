@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { logout } from "@/app/login/actions";
 import { ROLE_LABEL } from "@/lib/b/role";
 import { getRole, getUserName } from "@/lib/b/role-server";
+import { canSeeMenu } from "@/lib/c/role-access";
 
 /** href가 없는 메뉴는 화면이 아직 구현되지 않았습니다. */
 const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
@@ -33,10 +34,10 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
       { label: "발송 일정" },
     ],
   },
-  { section: "영업", items: [{ label: "영업 인계" }] },
+  { section: "영업", items: [{ label: "영업 인계", href: "/sales" }] },
   {
     section: "설정",
-    items: [{ label: "연락 기준" }, { label: "사용자·권한" }],
+    items: [{ label: "연락 기준" }, { label: "사용자·권한", href: "/users" }],
   },
 ];
 
@@ -89,50 +90,10 @@ function Sidebar({
         <p className="text-sm font-medium text-ds-strong">행사 후속 관리</p>
       </div>
 
-      <nav className="flex shrink-0 flex-col gap-0.5">
-        {NAV.map(({ section, items }) => (
-          <div key={section} className="flex flex-col gap-0.5">
-            <p className="px-3 pt-3 pb-1 text-xs font-medium text-ds-muted">
-              {section}
-            </p>
-            {items.map(({ label, href }) => {
-              const active = label === current;
-              const className = `flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-medium ${
-                active ? "bg-ds-brand-50 text-ds-brand-600" : ""
-              }`;
-              const content = (
-                <>
-                  <Image
-                    src={
-                      active
-                        ? "/figma/nav-icon-active.svg"
-                        : "/figma/nav-icon.svg"
-                    }
-                    alt=""
-                    width={16}
-                    height={16}
-                  />
-                  {label}
-                </>
-              );
-              return href ? (
-                <Link
-                  key={label}
-                  href={href}
-                  className={className}
-                  aria-current={active ? "page" : undefined}
-                >
-                  {content}
-                </Link>
-              ) : (
-                <span key={label} className={className}>
-                  {content}
-                </span>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
+      {/* C(한지원) FR-168: 역할에 맞는 메뉴만 (권한은 요청할 때 알 수 있어 Suspense 안에서 읽음) */}
+      <Suspense fallback={<nav className="flex shrink-0 flex-col gap-0.5" />}>
+        <RoleNav current={current} />
+      </Suspense>
 
       <div className="min-h-0 flex-1" />
 
@@ -186,6 +147,59 @@ function Topbar({ breadcrumb }: { breadcrumb: string }) {
 }
 
 // 권한(쿠키)은 요청할 때만 알 수 있으므로 각각 Suspense 안에서 읽습니다. 정적 셸(로딩 화면)에는 쿠키를 읽는 코드가 없어야 합니다.
+async function RoleNav({ current }: { current: string }) {
+  const role = await getRole();
+  const nav = NAV.map(({ section, items }) => ({ section, items: items.filter((i) => canSeeMenu(role, i.label)) })).filter(
+    (s) => s.items.length > 0,
+  );
+  return (
+      <nav className="flex shrink-0 flex-col gap-0.5">
+        {nav.map(({ section, items }) => (
+          <div key={section} className="flex flex-col gap-0.5">
+            <p className="px-3 pt-3 pb-1 text-xs font-medium text-ds-muted">
+              {section}
+            </p>
+            {items.map(({ label, href }) => {
+              const active = label === current;
+              const className = `flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-medium ${
+                active ? "bg-ds-brand-50 text-ds-brand-600" : ""
+              }`;
+              const content = (
+                <>
+                  <Image
+                    src={
+                      active
+                        ? "/figma/nav-icon-active.svg"
+                        : "/figma/nav-icon.svg"
+                    }
+                    alt=""
+                    width={16}
+                    height={16}
+                  />
+                  {label}
+                </>
+              );
+              return href ? (
+                <Link
+                  key={label}
+                  href={href}
+                  className={className}
+                  aria-current={active ? "page" : undefined}
+                >
+                  {content}
+                </Link>
+              ) : (
+                <span key={label} className={className}>
+                  {content}
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+  );
+}
+
 async function SidebarUser() {
   const [role, name] = await Promise.all([getRole(), getUserName()]);
   return (

@@ -3,7 +3,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { safeNext, SESSION_COOKIE, USER_COOKIE } from "@/lib/b/session-core";
+import { parseSession, safeNext, SESSION_COOKIE, USER_COOKIE } from "@/lib/b/session-core";
+import { landingFor } from "@/lib/c/role-access";
 
 const API_URL = process.env.REAX_API_URL ?? "http://127.0.0.1:8000";
 
@@ -46,7 +47,10 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   };
   jar.set(SESSION_COOKIE, data.token, options);
   jar.set(USER_COOKIE, encodeURIComponent(data.user?.name ?? loginId), options);
-  redirect(safeNext(String(form.get("next") ?? "")));
+  // C(한지원) FR-168: 돌아갈 주소가 없으면 역할의 첫 화면으로 (영업팀은 영업 인계)
+  const role = parseSession(data.token)?.role;
+  const next = safeNext(String(form.get("next") ?? ""));
+  redirect(role ? landingFor(role, next) : next);
 }
 
 export async function logout(): Promise<void> {
