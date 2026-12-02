@@ -208,6 +208,8 @@ python -m evaluation.evaluators.eval_interest
 
 - **반복 연락 제한(FR-071)**: 다른 행사의 개별 연락(맞춤·답변)이 최근 30일(`send_schedule.json` `custom.repeat_block_days`) 안에 나갔으면 새 개별 초안은 `blocked` + 사유 `반복 연락 제한`. **회신 기록은 아직 연결되지 않아** 회신 없는 것으로 본다(`reply_tracking: false`) → 담당자가 확인하고 판단.
 - 행사마다 개별 메일은 한 통(FR-073): 수신 동의가 바뀌면 이전 종류의 미발송 초안은 `excluded`.
+- **2주 간격(FR-077)**: 이미 만든 다른 회차와 14일 미만이면 `422`. 같은 회차를 다시 만드는 것은 허용.
+- **전달 이력(FR-085)**: `GET /api/participants/{id}/deliveries`, `GET /api/content/articles/{id}/deliveries`(참가자 아이디 기준, 이메일 미포함). `contact-history` 응답의 `deliveries` 에도 포함.
 - 일정 기준 값은 `data/reference/send_schedule.json`(`custom`·`regular`·`newsletter`). 마이그레이션 `0009`(`drafts.deadline_at`).
 
 ## 문안 규칙 구현 위치

@@ -86,3 +86,26 @@ def test_subscribers_get_newsletter_only_and_same_day_is_merged(client):
     if live_news:
         assert {d["scheduled_send_at"] for d in live_news} == {"2026-11-02T09:00:00+09:00"}
         assert len({d["body"].split("\n\n", 1)[1] for d in live_news}) == 1            # 모두 같은 내용 (호칭 줄만 다름)
+
+
+def test_biweekly_cadence_is_enforced(client):
+    """FR-077: 이미 만든 회차와 14일 미만이면 새 회차를 만들지 않는다. 같은 회차 재생성·14일 이상 간격은 허용."""
+    assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-12-14"}).status_code == 200
+    near = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-12-21"})
+    assert near.status_code == 422 and "FR-077" in near.json()["detail"]
+    assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-12-14"}).status_code == 200
+    assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-12-28"}).status_code == 200
+
+
+def test_content_delivery_history(client):
+    """FR-085: 참가자별·글별 전달 이력. 이메일은 내보내지 않고, 보냈는지는 가상 발송 여부."""
+    client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-10-05"})
+    d = next(x for x in _drafts(client, kind="regular", issue_date="2026-10-05") if x["status"] == "ready" and x["article_ids"])
+    rows = client.get(f"/api/participants/{d['participant_id']}/deliveries", headers=H["ops"]).json()
+    mine = [r for r in rows if r["draft_id"] == d["id"]]
+    assert {r["article_id"] for r in mine} == set(d["article_ids"]) and all(r["sent"] is False and r["title"] for r in mine)
+    assert all(r["recipient_email"] is None for r in rows)
+    by_article = client.get(f"/api/content/articles/{d['article_ids'][0]}/deliveries", headers=H["ops"]).json()
+    assert any(r["participant_id"] == d["participant_id"] for r in by_article)
+    h = client.get(f"/api/participants/{d['participant_id']}/contact-history", headers=H["ops"]).json()
+    assert h["deliveries"]
