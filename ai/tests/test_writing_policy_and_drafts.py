@@ -63,7 +63,7 @@ def test_salutation_required():
 
 # ---------------------------------------------------------------- 감사 메일
 def test_thank_you_has_links_and_single_request():
-    d = write_thank_you(EV, person(), "김본부")
+    d = write_thank_you(EV, person(), "김본부", materials_approved=True)
     body = render(d.body, person(), "김본부")
     assert d.status == "ready" and "https://m.example" in body and "https://s.example" in body
     assert body.startswith("홍길동 대표이사님") and "마케팅본부장 김본부" in body      # FR-087·074
@@ -71,8 +71,23 @@ def test_thank_you_has_links_and_single_request():
 
 def test_thank_you_blocked_without_links():
     ev = EventInfo("E05", "설명회", date(2026, 9, 10), "https://m.example", None)
-    d = write_thank_you(ev, person(), "김본부")
+    d = write_thank_you(ev, person(), "김본부", materials_approved=True)
     assert d.status == "blocked" and any("FR-198" in r for r in d.reasons)
+
+
+def test_materials_link_only_when_instructor_approved():
+    """FR-060: 강사 승인 전에는 발표 자료 링크·안내 문장을 넣지 않고, 이유를 초안에 남긴다. 설문 링크(FR-061)는 항상."""
+    d = write_thank_you(EV, person(), "김본부")
+    assert "m.example" not in d.body and "발표 자료" not in d.body and "https://s.example" in d.body
+    assert d.status == "ready" and any("FR-060" in r for r in d.reasons)
+    ok = write_thank_you(EV, person(), "김본부", materials_approved=True)
+    assert "https://m.example" in ok.body and not any("FR-060" in r for r in ok.reasons)
+
+
+def test_unapproved_materials_missing_url_does_not_block():
+    ev = EventInfo("E09", "행사", date(2026, 9, 10), None, "https://s.example")
+    assert write_thank_you(ev, person(), "김본부").status == "ready"                       # 승인 전에는 자료 링크가 없어도 막지 않는다
+    assert write_thank_you(ev, person(), "김본부", materials_approved=True).status == "blocked"   # 승인했는데 링크가 비면 막는다
 
 
 def test_thank_you_only_attendees():

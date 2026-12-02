@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import Index, Uuid, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Index, Uuid, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -51,6 +51,12 @@ class Draft(Base):
     policy: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     edited_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # FR-059 발송 예정 시각(감사 메일은 행사 다음 날 오전). sent_at 은 가상 발송 처리 시각 (NFR-013: 실제 메일은 보내지 않는다)
+    scheduled_send_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 승인된 메일만 나간다 (정책 §1). 문안·받는 사람·글이 바뀌면 다시 승인해야 하므로 변경 시 비운다
+    approved_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -80,3 +86,13 @@ class ContentDelivery(Base):
     kind: Mapped[str] = mapped_column(String(16))
     issue_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class MaterialsApproval(Base):
+    """FR-060 강사의 발표 자료 공유 승인. 승인 기록이 있을 때만 감사 메일에 자료 링크를 넣는다."""
+    __tablename__ = "event_materials_approvals"
+    event_id: Mapped[str] = mapped_column(Text, ForeignKey("events.event_id"), primary_key=True)
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    approved_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)      # 예: 강사 확인 방법·일시
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)

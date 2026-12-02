@@ -1,0 +1,63 @@
+"""감사 메일 발송 일정·기한 규칙 (FR-057·059·063). 값은 data/reference/send_schedule.json 에 있다.
+
+시각 계산만 한다. 실제 발송은 하지 않는다 (NFR-013 가상 발송).
+"""
+from __future__ import annotations
+
+import app.core.config as config  # noqa: F401  (ROOT·ai 패키지 경로)
+
+import json
+from datetime import date, datetime, time, timedelta
+from typing import Optional
+from zoneinfo import ZoneInfo
+
+from app.core.config import ROOT
+
+_FILE = json.loads((ROOT / "data" / "reference" / "send_schedule.json").read_text(encoding="utf-8"))
+_POLICY = _FILE["thank_you"]
+HOLIDAYS = {date.fromisoformat(x) for x in _FILE.get("holidays", [])}
+TZ = ZoneInfo(_POLICY["timezone"])
+
+
+def is_business_day(d: date) -> bool:
+    """영업일: 평일이면서 공휴일이 아닌 날 (정책 §8)."""
+    return d.weekday() < 5 and d not in HOLIDAYS
+
+
+def next_business_day(d: date) -> date:
+    """d 가 영업일이면 d, 아니면 다음 영업일."""
+    while not is_business_day(d):
+        d += timedelta(days=1)
+    return d
+
+
+def scheduled_send_at(event_date: date) -> datetime:
+    """FR-059 감사 메일은 행사 다음 날 09:00에 한 번. 그날이 휴일이면 다음 영업일 (메일 정책 §3.1)."""
+    d = next_business_day(event_date + timedelta(days=_POLICY["days_after_event"]))
+    return datetime.combine(d, time(_POLICY["hour"], _POLICY["minute"]), tzinfo=TZ)
+
+
+def approval_alert_at(scheduled: datetime) -> datetime:
+    """발송 시각 30분 전(08:30)까지 미승인이면 알림 대상 (정책 §3.1)."""
+    return scheduled - timedelta(minutes=_POLICY.get("alert_minutes_before", 30))
+
+
+def event_ended(event_date: date, ended_at: Optional[datetime], today: date) -> bool:
+    """FR-057 행사가 끝났는가. 종료 시각이 있으면 그것을, 없으면 행사일이 오늘보다 이전인지로 판단한다."""
+    if ended_at is not None:
+        return ended_at.astimezone(TZ).date() <= today
+    return event_date < today
+
+
+def is_overdue(scheduled: Optional[datetime], sent_at: Optional[datetime], status: str, today: date) -> bool:
+    """FR-063 발송 예정일이 지났는데 아직 발송 처리되지 않은 초안. 발송 제외(excluded)는 해당 없음."""
+    if scheduled is None or sent_at is not None or status == "excluded":
+        return False
+    return scheduled.astimezone(TZ).date() < today
+
+
+def overdue_days(scheduled: Optional[datetime], today: date) -> int:
+    return max((today - scheduled.astimezone(TZ).date()).days, 0) if scheduled else 0
+
+
+MAX_SENDS = _POLICY["max_sends_per_participant"]

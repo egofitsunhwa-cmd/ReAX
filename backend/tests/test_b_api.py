@@ -117,7 +117,7 @@ def test_preview_recombines_personal_info(client):
     assert "{{호칭}}" in d["body"]
     p = client.get(f"/api/drafts/{d['id']}/preview", headers=H["ops"]).json()
     assert "{{" not in p["body"] and "님" in p["to"] and p["from"].startswith("이음러닝 마케팅본부장")
-    assert len(p["links"]) == 2                                                     # FR-060·061
+    assert len(p["links"]) == 1                                                     # FR-061 설문 링크만 (발표 자료는 강사 승인 후 FR-060)
 
 
 def test_edit_rechecks_policy_and_keeps_revisions(client):
@@ -310,3 +310,176 @@ def test_pending_profiles_lists_unanalyzed_people(client):
     client.post("/api/interest-profiles/run", headers=H["ops"])
     assert not any(p["participant_id"] == str(pid) for p in client.get("/api/interest-profiles/pending", headers=H["ops"]).json())
     assert client.get("/api/interest-profiles/pending", headers=H["sales"]).status_code == 403
+
+
+# ======================================================================================================
+# 감사 메일 (FR-057~063) — 「메일 정책 v1.0」 §1·§3.1·§6·§8 기준
+# ======================================================================================================
+def _sql(stmt, **params):
+    from sqlalchemy import create_engine, text
+    eng = create_engine(TEST_URL)
+    with eng.begin() as c:
+        res = c.execute(text(stmt), params)
+        out = res.fetchall() if res.returns_rows else None
+    eng.dispose()
+    return out
+
+
+def _links(client, *event_ids):
+    """테스트 DB 에는 E01 만 링크가 있다. 다른 행사도 링크를 채우고 감사 메일 초안을 (다시) 만든다."""
+    for e in event_ids:
+        _sql("update events set materials_url = :m, survey_url = :s where event_id = :e",
+             m=f"https://m.example/{e.lower()}", s=f"https://s.example/{e.lower()}", e=e)
+        assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": e}).status_code == 200
+
+
+def _thank(client, event_id):
+    return client.get("/api/drafts", params={"kind": "thank_you", "event_id": event_id}, headers=H["ops"]).json()
+
+
+def test_materials_link_only_after_instructor_approval(client):
+    """FR-060·정책 §3.1: 강사가 동의한 경우에만 발표 자료 링크, 동의가 없으면 자료 없이 보낸다. 설문 링크(FR-061)는 항상."""
+    assert client.get("/api/thank-you/E01/materials-approval", headers=H["ops"]).json()["approved"] is False
+    ds = _thank(client, "E01")
+    sample = [d for d in ds if d["status"] != "excluded"]
+    assert sample and all("m.example" not in d["body"] and "s.example/e01" in d["body"] for d in sample)
+    assert all(any("FR-060" in r for r in d["reasons"]) for d in sample)             # 이유가 초안에 남는다
+    assert client.put("/api/thank-you/E01/materials-approval", headers=H["sales"], json={"approved": True}).status_code == 403
+    r = client.put("/api/thank-you/E01/materials-approval", headers=H["ops"], json={"approved": True, "note": "강사 이메일 회신 확인"}).json()
+    assert r["approved"] and r["drafts"]                                              # 이미 만든 초안에 반영
+    ds = [d for d in _thank(client, "E01") if d["status"] != "excluded"]
+    assert all("https://m.example/e01" in d["body"] for d in ds)
+    assert all(d["approved_at"] is None for d in ds)                                  # 문안이 바뀌었으니 메일 승인은 다시
+    p = client.get(f"/api/drafts/{ds[0]['id']}/preview", headers=H["ops"]).json()
+    assert len(p["links"]) == 2                                                       # 자료 + 설문
+    client.put("/api/thank-you/E01/materials-approval", headers=H["ops"], json={"approved": False})
+    assert all("m.example" not in d["body"] for d in _thank(client, "E01") if d["status"] != "excluded")
+    assert client.put("/api/thank-you/E99/materials-approval", headers=H["ops"], json={"approved": True}).status_code == 404
+
+
+def test_reattendee_sentence_and_one_per_participant(client):
+    """정책 §3.1: 재참석자는 같은 문안에 한 문장 추가, 행사마다 1통."""
+    ds = [d for d in _thank(client, "E01") if d["status"] != "excluded"]
+    assert len({d["participant_id"] for d in ds}) == len(ds)                         # 사람당 한 통
+    n = len(ds)
+    client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E01"})
+    assert len([d for d in _thank(client, "E01") if d["status"] != "excluded"]) == n  # 다시 만들어도 늘지 않는다
+    # E02 에서 처음 만나는 사람이 아니라, E01 에도 왔던 사람은 감사 메일에 한 문장이 더 들어간다
+    client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E05"})
+    e5 = [d for d in _thank(client, "E05") if d["status"] != "excluded"]
+    again = [d for d in e5 if "이번 행사에도 참석해 주셔서" in d["body"]]
+    assert again and len(again) < len(e5)
+    assert all("재참석 안내" in d["personalization"] for d in again)
+
+
+def test_generate_requires_ended_event(client, monkeypatch):
+    """FR-057: 행사가 끝난 뒤에만 초안을 만든다."""
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-09")                                     # E01 행사 당일 = 아직 종료 전
+    r = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E01"})
+    assert r.status_code == 422 and "FR-057" in r.json()["detail"]
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-10")
+    assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E01"}).status_code == 200
+
+
+def test_schedule_is_next_business_day_9am(client):
+    """FR-059·정책 §3.1: 행사 다음 날 09:00, 휴일이면 다음 영업일."""
+    ds = [d for d in _thank(client, "E01") if d["status"] != "excluded"]
+    assert {d["scheduled_send_at"] for d in ds} == {"2026-07-10T09:00:00+09:00"}
+    client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E06"})   # 9/24(목) → 9/25 추석 → 9/28(월)
+    assert {d["scheduled_send_at"] for d in _thank(client, "E06") if d["status"] != "excluded"} == {"2026-09-28T09:00:00+09:00"}
+
+
+def test_approval_gate_individual_and_virtual_send(client):
+    """정책 §1-1·§6: 승인된 것만 나간다. 대표·임원은 한 통씩. 보낸 뒤에는 고치지 않는다. 기한이 지나도 자동 승인 없음."""
+    ev = "E01"
+    ready = [d for d in _thank(client, ev) if d["status"] == "ready"]
+    assert ready
+    r = client.post(f"/api/thank-you/{ev}/virtual-send", headers=H["head"]).json()
+    assert r["virtual"] is True and r.get("sent", 0) == 0 and r["not_approved"] == len(ready)   # 기한이 지났어도 승인 전엔 안 나간다
+    assert client.post(f"/api/thank-you/{ev}/approve", headers=H["ops"]).status_code == 403     # 승인은 본부장
+    a = client.post(f"/api/thank-you/{ev}/approve", headers=H["head"]).json()
+    assert a["approved"] > 0 and a["needs_individual"] > 0                                      # 대표·임원은 제외
+    ind = [d for d in _thank(client, ev) if d["status"] == "ready" and not d["approved_at"]]
+    assert {d["id"] for d in ind} == set(a["individual_draft_ids"])
+    assert all(any(x.startswith("한 통씩 확인 필요") for x in d["reasons"]) for d in ind)             # 사유가 초안에 남는다
+    sent = client.post(f"/api/thank-you/{ev}/virtual-send", headers=H["head"]).json()
+    assert sent["sent"] == a["approved"] and sent["not_approved"] == a["needs_individual"]
+    one = ind[0]
+    assert client.post(f"/api/drafts/{one['id']}/approve", headers=H["ops"]).status_code == 403
+    assert client.post(f"/api/drafts/{one['id']}/approve", headers=H["head"]).json()["approved_by"] == "head.kim"
+    again = client.post(f"/api/thank-you/{ev}/virtual-send", headers=H["head"]).json()
+    assert again["sent"] == 1 and again["already_sent"] == sent["sent"]                         # 한 통은 한 번만
+    done = next(d for d in _thank(client, ev) if d["id"] == one["id"])
+    assert done["sent_at"] and done["overdue"] is False
+    assert client.patch(f"/api/drafts/{done['id']}", headers=H["ops"], json={"body": "x"}).status_code == 422   # 보낸 뒤 수정 불가
+    assert client.post(f"/api/drafts/{done['id']}/regenerate", headers=H["ops"]).status_code == 409
+    n = len([d for d in _thank(client, ev) if d["status"] != "excluded"])
+    client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": ev})
+    assert len([d for d in _thank(client, ev) if d["status"] != "excluded"]) == n
+    assert next(d for d in _thank(client, ev) if d["id"] == one["id"])["sent_at"] == done["sent_at"]  # 다시 만들어도 발송 기록 유지
+
+
+def test_edit_resets_approval(client):
+    _links(client, "E06")
+    ds = [d for d in _thank(client, "E06") if d["status"] == "ready"]
+    d = next(x for x in ds if not any(r.startswith("한 통씩") for r in x["reasons"]))
+    client.post(f"/api/drafts/{d['id']}/approve", headers=H["head"])
+    assert next(x for x in _thank(client, "E06") if x["id"] == d["id"])["approved_at"]
+    client.patch(f"/api/drafts/{d['id']}", headers=H["ops"], json={"body": d["body"].replace("감사합니다.", "감사합니다. 다시 만나 뵙기를 기대합니다.", 1)})
+    assert next(x for x in _thank(client, "E06") if x["id"] == d["id"])["approved_at"] is None      # 수정하면 다시 승인
+
+
+def test_monitor_missing_overdue_and_delay_reasons(client):
+    """FR-062 누락 탐지 · FR-063 일정 초과(승인 지연/발송 지연) · 08:30 알림 대상."""
+    _links(client, "E02", "E06")
+    m = {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}
+    e2 = m["E02"]
+    assert e2["state"] == "승인 지연" and e2["unapproved"] > 0 and e2["delay"]["승인 지연"] == e2["overdue"]
+    assert e2["approval_alert_at"] == "2026-07-24T08:30:00+09:00" and e2["approval_alert_due"] is True
+    assert any("FR-063" in i for i in e2["issues"]) and any("FR-060" in i for i in e2["issues"])
+    assert all(d["delay_reason"] == "승인 지연" for d in _thank(client, "E02") if d["status"] == "ready")
+    # 승인했지만 아직 보내지 않았다 → 발송 지연
+    client.post("/api/thank-you/E02/approve", headers=H["head"])
+    for d in _thank(client, "E02"):
+        if d["status"] == "ready" and not d["approved_at"]:
+            client.post(f"/api/drafts/{d['id']}/approve", headers=H["head"])
+    assert {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E02"]["state"] == "발송 지연"
+    client.post("/api/thank-you/E02/virtual-send", headers=H["head"])
+    e2 = {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E02"]
+    assert e2["state"] == "발송 완료" and e2["overdue"] == 0 and e2["sent"] == e2["drafts"]
+    # 누락: 초안이 사라지면 탐지한다
+    victim = next(d for d in _thank(client, "E06") if d["status"] != "excluded")
+    _sql("delete from content_deliveries where draft_id = :i", i=victim["id"])
+    _sql("delete from draft_revisions where draft_id = :i", i=victim["id"])
+    _sql("delete from drafts where id = :i", i=victim["id"])
+    e6 = {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E06"]
+    assert e6["state"] == "일부 누락" and e6["missing"] == 1 and victim["participant_id"] in e6["missing_participants"]
+    assert any("FR-062" in i for i in e6["issues"])
+    only = client.get("/api/thank-you/monitor", params={"only_issues": True}, headers=H["ops"]).json()
+    assert "E06" in {x["event_id"] for x in only} and all(x["issues"] for x in only)
+    client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E06"})   # 다시 만들면 해소
+    assert {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E06"]["missing"] == 0
+    # 설문 링크가 없는 E05 는 승인할 수 없는 초안으로 남는다 (담당자 확인 필요)
+    e5 = {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E05"]
+    assert e5["by_status"].get("blocked") and any("담당자 확인 필요" in i for i in e5["issues"])
+    assert client.post("/api/thank-you/E05/approve", headers=H["head"]).json().get("approved", 0) == 0
+
+
+def test_recheck_before_send_and_contact_check(client):
+    """정책 §5 발송 직전 재확인(참석 여부), §2 연락처 확인 필요(이메일 형식)."""
+    _links(client, "E03")
+    client.post("/api/thank-you/E03/approve", headers=H["head"])
+    ds = [d for d in _thank(client, "E03") if d["status"] == "ready" and d["approved_at"]]
+    victim = ds[0]
+    _sql("update event_participations set attendance_status = 'absent' where participant_id = :p and event_id = 'E03'", p=victim["participant_id"])
+    r = client.post("/api/thank-you/E03/virtual-send", headers=H["head"]).json()
+    assert r["recheck_failed"] == 1 and r["sent"] == len(ds) - 1
+    after = next(d for d in _thank(client, "E03") if d["id"] == victim["id"])
+    assert after["sent_at"] is None and after["approved_at"] is None and any("발송 직전 확인" in x for x in after["reasons"])
+    # 이메일 형식 오류 → 수정해도 연락처 확인 필요로 남고 승인할 수 없다
+    other = next(d for d in _thank(client, "E06") if d["status"] == "ready")
+    _sql("update drafts set recipient_email = 'not-an-email' where id = :i", i=other["id"])
+    client.patch(f"/api/drafts/{other['id']}", headers=H["ops"], json={"body": other["body"]})
+    bad = next(d for d in _thank(client, "E06") if d["id"] == other["id"])
+    assert bad["status"] == "blocked" and any("연락처 확인 필요" in x for x in bad["reasons"])
+    assert client.post(f"/api/drafts/{other['id']}/approve", headers=H["head"]).status_code == 409

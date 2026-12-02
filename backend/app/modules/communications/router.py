@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 
 from ai.validators.writing_policy import check
 from app.db.orm import get_db
-from app.modules.communications import service
+from app.core.config import as_of
+from app.modules.communications import schedule, service, thank_you
 from app.modules.communications.models import AnswerEntry, Draft, DraftRevision
 from app.modules.participants.b_view import VIEW, ParticipantView
 from app.security.roles import Actor, get_actor, require
@@ -26,7 +27,13 @@ def _draft(d: Draft) -> dict:
     return {"id": d.id, "kind": d.kind, "participant_id": d.participant_id, "event_id": d.event_id,
             "issue_date": d.issue_date.isoformat() if d.issue_date else None, "subject": d.subject, "body": d.body,
             "status": d.status, "reasons": d.reasons, "article_ids": d.article_ids,
-            "personalization": d.personalization, "policy": d.policy, "version": d.version, "edited_by": d.edited_by}
+            "personalization": d.personalization, "policy": d.policy, "version": d.version, "edited_by": d.edited_by,
+            "scheduled_send_at": d.scheduled_send_at.isoformat() if d.scheduled_send_at else None,
+            "sent_at": d.sent_at.isoformat() if d.sent_at else None,
+            "approved_by": d.approved_by, "approved_at": d.approved_at.isoformat() if d.approved_at else None,
+            "delay_reason": thank_you.delay_reason(d, as_of()),          # 승인 지연 / 발송 지연 (FR-063)
+            "overdue": thank_you.delay_reason(d, as_of()) is not None,
+            "overdue_days": schedule.overdue_days(d.scheduled_send_at, as_of()) if thank_you.delay_reason(d, as_of()) else 0}
 
 
 class GenerateIn(BaseModel):
@@ -55,13 +62,14 @@ def generate(body: GenerateIn, db: Session = Depends(get_db), src: ParticipantVi
 @router.get("/drafts")
 def list_drafts(kind: Optional[str] = None, event_id: Optional[str] = None, status: Optional[str] = None,
                 issue_date: Optional[date] = None, participant_id: Optional[str] = None,
-                db: Session = Depends(get_db), _: Actor = Depends(staff)):
+                overdue: Optional[bool] = None, db: Session = Depends(get_db), _: Actor = Depends(staff)):
     stmt = select(Draft)
     for col, val in ((Draft.kind, kind), (Draft.event_id, event_id), (Draft.status, status),
                      (Draft.issue_date, issue_date), (Draft.participant_id, participant_id)):
         if val is not None:
             stmt = stmt.where(col == val)
-    return [_draft(d) for d in db.scalars(stmt.order_by(Draft.id))]
+    rows = [_draft(d) for d in db.scalars(stmt.order_by(Draft.id))]
+    return [x for x in rows if x["overdue"] == overdue] if overdue is not None else rows       # FR-063 일정 초과 필터
 
 
 def _get(db: Session, draft_id: int) -> Draft:
@@ -102,7 +110,10 @@ def edit(draft_id: int, body: EditIn, db: Session = Depends(get_db), src: Partic
 def regenerate(draft_id: int, polish: bool = False, db: Session = Depends(get_db),
                src: ParticipantView = Depends(VIEW), actor: Actor = Depends(staff)):
     """FR-097 재생성 (polish=true 이면 LLM으로 문장 다듬기, 실패·위반 시 원문 유지)."""
-    return _draft(service.regenerate(db, src, _get(db, draft_id), actor.name, polish))
+    try:
+        return _draft(service.regenerate(db, src, _get(db, draft_id), actor.name, polish))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
 
 
 @router.get("/drafts/{draft_id}/revisions")
@@ -170,3 +181,59 @@ def approve(answer_id: int, db: Session = Depends(get_db), src: ParticipantView 
     if not a:
         raise HTTPException(404, "답변이 없습니다")
     return service.approve_answer(db, src, a, actor.name)
+
+
+# ---------------------------------------------------------------- 감사 메일 운영 (FR-059~063)
+class MaterialsIn(BaseModel):
+    approved: bool
+    note: Optional[str] = None
+
+
+@router.get("/thank-you/monitor")
+def thank_you_monitor(event_id: Optional[str] = None, only_issues: bool = False, db: Session = Depends(get_db),
+                      src: ParticipantView = Depends(VIEW), _: Actor = Depends(staff)):
+    """FR-062 미발송·누락 행사 탐지, FR-063 발송 예정 시점 초과 표시. 문제가 있는 행사만 보려면 only_issues=true."""
+    return thank_you.monitor(db, src, event_id, only_issues)
+
+
+@router.get("/thank-you/{event_id}/materials-approval")
+def get_materials_approval(event_id: str, db: Session = Depends(get_db), _: Actor = Depends(staff)):
+    return thank_you.get_materials_approval(db, event_id)
+
+
+@router.put("/thank-you/{event_id}/materials-approval")
+def put_materials_approval(event_id: str, body: MaterialsIn, db: Session = Depends(get_db),
+                           src: ParticipantView = Depends(VIEW), actor: Actor = Depends(staff)):
+    """FR-060 강사의 발표 자료 공유 승인 기록. 승인하면 이미 만든 감사 메일 초안에 자료 링크가 들어간다."""
+    try:
+        return thank_you.set_materials_approval(db, src, event_id, body.approved, actor.name, body.note)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/thank-you/{event_id}/approve")
+def thank_you_approve(event_id: str, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                      actor: Actor = Depends(require("head"))):
+    """행사의 감사 메일 문안을 한 번에 승인 (정책 §3.1). 대표·임원 등은 제외되어 한 통씩 승인해야 한다 (§6)."""
+    try:
+        return thank_you.approve_event(db, src, event_id, actor.name)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/drafts/{draft_id}/approve")
+def approve_one(draft_id: int, db: Session = Depends(get_db), actor: Actor = Depends(require("head"))):
+    """한 통씩 승인 (대표·임원, 연락 요청자, 검사 경고 메일). 준비 완료 초안만 가능."""
+    try:
+        return _draft(thank_you.approve_draft(db, _get(db, draft_id), actor.name))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@router.post("/thank-you/{event_id}/virtual-send")
+def thank_you_virtual_send(event_id: str, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                           actor: Actor = Depends(require("head"))):
+    """가상 발송(NFR-013): 예정일이 된 준비 완료 초안에 발송 처리 시각만 기록한다. 실제 메일은 보내지 않는다."""
+    if event_id not in src.events:
+        raise HTTPException(404, f"등록되지 않은 행사입니다: {event_id}")
+    return thank_you.virtual_send(db, src, event_id, actor.name)

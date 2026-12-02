@@ -105,11 +105,22 @@ def render(text: str, r: Recipient, sender_name: str) -> str:
             .replace("{{회사}}", r.company).replace("{{발신자}}", sender_name))
 
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+CONTACT_REASON = "연락처 확인 필요: 이메일이 없거나 형식이 올바르지 않아 보낼 수 없음 (메일 정책 §2)"
+
+
+def valid_email(email: Optional[str]) -> bool:
+    return bool(email and EMAIL_RE.match(email.strip()))
+
+
 def _policy(d: DraftContent, r: Recipient, sender_name: str, other_companies: list[str]) -> DraftContent:
     rep: PolicyReport = check(render(d.subject, r, sender_name), render(d.body, r, sender_name), kind=d.kind,
                               marketing_consent=r.marketing_consent, recipient_company=r.company,
                               other_companies=other_companies, known_title=bool(r.job_title))
     d.policy = rep.to_dict()
+    if d.status != "excluded" and not valid_email(r.email):
+        d.status = "blocked"
+        d.reasons.append(CONTACT_REASON)
     if not rep.passed and d.status == "ready":
         d.status = "blocked"
         d.reasons.append("글쓰기 기준 위반: " + ", ".join(sorted({x.rule for x in rep.violations if x.severity == 'error'})))
@@ -129,21 +140,28 @@ def _closing(sender: bool = True) -> str:
 
 
 # ---------------------------------------------------------------- 감사 메일
-def write_thank_you(ev: EventInfo, r: Recipient, sender_name: str, other_companies: list[str] = ()) -> DraftContent:
+def write_thank_you(ev: EventInfo, r: Recipient, sender_name: str, other_companies: list[str] = (),
+                    materials_approved: bool = False) -> DraftContent:
+    """감사 메일 (FR-057~061). 발표 자료 링크는 강사가 공유를 승인한 행사에서만 넣는다 (FR-060)."""
     if r.attended is not True:
         return DraftContent("thank_you", "", "", "excluded", ["참석자가 아님 (FR-058)"])
     body = _join(
         _greeting(),
-        f"{ev.name}에 참석해 주셔서 감사 인사를 드리고자 연락드립니다.",
-        "발표 자료는 아래 링크에서 내려받으실 수 있습니다.\n발표 자료: " + (ev.materials_url or "(발표 자료 링크 없음)"),
+        f"{ev.name}에 참석해 주셔서 감사 인사를 드리고자 연락드립니다."
+        + (f" 지난 {r.previous_events[-1]}에 이어 이번 행사에도 참석해 주셔서 감사합니다." if r.previous_events else ""),
+        *(["발표 자료는 아래 링크에서 내려받으실 수 있습니다.\n발표 자료: " + (ev.materials_url or "(발표 자료 링크 없음)")]
+          if materials_approved else []),
         "더 나은 행사를 준비할 수 있도록 3분 정도 걸리는 만족도 설문에 참여해 주시기 바랍니다.\n만족도 설문: "
         + (ev.survey_url or "(설문 링크 없음)"),
         "감사합니다.",
         _closing(),
     )
     d = DraftContent("thank_you", f"[이음러닝] {ev.name}에 참석해 주셔서 감사합니다", body, "ready",
-                     personalization=["직함 호칭"])
-    missing = [n for n, u in (("발표 자료", ev.materials_url), ("만족도 설문", ev.survey_url)) if not u]
+                     personalization=["직함 호칭"] + (["재참석 안내"] if r.previous_events else []))
+    if not materials_approved:
+        d.reasons.append("발표 자료 링크 제외: 강사의 공유 승인 전 (FR-060) — 승인되면 초안을 다시 만든다")
+    checked = (("발표 자료", ev.materials_url),) if materials_approved else ()
+    missing = [n for n, u in (*checked, ("만족도 설문", ev.survey_url)) if not u]
     if missing:
         d.status = "blocked"
         d.reasons.append(f"{'·'.join(missing)} 링크가 비어 있어 승인할 수 없음 (FR-198)")
