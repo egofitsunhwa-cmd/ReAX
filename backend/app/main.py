@@ -48,7 +48,9 @@ from app.modules.participants.queries import (
     participant_list,
 )
 from app.modules.sales.router import router as sales_router
+from app.workflows.alert_tick import start as start_approval_alerts
 from app.workflows.router import router as approvals_router
+from app.workflows.sending_router import router as sending_router
 from app.modules.surveys.queries import contact_check_queue, unlinked_responses
 from app.read_models import (
     Attendee,
@@ -89,11 +91,14 @@ async def lifespan(app: FastAPI):
     engine = create_engine(database_url)
     app.state.db_engine = engine
     auto_send_task = start_auto_send(engine)      # 감사 메일 예약 자동 발송 (승인된 초안만, REAX_AUTO_SEND=0 으로 끔)
+    alert_task = start_approval_alerts(engine)    # C: 승인 지연 알림 점검 (FR-125, REAX_APPROVAL_ALERTS=0 으로 끔)
     try:
         yield
     finally:
         if auto_send_task:
             auto_send_task.cancel()
+        if alert_task:
+            alert_task.cancel()
         engine.dispose()
 
 
@@ -107,6 +112,7 @@ app.include_router(content_router)
 app.include_router(comm_router)
 app.include_router(sales_router)
 app.include_router(approvals_router)
+app.include_router(sending_router)
 Database = Annotated[Connection, Depends(get_connection)]
 
 

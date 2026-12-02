@@ -10,14 +10,15 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.orm import Base, now
 
 PENDING, REJECTED, APPROVED = "pending", "rejected", "approved"
-STAGE_LABEL = {PENDING: "승인 대기", REJECTED: "반려", APPROVED: "발송 대기"}   # FR-123: 승인되면 바로 발송 대기
+SENT = "sent"
+STAGE_LABEL = {PENDING: "승인 대기", REJECTED: "반려", APPROVED: "발송 대기", SENT: "가상 발송 완료"}   # FR-123: 승인되면 바로 발송 대기
 
 
 class ApprovalRequest(Base):
@@ -49,6 +50,28 @@ class ApprovalDelegation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     canceled_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     canceled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AlertMail(Base):
+    """FR-125 승인 지연 알림 메일 (가상 발송). 같은 날 생긴 알림은 한 통으로 묶는다. 받는 사람: 본부장·운영 매니저."""
+    __tablename__ = "approval_alert_mails"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alert_date: Mapped[date] = mapped_column(Date)
+    recipients: Mapped[list] = mapped_column(JSONB)
+    subject: Mapped[str] = mapped_column(Text)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)      # 가상 발송 시각 (NFR-013)
+
+
+class ApprovalAlert(Base):
+    """FR-125 메일 하나당 단계별 알림 1번 (D-1, 기한 지남) → 최대 2번."""
+    __tablename__ = "approval_alerts"
+    __table_args__ = (UniqueConstraint("draft_id", "stage", name="uq_approval_alerts_draft_id_stage"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    draft_id: Mapped[int] = mapped_column(ForeignKey("drafts.id"))
+    stage: Mapped[str] = mapped_column(String(16))                       # d1 | overdue
+    mail_id: Mapped[int] = mapped_column(ForeignKey("approval_alert_mails.id"))
+    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class ApprovalLog(Base):
