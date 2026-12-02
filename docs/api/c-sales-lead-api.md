@@ -78,3 +78,8 @@ B 코드 연결: `sales/service.py` 의 `add_result`·`set_status` 에 규칙 �
 - **FR-136·137 자동 인계:** 명단 업로드(`/api/events/{id}/roster`), 설문 업로드(`/api/surveys/import`), 현장 메모 저장 뒤 백그라운드에서 `leads.auto_handoff` 가 판정해 바로 인계 건을 넣는다. 관심사 자동 분석 다음 순서. 실패해도 업로드는 성공, `REAX_AUTO_HANDOFF=0` 이면 끔. 버튼(`/handoffs/build`)은 그대로 남겨 다시 돌릴 때 쓴다.
 - **FR-144 역할별 이력:** `GET /api/sales/handoffs/{id}/results` 는 영업팀에 전체, 매니저·본부장에는 `id · outcome · status_after · contacted_at · recorded_by · recorded_at` 만 (메모·약속·방법 제외, 권한정책 v0.9 5.3). 목록·상세에 `status_changed_at`(마지막으로 상태를 바꾼 때), 상세에 `status_note`(한 줄 메모).
 - **FR-128 연락처:** 이메일 없는 연락 희망 응답은 참가자와 연결되지 않아 A의 `GET /api/surveys/contact-check`(연락처 확인 필요)에 남고 인계되지 않는다. 이메일이 확인돼 설문을 다시 올리면 자동 인계가 돈다.
+
+## 다시 판정 · 인계 누락 (FR-143)
+
+- 자동 인계가 다시 돌아도 사람이 넘긴 표시(`매니저 판단`, `영업팀이 맡음`)와 처음 정한 기한은 지우지 않는다. 새 조건이 생기면 근거를 더하고 순위는 더 높은 쪽 (`lead_rules.keep_handover`).
+- `GET /api/sales/missing?event_id=` (본부장·매니저): 바로 인계 조건에 맞는데 인계 목록에 없는 사람. 자동 인계가 실패했을 때만 나오고 평소에는 빈 목록.

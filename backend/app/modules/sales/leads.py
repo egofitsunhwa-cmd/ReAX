@@ -66,6 +66,20 @@ def candidates(db: Session, src: ParticipantView, event_id: Optional[str] = None
     return sorted(out, key=lambda c: (c["rank"], c["event_date"], c["name"]))
 
 
+def missing(db: Session, src: ParticipantView, event_id: Optional[str] = None) -> list[dict]:
+    """FR-143 바로 인계 조건에 맞는데 인계 목록에 없는 사람 (자동 인계가 실패했거나 아직 안 돈 경우)."""
+    handed, out = _handed_keys(db), []
+    for ctx in src.for_event(event_id):
+        if ctx.attended is not True or (ctx.participant_id, ctx.event_id) in handed:
+            continue
+        _, dec = _decide(db, src, ctx)
+        if dec.stage == "handed":
+            out.append({"participant_id": ctx.participant_id, "event_id": ctx.event_id, "event_name": ctx.event_name,
+                        "name": ctx.name, "company": ctx.company, "lead_types": dec.lead_types,
+                        "priority": dec.priority, "basis": dec.reasons})
+    return sorted(out, key=lambda m: (lead_rules.rank_of(m["priority"]), m["name"]))
+
+
 def hand_over(db: Session, src: ParticipantView, participant_id: str, event_id: str, reason: str, actor: str) -> SalesHandoff:
     """매니저(또는 본부장) 판단으로 넘기기 — 요구사항 밖 추가(번호 미정), 권한정책 v0.9 5.1.
 

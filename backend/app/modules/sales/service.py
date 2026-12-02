@@ -67,6 +67,8 @@ def build_handoffs(db: Session, src: ParticipantView, event_id: Optional[str] = 
             continue
         h = db.scalar(select(SalesHandoff).where(SalesHandoff.participant_id == ctx.participant_id,
                                                  SalesHandoff.event_id == ctx.event_id))
+        if h:
+            sales_rules.keep_handover(h, dec)          # C: 매니저 판단·영업팀 맡음 표시와 처음 기한은 다시 판정해도 유지
         packet = build_packet(db, src, ctx, rec, dec)
         if h:                                          # 상태·결과는 유지하고 근거만 갱신
             h.lead_types, h.priority, h.due_date, h.packet = dec.lead_types, dec.priority, dec.due_date, packet

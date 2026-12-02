@@ -100,3 +100,21 @@ def evaluate(*, event_date: date, job_title: Optional[str], has_question: bool, 
     due = add_business_days(event_date, _RULES["handed_due_business_days"]) if handed else None
     return LeadDecision(is_lead=handed, lead_types=[t for t, _ in hits], priority=priority_label(rank), due_date=due,
                         reasons=[r for _, r in hits], stage="handed" if handed else "candidate", rank=rank)
+
+
+MANUAL_TYPE = "매니저 판단"
+KEPT_REASON_PREFIXES = ("매니저 판단", "영업팀이 맡음")
+
+
+def keep_handover(h, dec: LeadDecision) -> None:
+    """이미 넘어간 건을 다시 판정할 때: 사람이 넘긴 표시(매니저 판단·영업팀이 맡음)와 처음 정한 기한은 지우지 않는다.
+    새 조건이 생겼으면 근거와 순위는 새 판정을 더한다 (더 높은 순위로)."""
+    old_basis = ((h.packet or {}).get("인계 근거") or [])
+    kept = [r for r in old_basis if r.startswith(KEPT_REASON_PREFIXES)]
+    if MANUAL_TYPE in (h.lead_types or []) and MANUAL_TYPE not in dec.lead_types:
+        dec.lead_types = [MANUAL_TYPE] + dec.lead_types
+    dec.reasons = kept + [r for r in dec.reasons if r not in kept]
+    dec.rank = min(dec.rank or LOWEST_RANK, rank_of(h.priority))
+    dec.priority = priority_label(dec.rank)
+    if h.due_date:
+        dec.due_date = h.due_date

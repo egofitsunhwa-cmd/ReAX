@@ -69,3 +69,10 @@ def status_history(handoff_id: int, db: Session = Depends(get_db), _: Actor = De
 def follow_ups(db: Session = Depends(get_db), _: Actor = Depends(get_actor)):
     """보류했다가 다시 연락할 날이 된 건 — 영업팀 할 일 (FR-141 ④)."""
     return [{**_h(h), "follow_up_date": d.isoformat()} for h, d in status_rules.follow_ups_due(db, as_of())]
+
+
+@router.get("/missing")
+def missing(event_id: Optional[str] = None, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+            _: Actor = Depends(require("ops", "head"))):
+    """FR-143 바로 인계 조건에 맞는데 아직 인계 목록에 없는 사람. 비어 있어야 정상 (자동 인계가 넣음)."""
+    return leads.missing(db, src, event_id)

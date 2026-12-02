@@ -317,3 +317,37 @@ def test_contact_wish_without_email_is_not_handed(client):
     assert len(queue) == len([o for o in orphan])
     handed = {h["participant_id"] for h in _handoffs(client)}
     assert None not in handed
+
+
+# ---------------------------------------------------------------- 다시 판정해도 사람이 넘긴 표시 유지 · 인계 누락 (FR-143)
+def test_rebuild_keeps_manual_handover_marks(client):
+    from app.modules.sales import leads
+    from sqlalchemy import create_engine
+    manual = [h for h in _handoffs(client) if h["lead_types"][0] == "매니저 판단"]
+    taken = [h for h in _handoffs(client) if (h["basis"] or [""])[0].startswith("영업팀이 맡음")]
+    assert manual and taken
+    eng = create_engine(TEST_URL)
+    leads.auto_handoff(eng, "E01")
+    eng.dispose()
+    after = {h["id"]: h for h in _handoffs(client)}
+    for h in manual:
+        assert after[h["id"]]["lead_types"][0] == "매니저 판단" and after[h["id"]]["basis"][0] == h["basis"][0]
+        assert after[h["id"]]["due_date"] == h["due_date"]
+    for h in taken:
+        assert after[h["id"]]["basis"][0] == h["basis"][0]
+
+
+def test_missing_handoffs_is_empty_after_auto_handoff(client):
+    assert client.get("/api/sales/missing", headers=H["sales"]).status_code == 403
+    assert client.get("/api/sales/missing", params={"event_id": "E01"}, headers=H["ops"]).json() == []
+
+
+def test_keep_handover_unit():
+    from types import SimpleNamespace
+    from app.rules import lead_rules
+    h = SimpleNamespace(lead_types=["매니저 판단", "재참석"], priority="5순위", due_date=date(2026, 10, 2),
+                        packet={"인계 근거": ["매니저 판단 (ops.lee): 예산 질문", "실제 참석 2회"]})
+    dec = _eval(survey={"contact_requested": True})                       # 나중에 설문 연락 희망이 들어옴
+    lead_rules.keep_handover(h, dec)
+    assert dec.lead_types == ["매니저 판단", "연락 희망"] and dec.priority == "2순위"
+    assert dec.reasons[0] == "매니저 판단 (ops.lee): 예산 질문" and dec.due_date == date(2026, 10, 2)
