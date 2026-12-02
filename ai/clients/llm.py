@@ -76,17 +76,23 @@ class LLMClient:
         """도구 호출을 강제해 JSON 결과를 받는다. 실패하면 None (개인정보는 로그에 남기지 않음, NFR-010)."""
         if not self._client:
             return None
-        try:
-            if self.provider == "openai":
-                return self._call_openai(system, user, tool, max_tokens)
-            return self._call_anthropic(system, user, tool, max_tokens)
-        except Exception as e:  # noqa: BLE001 - 외부 API 오류는 모두 규칙 결과로 대체
-            log.warning("LLM 호출 실패: %s", type(e).__name__)
+        for deterministic in (True, False):      # 온도 0 으로 같은 입력 → 같은 판단. 모델이 거부하면 기본값으로 재시도
+            try:
+                if self.provider == "openai":
+                    return self._call_openai(system, user, tool, max_tokens, deterministic)
+                return self._call_anthropic(system, user, tool, max_tokens, deterministic)
+            except Exception as e:  # noqa: BLE001 - 외부 API 오류는 모두 규칙 결과로 대체
+                if deterministic and "temperature" in str(e).lower():
+                    continue
+                log.warning("LLM 호출 실패: %s", type(e).__name__)
+                break
         return None
 
-    def _call_anthropic(self, system: str, user: str, tool: dict[str, Any], max_tokens: int) -> Optional[dict]:
+    def _call_anthropic(self, system: str, user: str, tool: dict[str, Any], max_tokens: int,
+                        deterministic: bool = True) -> Optional[dict]:
+        extra = {"temperature": 0} if deterministic else {}
         resp = self._client.messages.create(
-            model=self.model, max_tokens=max_tokens, system=system,
+            model=self.model, max_tokens=max_tokens, system=system, **extra,
             tools=[tool], tool_choice={"type": "tool", "name": tool["name"]},
             messages=[{"role": "user", "content": user}],
         )
@@ -95,7 +101,8 @@ class LLMClient:
                 return dict(block.input)
         return None
 
-    def _call_openai(self, system: str, user: str, tool: dict[str, Any], max_tokens: int) -> Optional[dict]:
+    def _call_openai(self, system: str, user: str, tool: dict[str, Any], max_tokens: int,
+                     deterministic: bool = True) -> Optional[dict]:
         fn = {
             "type": "function",
             "function": {
@@ -105,7 +112,7 @@ class LLMClient:
             },
         }
         resp = self._client.chat.completions.create(
-            model=self.model, max_completion_tokens=max_tokens,
+            model=self.model, max_completion_tokens=max_tokens, **({"temperature": 0} if deterministic else {}),
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             tools=[fn], tool_choice={"type": "function", "function": {"name": tool["name"]}},
         )

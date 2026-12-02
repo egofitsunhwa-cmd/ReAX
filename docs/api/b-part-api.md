@@ -77,6 +77,41 @@ python -m evaluation.evaluators.eval_interest
 - **LLM 결과 재사용**: 같은 입력(모델·프롬프트·질문)은 `llm_analysis_cache` 에서 가져와 다시 호출하지 않는다 (비용 절감, 결과 흔들림 방지).
 - 끄려면 `REAX_AUTO_ANALYZE=0`. 수동으로는 `POST /api/interest-profiles/run?event_id=E07` 처럼 호출한다.
 
+### 요구사항 FR-043~051 구현 현황 (관심사 수정·글 추천)
+
+| FR | 구현 |
+|---|---|
+| 043 관심사 수정 | `PATCH /api/interests/{pid}/{event}` 로 수정하면 수정 이력을 남기고 추천 글을 다시 계산한다. **누적 프로필에도 반영**되어 수정한 관심사가 핵심 관심사(`manually_set`, `edited_by`, `edit_note`)가 되며 AI 분류와 근거는 보존된다. 재분석해도 수정은 유지된다 |
+| 044 발행 글 검색 | `GET /api/content/articles?q&topic&audience&channel&date_from&date_to` |
+| 045 메타데이터 | 제목·주제·대상 독자·발행일·링크·채널 + `status`(`active`/`needs_check`). 등록은 `POST /api/content/articles` |
+| 046 관심사 기반 | 대표 관심사와 같은 주제이고 발송 기준일 이전에 발행된 글만 후보. **발행 글은 제목만 있어** 제목 유사도로 후보를 고르고, 애매하면 에이전트가 판단한다. 제목에 질문의 대상과 답의 종류가 드러날 때만 "글로 안내 가능"으로 본다 (보수적) |
+| 047 대상 독자 | 직함 → 대상 독자가 같은 글에 가산점 (규칙 점수 0.2) |
+| 048 질문 기반 | 질문-제목 유사도(0.75)가 가장 큰 가중치. 유사도가 애매하거나 낮으면 에이전트가 후보 글을 보고 판단 |
+| 049 추천 근거 | `recommendation.reason` (관심사 일치·유사도·대상 독자·발행일 또는 에이전트 판단 사유) |
+| 050 관련 글 부재 | 주제에 글이 없거나, 에이전트가 후보 중 질문과 관련된 글이 없다고 판단하면 **추천하지 않음** (`article_id: null`, 담당자 답변 필요). 에이전트를 쓸 수 없을 때만 같은 주제 글을 참고용으로 남기고 확인 상태로 둔다 |
+| 051 미충족 관심사 | `GET /api/interests/unmet` — 아래 참고 |
+
+**담당자 필요 항목은 항상 남긴다**: 질문에 답하는 글이 없거나 제목만으로 판단할 수 없으면 추천을 비우더라도 결과를 숨기지 않고 `answer_status: 담당자 답변 필요`와 함께 `needs_review: true`, `review_reasons: ["담당자 답변 필요: …"]` 로 남긴다 → `GET /api/interests?needs_review=true` 로 조회.
+- 담당자가 관심사 주제를 고쳐도 질문의 답이 생긴 것은 아니므로 계속 남는다. **답변을 승인**(`POST /api/answers/{id}/approve`)하면 같은 질문의 항목이 내려간다 (응답의 `resolved_interests`).
+- 누적 프로필: 답변이 필요한 질문이 있으면 `requires_review: true`, `needs_answer_events` 에 행사를 표시한다. LLM 실패로 이전 결과를 유지할 때도 "재분석 필요"로 표시한다.
+- `GET /api/interest-profiles/pending` — 분석이 필요한데 안 된 참가자(`no_profile` / `stale` / `llm_failed`). 자동 분석이 실패하거나 서버가 중간에 종료돼도 여기에 남는다.
+
+**판단의 일관성**: 글이 질문에 답하는지는 질문과 후보 글만으로 정한다 (직함·설문·행사 유형은 LLM에 보내지 않음). 같은 질문은 누구에게나 같은 판단이 나오고 LLM 결과는 캐시를 공유한다. 호출 온도는 0.
+
+`GET /api/interests/unmet` 응답 (콘텐츠 기획용):
+```jsonc
+{
+  "답하는 글이 없는 질문": [{"question": "어느 부서부터 시작하는 것이 좋을까요?", "topic": "AI 도입 우선순위",
+                          "participants": 13, "events": ["E01", "E04"],
+                          "related_article": {"article_id": "A12", "title": "부서장 인터뷰에서 꼭 물어야 할 질문"}, "reason": "…"}],
+  "주제별 미충족 질문 수": [["개발자 채용 평가", 20], ["AI 도입 우선순위", 17]],
+  "추천 글 없는 관심사": [["임직원 AI 역량 진단", 5]],      // 관련 글을 찾지 못해 추천하지 않은 건수
+  "발행 글이 없는 주제": [],
+  "새 주제 제안": [], "분류하지 못한 참가자(예시)": []
+}
+```
+담당자가 답변을 승인한 질문(`POST /api/answers/{id}/approve`)은 "글로 안내 가능"이 되어 이 목록에서 빠진다.
+
 ### 요구사항 FR-036~042 구현 현황
 
 | FR | 구현 |

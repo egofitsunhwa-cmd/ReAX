@@ -179,3 +179,86 @@ def test_attendance_frequency_breaks_ties_among_inferred():
     p = build_profile(recs, agent())
     inferred = [e for e in p.interests if e.evidence_type == "inferred"]
     assert inferred[0].topic == "현업 부서 자동화" and inferred[0].related_event_attended == 2
+
+
+# ---- FR-050 관련 글 없으면 추천하지 않음 · FR-043 담당자 수정 반영 ------------------------------------------------
+NO_MATCH_Q = "보안 규정이 있는데 임원 승인 절차는 어떻게 하나요"       # 주제는 보안·규정이지만 제목과 유사도 0.06
+
+
+def test_no_related_article_means_no_recommendation_when_agent_agrees():
+    llm = FakeLLM({"topics": [], "needs_human_answer": True, "best_article_id": None, "reason": "승인 절차를 다룬 글 없음"})
+    r = agent(llm).run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))
+    assert r.primary_topic == "생성형 AI 보안·규정"
+    assert r.recommendation.article_id is None and r.recommendation.answer_status == "담당자 답변 필요"
+    assert "추천하지 않음" in r.recommendation.reason and llm.calls == 1
+
+
+def test_without_agent_topic_article_is_kept_as_reference_but_flagged():
+    r = agent(DownLLM()).run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))
+    assert r.recommendation.article_id and r.recommendation.answer_status == "담당자 답변 필요"
+    assert "질문에 직접 답하는 글이 없음" in r.recommendation.reason
+
+
+def test_agent_picks_article_when_related():
+    a = agent(FakeLLM())
+    cand = next(x for x in a.articles if x.topic == "생성형 AI 보안·규정")
+    a.llm = FakeLLM({"topics": [], "needs_human_answer": True, "best_article_id": cand.article_id, "reason": "관련 있음"})
+    r = a.run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))
+    assert r.recommendation.article_id and r.recommendation.reason.startswith("에이전트 판단")
+
+
+def test_manual_edit_becomes_primary_and_keeps_ai_evidence():
+    from ai.agents.profile_builder import apply_manual_edit
+    a = agent()
+    p = build_profile(design_case(), a)
+    assert p.interests[0].interest_id == "INT-07"
+    p = apply_manual_edit(p, a.ref, "AI 전환 로드맵", "ops.lee", "상담에서 확인")
+    top = p.interests[0]
+    assert (top.interest_id, top.role, top.manually_set, top.edited_by) == ("INT-02", "primary", True, "ops.lee")
+    old = next(e for e in p.interests if e.interest_id == "INT-07")
+    assert old.role == "secondary" and old.evidence and not old.manually_set      # AI 분류 근거는 보존
+    assert sum(e.role == "primary" for e in p.interests) == 1
+
+
+def test_same_question_gets_same_judgement_regardless_of_person():
+    """추천 글 판단은 질문과 후보 글만으로 정한다 — 직함·설문이 달라도 같은 판단, LLM 은 한 번만 호출."""
+    prompts = []
+
+    class Spy(FakeLLM):
+        def call_tool(self, system, user, tool, max_tokens=800):
+            prompts.append(user)
+            return super().call_tool(system, user, tool, max_tokens)
+
+    a = agent(Spy({"topics": [], "needs_human_answer": True, "best_article_id": None, "reason": "관련 글 없음"}))
+    a.llm_cache = {}
+    s = SurveyAnswer(response_id="S9", desired_topic="AI 도입 우선순위", adoption_intent="yes")
+    r1 = a.run(rec("E01", date(2026, 7, 9), NO_MATCH_Q, pid="P1"))
+    r2 = a.run(ParticipantContext(**{**rec("E02", date(2026, 7, 23), NO_MATCH_Q, pid="P2").model_dump(),
+                                     "job_title": "대표", "survey": s}))
+    assert len(prompts) == 1                                                   # 두 번째는 캐시
+    assert "직함: 없음" in prompts[0] and "설문 Q5(듣고 싶은 주제): 없음" in prompts[0]
+    assert r1.recommendation.article_id == r2.recommendation.article_id is None
+    assert r1.recommendation.answer_status == r2.recommendation.answer_status
+
+
+def test_answer_needed_is_always_flagged_for_staff():
+    """추천을 비우거나 확인이 필요해도 결과를 숨기지 않고 needs_review 와 사유로 남긴다."""
+    llm = FakeLLM({"topics": [], "needs_human_answer": True, "best_article_id": None, "reason": "승인 절차를 다룬 글 없음"})
+    r = agent(llm).run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))
+    assert r.recommendation.answer_status == "담당자 답변 필요" and r.recommendation.article_id is None
+    assert r.needs_review and any(x.startswith("담당자 답변 필요: 관련 발행 글이 없어") for x in r.review_reasons)
+    r2 = agent(DownLLM()).run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))              # LLM 없이도 남는다
+    assert r2.needs_review and any(x.startswith("담당자 답변 필요") for x in r2.review_reasons)
+    p = build_profile([rec("E01", date(2026, 7, 9), NO_MATCH_Q)], agent(llm))
+    assert p.needs_answer_events == ["E01"] and p.requires_review
+
+
+def test_approved_answer_without_topic_still_resolves_for_new_applicants():
+    """담당자가 승인한 질문은 주제가 비어 있어도 새 신청자에게 '답변 있음'이고 담당자 필요 항목으로 다시 올라오지 않는다."""
+    from ai.context.reference import normalize_text
+    llm = FakeLLM({"topics": [], "needs_human_answer": True, "best_article_id": None, "reason": "x"})
+    a = agent(llm)
+    a.approved_questions = {normalize_text(NO_MATCH_Q)}
+    r = a.run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))
+    assert r.recommendation.answer_status == "글로 안내 가능" and not r.needs_review and llm.calls == 0
+    assert "승인한 답변" in r.recommendation.reason

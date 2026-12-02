@@ -24,7 +24,7 @@ from ai.agents.rule_extractor import (QUESTION_CONFIDENT, adoption_signal, tags_
                                       tags_from_survey, tags_from_title)
 from ai.clients.llm import LLMClient
 from ai.context.reference import Reference, normalize_text
-from ai.retrieval.content_matcher import GRAY_NOTE, candidates, recommend
+from ai.retrieval.content_matcher import GRAY_NOTE, NO_DIRECT_NOTE, candidates, recommend
 from ai.schemas.interest import (SOURCE_PRIORITY, UNCLASSIFIED, Article, InterestResult, InterestTag,
                                  ParticipantContext, Recommendation)
 from ai.validators.interest_validator import validate
@@ -64,7 +64,8 @@ def _load_prompt() -> tuple[str, str]:
 
 class InterestAgent:
     def __init__(self, ref: Reference, articles: list[Article], send_date: date, llm: Optional[LLMClient] = None,
-                 llm_cache: Optional[MutableMapping[str, dict]] = None):
+                 llm_cache: Optional[MutableMapping[str, dict]] = None, approved_questions: Optional[set[str]] = None):
+        self.approved_questions = approved_questions or set()   # 담당자가 답변을 승인한 질문(정규화). 주제 유무와 상관없이 '답변 있음'
         self.llm_cache = llm_cache        # 같은 입력의 LLM 결과 재사용 (비용·결과 흔들림 방지)
         self.ref = ref
         self.articles = articles
@@ -141,43 +142,61 @@ class InterestAgent:
 
         # 2) 규칙이 자신 없을 때만 에이전트
         low_q = bool(q and not cached and q_score < QUESTION_CONFIDENT)
-        gray = bool(q and not cached and GRAY_NOTE in rec.reason)
-        llm_out, llm_failed = None, False
-        if low_q or unknown_title or gray:
-            cands = candidates(q, primary, self.articles, self.send_date, all_topics=low_q) if q else []
-            llm_out = self._ask_llm(ctx, cands)
+        no_direct = bool(q and not cached and NO_DIRECT_NOTE in rec.reason)   # 유사도 매우 낮음 → 관련 글이 있는지 에이전트가 판단 (FR-050)
+        approved = bool(q and normalize_text(q) in self.approved_questions)
+        gray = bool(q and not cached and not approved and (GRAY_NOTE in rec.reason or no_direct))
+        llm_out, title_out, llm_failed, cands = None, None, False, []
+
+        # 2-a) 사전 질문: 분류가 애매하거나 추천 글이 질문에 답하는지 애매할 때만 에이전트.
+        #      질문과 후보 글만 보낸다 (직함·설문·행사 유형 제외) → 같은 질문은 누구에게나 같은 판단, 캐시 공유.
+        if low_q or gray:
+            cands = candidates(q, primary, self.articles, self.send_date, all_topics=low_q)
+            llm_out = self._ask_llm(ctx.model_copy(update={"job_title": None, "survey": None, "event_type": "미상"}), cands)
             if llm_out:
                 engine = "rules+llm"
                 if low_q:
                     q_tags = [InterestTag(topic=i["topic"], source="pre_question", evidence=i.get("evidence") or q,
                                           confidence=float(i.get("confidence", 0.5)), inferred=True)
                               for i in llm_out.get("topics", [])[:2] if i.get("topic") in self.ref.topics]
-                if unknown_title and llm_out.get("title_audience") in set(self.ref.title_audience.values()):
-                    aud = llm_out["title_audience"]
-                    t_tags = [InterestTag(topic=t, source="job_title", evidence=f"{ctx.job_title} → {aud} (에이전트 제안)",
-                                          confidence=round(0.4 * share + 0.1, 3), inferred=True)
-                              for t, share in self.ref.audience_topics.get(aud, [])[:2]]
-                    review.append(f"새 직함 '{ctx.job_title}' → '{aud}' 매핑 확인 필요")
                 ordered = self._merge(q_tags + t_tags + other)
                 primary = ordered[0].topic if ordered else UNCLASSIFIED
                 rec = recommend(ctx, primary, self.articles, self.ref, self.send_date)
-                best = next((a for a in cands if a.article_id == llm_out.get("best_article_id")), None)
-                if best and q:
+                best = next((x for x in cands if x.article_id == llm_out.get("best_article_id")), None)
+                if best:
                     status = "담당자 답변 필요" if llm_out.get("needs_human_answer") else "글로 안내 가능"
                     rec = Recommendation(article_id=best.article_id, title=best.title, url=best.url, topic=best.topic,
                                          reason=f"에이전트 판단: {llm_out.get('reason', '')}".strip(), score=rec.score,
                                          answer_status=status)
-                elif q and llm_out.get("needs_human_answer"):
+                elif not llm_out.get("best_article_id"):
+                    # FR-050: 에이전트가 후보 중 질문과 관련된 글이 하나도 없다고 판단하면 추천하지 않고 미충족 관심사로 남긴다
+                    #         (대상 독자에 따라 규칙이 고른 글이 달라도 같은 질문은 같은 결론)
+                    rec = Recommendation(topic=primary if primary != UNCLASSIFIED else None, score=rec.score,
+                                         reason=f"에이전트 판단: 질문과 관련된 발행 글 없음 → 추천하지 않음 ({llm_out.get('reason', '')})".strip(),
+                                         answer_status="담당자 답변 필요")
+                elif llm_out.get("needs_human_answer"):
                     rec = rec.model_copy(update={"answer_status": "담당자 답변 필요"})
-                new_topic = llm_out.get("new_topic_suggestion")
             else:
                 llm_failed = True
                 if low_q:
                     review.append("사전 질문 분류 신뢰도 낮음 → 담당자 확인" + ("" if self.llm and self.llm.available else " (LLM 미사용)"))
-                if unknown_title:
-                    review.append(f"직함 '{ctx.job_title}'이 직함 사전에 없음 → 매핑 추가 필요")
                 if gray:
                     review.append("추천 글이 질문에 답하는지 확인 필요")
+
+        # 2-b) 직함 사전에 없는 새 직함: 질문 없이 직함만 보내 대상 독자를 제안받는다
+        if unknown_title:
+            title_out = self._ask_llm(ctx.model_copy(update={"pre_event_question": None, "survey": None}), [])
+            aud = (title_out or {}).get("title_audience")
+            if aud in set(self.ref.title_audience.values()):
+                engine = "rules+llm"
+                t_tags = [InterestTag(topic=t, source="job_title", evidence=f"{ctx.job_title} → {aud} (에이전트 제안)",
+                                      confidence=round(0.4 * share + 0.1, 3), inferred=True)
+                          for t, share in self.ref.audience_topics.get(aud, [])[:2]]
+                review.append(f"새 직함 '{ctx.job_title}' → '{aud}' 매핑 확인 필요")
+                ordered = self._merge(q_tags + t_tags + other)
+                primary = ordered[0].topic if ordered else UNCLASSIFIED
+            else:
+                llm_failed = llm_failed or not title_out
+                review.append(f"직함 '{ctx.job_title}'이 직함 사전에 없음 → 매핑 추가 필요")
         new_topic = llm_out.get("new_topic_suggestion") if llm_out else None
 
         # 2-1) 설문 Q5 자유 서술: 사전 주제와 맞지 않으면 질문·직함을 가린 채 따로 LLM 분류 (FR-037)
@@ -201,6 +220,10 @@ class InterestAgent:
                 review.append("설문 Q5 자유 서술을 분류하지 못함 → 담당자 확인" + ("" if self.llm and self.llm.available else " (LLM 미사용)"))
         if q and not any(t.source in ("pre_question", "known_question") for t in ordered):
             review.append("사전 질문의 관심사를 정하지 못함 (질문 외 근거로 대표 관심사 결정)")
+
+        if approved and rec.answer_status == "담당자 답변 필요":
+            # 담당자가 이미 답변을 승인한 질문은 새 신청자에게도 '답변 있음' (FR-195). 담당자 필요 항목으로 다시 올리지 않는다
+            rec = rec.model_copy(update={"answer_status": "글로 안내 가능", "reason": "담당자가 승인한 답변 사용 (답변 모음)"})
 
         # 3) 도입 의도 (리드 판정은 C의 rules)
         adoption = adoption_signal(ctx, self.ref)

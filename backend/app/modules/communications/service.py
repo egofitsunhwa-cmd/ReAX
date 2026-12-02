@@ -295,4 +295,6 @@ def approve_answer(db: Session, src: ParticipantView, a: AnswerEntry, approver: 
         if ctx and normalize_text(ctx.pre_event_question or "") == a.question_norm and not d.edited_by:
             regenerate(db, src, d, f"{approver} (답변 승인)")
             refreshed += 1
-    return {"answer_id": a.id, "status": a.status, "refreshed_drafts": refreshed}
+    from app.modules.content.service import resolve_answered
+    resolved = resolve_answered(db, a.question_norm, a.article_id)        # 관심사 화면의 '담당자 답변 필요' 항목도 내린다
+    return {"answer_id": a.id, "status": a.status, "refreshed_drafts": refreshed, "resolved_interests": resolved}

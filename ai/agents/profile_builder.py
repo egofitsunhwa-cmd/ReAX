@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
+from typing import Optional
 
 from ai.agents.interest_agent import InterestAgent
 from ai.context.reference import Reference, normalize_text
@@ -32,6 +33,27 @@ def _specificity(quotes: list[str], ref: Reference) -> str:
         return "unknown"
     text = normalize_text(" ".join(quotes))
     return "specific" if any(normalize_text(m) in text for m in ref.specificity_markers) else "general"
+
+
+def apply_manual_edit(profile: InterestProfile, ref: Reference, topic: str, editor: str,
+                      note: Optional[str] = None) -> InterestProfile:
+    """담당자가 정한 관심사를 핵심 관심사로 올린다 (FR-043). AI 분류와 근거는 지우지 않고 그대로 둔다.
+    재분석을 해도 담당자 수정은 유지된다."""
+    if topic not in ref.topics:
+        return profile
+    entry = next((e for e in profile.interests if e.topic == topic), None)
+    if entry is None:
+        entry = InterestEntry(interest_id=_topic_id(ref, topic), topic=topic, role="primary", evidence_type="explicit")
+        profile.interests.append(entry)
+    entry.manually_set, entry.edited_by, entry.edit_note = True, editor, note
+    entry.evidence_type = "explicit"
+    entry.requires_review, entry.review_reasons = False, []
+    for e in profile.interests:
+        e.role = "primary" if e is entry else "secondary"
+    profile.interests.sort(key=lambda e: e.role != "primary")
+    profile.review_reasons = [r for r in profile.review_reasons if r != "확정된 관심사 없음"]
+    profile.requires_review = bool(profile.review_reasons) or any(e.requires_review for e in profile.interests)
+    return profile
 
 
 ANALYSIS_VERSION = "1"   # 분석 규칙·프롬프트가 바뀌면 올려서 저장된 프로필을 다시 분석하게 한다
@@ -141,6 +163,10 @@ def build_profile(records: list[ParticipantContext], agent: InterestAgent) -> In
         review.append("확정된 관심사 없음")
     if unresolved:
         review.append(f"분류하지 못한 질문 {len(unresolved)}건")
+    needs_answer = sorted(ev for ev, r in results.items()
+                          if r.recommendation.answer_status == "담당자 답변 필요" and any(t.source in DIRECT_SOURCES for t in r.tags))
+    if needs_answer:
+        review.append(f"담당자 답변이 필요한 질문 {len(needs_answer)}건 ({', '.join(needs_answer)})")
 
     attended = sum(1 for r in records if r.attended is True)
     last_survey = next((r for r in reversed(records) if r.survey and r.survey.adoption_intent), None)
@@ -161,5 +187,5 @@ def build_profile(records: list[ParticipantContext], agent: InterestAgent) -> In
         contact_requested=ContactRequest(
             requested=last_contact.survey.contact_requested, source_event_id=last_contact.event_id,
             record_id=last_contact.survey.response_id) if last_contact else ContactRequest(),
-        engines=engines, llm_failed=llm_failed, requires_review=bool(review) or any(e.requires_review for e in entries),
+        engines=engines, needs_answer_events=needs_answer, llm_failed=llm_failed, requires_review=bool(review) or any(e.requires_review for e in entries),
         review_reasons=review)
