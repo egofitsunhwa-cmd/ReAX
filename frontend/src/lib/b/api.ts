@@ -1,18 +1,11 @@
 // B 파트(관심사·콘텐츠·메일 초안) API 호출. 서버에서만 호출합니다. 브라우저는 백엔드에 직접 접속하지 않습니다.
-// 모든 호출에 권한 헤더(X-Role, X-User)를 붙입니다. 서버 함수가 직접 POST로도 호출될 수 있으므로
+// 모든 호출에 로그인 토큰(Authorization: Bearer)을 붙입니다. 서버 함수가 직접 POST로도 호출될 수 있으므로
 // 호출하는 쪽(서버 액션)에서 getRole() 로 권한을 읽고, 최종 검증은 백엔드가 합니다.
 import { connection } from "next/server";
 
-import type { Role } from "./role";
-import { getRole } from "./role-server";
+import { getToken } from "./role-server";
 
 const API_URL = process.env.REAX_API_URL ?? "http://127.0.0.1:8000";
-const ACTOR: Record<Role, string> = {
-  head: "web.head",
-  ops: "web.ops",
-  sales: "web.sales",
-};
-
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -49,15 +42,15 @@ export async function bFetch<T>(
   opts: { method?: string; params?: Params; body?: unknown } = {},
 ): Promise<T> {
   await connection(); // 빌드 시점이 아니라 요청할 때마다 조회합니다.
-  const role = await getRole();
+  const token = await getToken();
+  if (!token) throw new ApiError(401, "로그인이 필요합니다.");
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}${query(opts.params)}`, {
       method: opts.method ?? "GET",
       cache: "no-store",
       headers: {
-        "X-Role": role,
-        "X-User": ACTOR[role],
+        Authorization: `Bearer ${token}`,
         ...(opts.body !== undefined
           ? { "Content-Type": "application/json" }
           : {}),
@@ -76,6 +69,7 @@ export async function bFetch<T>(
 /** 화면에 보여 줄 오류 문장. 서버 액션 결과로 클라이언트에 그대로 전달합니다. */
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
+    if (e.status === 401) return "로그인이 만료되었습니다. 다시 로그인해 주세요.";
     if (e.status === 403)
       return "이 권한으로는 볼 수 없는 정보입니다. 본부장 또는 운영 매니저 권한으로 전환해 주세요.";
     return e.message;
