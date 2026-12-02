@@ -118,10 +118,14 @@ def build_agent(db: Session, send_date: Optional[date] = None) -> InterestAgent:
     ref = load_reference()
     ref.known_path = None                       # 파일이 아니라 DB(답변 모음)가 원본
     ref.known_questions = {}
-    for a in db.scalars(select(AnswerEntry).where(AnswerEntry.status == "approved", AnswerEntry.topic.is_not(None))):
-        ref.known_questions[a.question_norm] = {"topic": a.topic, "article_id": a.article_id,
-                                                "answer_status": "글로 안내 가능"}
-    return InterestAgent(ref, active_ai_articles(db), send_date or as_of(), llm=LLMClient(), llm_cache=DbLLMCache(db))
+    approved: set[str] = set()
+    for a in db.scalars(select(AnswerEntry).where(AnswerEntry.status == "approved")):
+        approved.add(a.question_norm)
+        if a.topic:                          # 주제까지 정해진 답변은 확인 캐시로도 쓴다 (분류·추천 글 재사용)
+            ref.known_questions[a.question_norm] = {"topic": a.topic, "article_id": a.article_id,
+                                                    "answer_status": "글로 안내 가능"}
+    return InterestAgent(ref, active_ai_articles(db), send_date or as_of(), llm=LLMClient(), llm_cache=DbLLMCache(db),
+                         approved_questions=approved)
 
 
 def run_interests(db: Session, src: ParticipantView, event_id: Optional[str] = None,

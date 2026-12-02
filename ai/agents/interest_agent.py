@@ -64,7 +64,8 @@ def _load_prompt() -> tuple[str, str]:
 
 class InterestAgent:
     def __init__(self, ref: Reference, articles: list[Article], send_date: date, llm: Optional[LLMClient] = None,
-                 llm_cache: Optional[MutableMapping[str, dict]] = None):
+                 llm_cache: Optional[MutableMapping[str, dict]] = None, approved_questions: Optional[set[str]] = None):
+        self.approved_questions = approved_questions or set()   # 담당자가 답변을 승인한 질문(정규화). 주제 유무와 상관없이 '답변 있음'
         self.llm_cache = llm_cache        # 같은 입력의 LLM 결과 재사용 (비용·결과 흔들림 방지)
         self.ref = ref
         self.articles = articles
@@ -142,7 +143,8 @@ class InterestAgent:
         # 2) 규칙이 자신 없을 때만 에이전트
         low_q = bool(q and not cached and q_score < QUESTION_CONFIDENT)
         no_direct = bool(q and not cached and NO_DIRECT_NOTE in rec.reason)   # 유사도 매우 낮음 → 관련 글이 있는지 에이전트가 판단 (FR-050)
-        gray = bool(q and not cached and (GRAY_NOTE in rec.reason or no_direct))
+        approved = bool(q and normalize_text(q) in self.approved_questions)
+        gray = bool(q and not cached and not approved and (GRAY_NOTE in rec.reason or no_direct))
         llm_out, title_out, llm_failed, cands = None, None, False, []
 
         # 2-a) 사전 질문: 분류가 애매하거나 추천 글이 질문에 답하는지 애매할 때만 에이전트.
@@ -218,6 +220,10 @@ class InterestAgent:
                 review.append("설문 Q5 자유 서술을 분류하지 못함 → 담당자 확인" + ("" if self.llm and self.llm.available else " (LLM 미사용)"))
         if q and not any(t.source in ("pre_question", "known_question") for t in ordered):
             review.append("사전 질문의 관심사를 정하지 못함 (질문 외 근거로 대표 관심사 결정)")
+
+        if approved and rec.answer_status == "담당자 답변 필요":
+            # 담당자가 이미 답변을 승인한 질문은 새 신청자에게도 '답변 있음' (FR-195). 담당자 필요 항목으로 다시 올리지 않는다
+            rec = rec.model_copy(update={"answer_status": "글로 안내 가능", "reason": "담당자가 승인한 답변 사용 (답변 모음)"})
 
         # 3) 도입 의도 (리드 판정은 C의 rules)
         adoption = adoption_signal(ctx, self.ref)

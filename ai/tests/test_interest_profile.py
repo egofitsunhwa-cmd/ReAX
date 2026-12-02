@@ -251,3 +251,14 @@ def test_answer_needed_is_always_flagged_for_staff():
     assert r2.needs_review and any(x.startswith("담당자 답변 필요") for x in r2.review_reasons)
     p = build_profile([rec("E01", date(2026, 7, 9), NO_MATCH_Q)], agent(llm))
     assert p.needs_answer_events == ["E01"] and p.requires_review
+
+
+def test_approved_answer_without_topic_still_resolves_for_new_applicants():
+    """담당자가 승인한 질문은 주제가 비어 있어도 새 신청자에게 '답변 있음'이고 담당자 필요 항목으로 다시 올라오지 않는다."""
+    from ai.context.reference import normalize_text
+    llm = FakeLLM({"topics": [], "needs_human_answer": True, "best_article_id": None, "reason": "x"})
+    a = agent(llm)
+    a.approved_questions = {normalize_text(NO_MATCH_Q)}
+    r = a.run(rec("E01", date(2026, 7, 9), NO_MATCH_Q))
+    assert r.recommendation.answer_status == "글로 안내 가능" and not r.needs_review and llm.calls == 0
+    assert "승인한 답변" in r.recommendation.reason
