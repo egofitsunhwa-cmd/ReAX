@@ -56,11 +56,18 @@ export function maskEmail(email: string) {
   return at < 1 ? "***" : `${email[0]}***${email.slice(at)}`;
 }
 
+/**
+ * 동일인 후보. 운영 매니저로 로그인했을 때만 볼 수 있는 보조 정보라, 권한이 없거나 서버가 거절해도
+ * 대시보드·참가자 화면 전체가 오류로 바뀌지 않도록 null(조회 불가)로 돌려줍니다.
+ */
 export async function getCandidates() {
   const token = await mergeToken();
-  return token
-    ? get<Candidate[]>("/api/participants/merge-candidates", token)
-    : Promise.resolve(null);
+  if (!token) return null;
+  try {
+    return await get<Candidate[]>("/api/participants/merge-candidates", token);
+  } catch {
+    return null;
+  }
 }
 
 export function getParticipants() {

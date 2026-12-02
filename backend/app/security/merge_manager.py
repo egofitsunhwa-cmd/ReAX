@@ -24,9 +24,11 @@ def require_merge_manager(
             raise HTTPException(status_code=403, detail="동일인 병합은 행사 운영 매니저만 할 수 있습니다.")
     expected = os.environ.get("REAX_LOCAL_MERGE_MANAGER_TOKEN", "")
     if not expected:
+        # 예전 방식의 로컬 토큰이 서버에 없는 것은 정상이다. 행사 운영 매니저로 로그인하면 된다.
         raise HTTPException(
-            status_code=503,
-            detail="동일인 병합을 위한 운영 매니저 인증이 설정되지 않았습니다.",
+            status_code=401,
+            detail="동일인 병합은 행사 운영 매니저로 로그인해야 합니다.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     if credentials is None or not compare_digest(
         credentials.credentials.encode(), expected.encode()
