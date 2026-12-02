@@ -4,8 +4,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { logout } from "@/app/login/actions";
+import { NotificationButton } from "@/components/notification-button";
 import { ROLE_LABEL } from "@/lib/b/role";
 import { getRole, getUserName } from "@/lib/b/role-server";
+import { pendingCriteriaRequests } from "@/lib/c/alerts";
 import { canSeeMenu } from "@/lib/c/role-access";
 
 /** href가 없는 메뉴는 화면이 아직 구현되지 않았습니다. */
@@ -30,6 +32,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
     items: [
       { label: "관심사·콘텐츠", href: "/interests" },
       { label: "메일 초안", href: "/drafts" },
+      { label: "답변 담당", href: "/answer-assignments" },
       { label: "승인 큐" },
       { label: "발송 일정" },
     ],
@@ -37,7 +40,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
   { section: "영업", items: [{ label: "영업 인계", href: "/sales" }] },
   {
     section: "설정",
-    items: [{ label: "연락 기준" }, { label: "사용자·권한", href: "/users" }],
+    items: [{ label: "연락 기준", href: "/contact-criteria" }, { label: "사용자·권한", href: "/users" }],
   },
 ];
 
@@ -124,15 +127,9 @@ function Topbar({ breadcrumb }: { breadcrumb: string }) {
         aria-label="전체 검색"
         className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
       />
-      <button
-        type="button"
-        className="flex items-center gap-1.5 rounded-lg border border-ds-line px-2.5 py-[7px] text-xs font-medium"
-      >
-        알림
-        <span className="rounded-full bg-ds-danger-500 px-1.5 py-px text-[11px] text-white">
-          3
-        </span>
-      </button>
+      <Suspense fallback={<NotificationButton pending={0} />}>
+        <TopbarAlerts />
+      </Suspense>
       <Link
         href="/field-notes"
         className="rounded-[10px] px-4 py-2 text-sm font-medium text-ds-brand-600"
@@ -208,6 +205,13 @@ async function SidebarUser() {
       <p className="text-xs text-ds-muted">{ROLE_LABEL[role]}</p>
     </div>
   );
+}
+
+// 본부장에게는 대기 중인 연락 기준 변경 요청 수(FR-105), 다른 역할은 시안의 고정 모양 그대로
+async function TopbarAlerts() {
+  const role = await getRole();
+  if (role !== "head") return <NotificationButton />;
+  return <NotificationButton pending={await pendingCriteriaRequests()} />;
 }
 
 /** 상단바 우측: 현재 역할과 로그아웃 */

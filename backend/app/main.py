@@ -25,6 +25,9 @@ from app.ingestion.survey_import import (
 )
 from app.modules.communications.router import router as comm_router
 from app.modules.communications.auto_send import start as start_auto_send
+from app.modules.consent.recheck import auto_recheck
+from app.modules.consent.install import install as install_consent_policy
+from app.modules.consent.router import recheck_router as consent_recheck_router, router as consent_router
 from app.modules.content.router import router as content_router
 from app.modules.content.service import auto_analyze, stored_interest_profile
 from app.modules.interactions.records import (
@@ -89,6 +92,7 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Set DATABASE_URL before starting the ReAx API.")
     engine = create_engine(database_url)
     app.state.db_engine = engine
+    install_consent_policy()                       # 내 영역(수신 동의 판단)을 김선화 코드 자리에 갈아 끼움. REAX_CONSENT_POLICY=legacy 면 건너뜀
     auto_send_task = start_auto_send(engine)      # 감사 메일 예약 자동 발송 (승인된 초안만, REAX_AUTO_SEND=0 으로 끔)
     try:
         yield
@@ -109,6 +113,8 @@ app.include_router(comm_router)
 app.include_router(sales_router)
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(consent_router)
+app.include_router(consent_recheck_router)
 Database = Annotated[Connection, Depends(get_connection)]
 
 
@@ -239,6 +245,8 @@ def upload_roster(
             counts = save_roster(conn, event_id, roster, filename, report=report)
             # 새 신청자의 관심사 분석은 응답 후 백그라운드에서 (실패해도 업로드는 성공)
             background.add_task(auto_analyze, request.app.state.db_engine, event_id)
+            # 명단을 다시 올리면 사유가 풀린 사람의 초안을 자동으로 만든다 (FR-106 ③)
+            background.add_task(auto_recheck, request.app.state.db_engine, event_id)
             return {**counts, "event": event_summary(conn, event_id)}
     except RosterValidationError as exc:
         raise HTTPException(
@@ -268,6 +276,7 @@ def upload_surveys(
         )
         # 새 설문이 연결된 사람의 관심사를 백그라운드에서 다시 분석 (입력이 같은 사람은 건너뜀)
         background.add_task(auto_analyze, request.app.state.db_engine, None)
+        background.add_task(auto_recheck, request.app.state.db_engine, None)   # FR-106 ③
         return result
     except SurveyValidationError as exc:
         raise HTTPException(
