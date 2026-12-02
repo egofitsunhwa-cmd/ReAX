@@ -32,6 +32,8 @@
 | `POST /api/contact-criteria/change-requests/{id}/apply` · `/reject` `{note}` | 본부장 | 요청 적용·반려 |
 | `GET /api/contact-criteria/history?key=` | 본부장·매니저 | 변경 이력 |
 
+상단바 알림(FR-105): 본부장 화면의 `알림` 버튼이 `GET /api/contact-criteria/change-requests?status=pending` 의 `pending_count` 를 보여 주고 연락 기준 화면으로 보낸다. 요청이 없으면 숫자를 숨기고, 본부장이 아닌 역할은 시안의 고정 모양 그대로다.
+
 항목: 수신 동의 규칙 8개(바꿀 수 있는 것은 `decliner_answer` 하나, 나머지는 정책 고정), 임원 직함 `exec_titles`, 바로 인계 기한 `handoff_due_days` (행사일 + 영업일, 처음 값 2, 1~5).
 다른 사람 요구사항 값(발송 시각·맞춤 연락 기한·업무 시간 등)은 여기서 다루지 않는다. 값은 바꾼 뒤 새로 만드는 초안부터 적용된다.
 읽는 입구: `consent.criteria.get_value(db, "exec_titles")` (DB 세션을 받는다). `applied: true` 는 영업 인계 규칙(sales-lead)이 읽는 `exec_titles`·`handoff_due_days`.
