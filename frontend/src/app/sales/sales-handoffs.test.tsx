@@ -14,7 +14,7 @@ const actions = vi.hoisted(() => ({
   requestSalesTeam: vi.fn(),
   takeCandidate: vi.fn(),
   handOver: vi.fn(),
-  fetchStatusHistory: vi.fn(),
+  fetchHandoffDetail: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
 
@@ -93,13 +93,35 @@ describe("영업 인계 화면", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("이미 영업팀에 넘어간 고객입니다");
   });
 
-  it("상태 이력을 연다 (FR-141)", async () => {
-    actions.fetchStatusHistory.mockResolvedValue(ok([
-      { from: "인계 대기", to: "견적 요청", note: null, follow_up_date: null, changed_by: "sales.park", changed_role: "sales", changed_at: "2026-10-02T10:00:00+09:00" },
-    ]));
+  it("상세에서 전달 묶음·연락 결과·상태 이력을 본다 (FR-138·141·144)", async () => {
+    actions.fetchHandoffDetail.mockResolvedValue(ok({
+      handoff: { ...handoff(2), packet: {
+        참가자: { 회사: "가상회사", 직함: "팀장" },
+        행사: { 행사명: "세미나 A", 개최일: "2026-09-10", "이전 참석": ["웨비나 D"] },
+        질문: "도입 비용은?", 답변: { 작성: "ops.lee", 내용: "견적서로 안내", "현장 답변": null },
+        "과거 연락": [{ source: "현장 메모", contacted_at: "2026-09-10", memo: "견적 요청" }],
+        "인계 근거": ["과거 연락: 견적 요청 (FR-127)"],
+      } },
+      results: [{ id: 1, outcome: "견적 요청", status_after: "견적 요청", contacted_at: "2026-10-02", recorded_by: "sales.park", recorded_at: "2026-10-02T10:00:00+09:00" }],
+      history: [{ from: "인계 대기", to: "견적 요청", note: null, follow_up_date: null, changed_by: "sales.park", changed_role: "sales", changed_at: "2026-10-02T10:00:00+09:00" }],
+    }));
     render(<SalesHandoffs data={data()} role="ops" />);
     const row = screen.getAllByRole("row").find((r) => r.textContent?.includes("참가자2"))!;
-    await userEvent.click(within(row).getByRole("button", { name: "이력" }));
-    expect(await screen.findByRole("dialog", { name: "참가자2 님 상태 이력" })).toHaveTextContent("인계 대기 → 견적 요청");
+    await userEvent.click(within(row).getByRole("button", { name: "상세" }));
+    const dialog = await screen.findByRole("dialog", { name: "참가자2 님 인계 상세" });
+    expect(dialog).toHaveTextContent("이번 포함 2회");
+    expect(dialog).toHaveTextContent("도입 비용은?");
+    expect(dialog).toHaveTextContent("견적 요청 → 견적 요청 · sales.park");
+    expect(dialog).toHaveTextContent("인계 대기 → 견적 요청");
+  });
+
+  it("참가자 상세에서 들어오면 넘기기 창이 바로 열린다 (매니저 판단)", () => {
+    render(<SalesHandoffs data={data()} role="ops" initialHandOver={lead(7, { name: "홍길동" })} />);
+    expect(screen.getByRole("dialog", { name: "홍길동 님을 영업팀에 넘기기" })).toBeInTheDocument();
+  });
+
+  it("영업팀이면 참가자 상세에서 들어와도 넘기기 창을 열지 않는다", () => {
+    render(<SalesHandoffs data={data()} role="sales" initialHandOver={lead(7)} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

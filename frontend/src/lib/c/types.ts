@@ -60,6 +60,39 @@ export interface StatusChange {
   changed_at: string;
 }
 
+/** FR-138·212 전달 묶음 (B의 build_packet). 키는 백엔드 그대로 */
+export interface Packet {
+  참가자?: { 이름?: string; 회사?: string; 직함?: string | null; 이메일?: string; "마케팅 수신 동의"?: boolean | null };
+  행사?: { event_id?: string; 행사명?: string; 개최일?: string; "이전 참석"?: string[] };
+  질문?: string | null;
+  답변?: { 작성?: string; 승인?: string | null; "현장 답변"?: string | null; 내용?: string } | null;
+  설문?: { "듣고 싶은 주제"?: string | null; "도움이 된 내용"?: string | null; "도입 검토"?: string | null; "연락 희망"?: boolean | null } | null;
+  관심사?: { 대표?: string; 근거?: string[] } | null;
+  "과거 연락"?: { source?: string; contacted_at?: string; method?: string; memo?: string; result?: string | null }[];
+  "인계 근거"?: string[];
+}
+
+/** GET /api/sales/handoffs/{id}/results — 매니저·본부장에게는 메모·약속·방법이 빠져 온다 (FR-144) */
+export interface SalesResultRow {
+  id: number;
+  outcome: string;
+  status_after: string;
+  contacted_at: string;
+  recorded_by: string;
+  recorded_at: string;
+  method?: string;
+  memo?: string | null;
+  promise_text?: string | null;
+  promise_owner?: string | null;
+  promise_due?: string | null;
+}
+
+export interface HandoffDetail {
+  handoff: Handoff & { packet: Packet };
+  results: SalesResultRow[];
+  history: StatusChange[];
+}
+
 /** GET /api/reports/inquiries */
 export interface InquiryReport {
   total: number;

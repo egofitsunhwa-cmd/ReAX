@@ -6,9 +6,9 @@ import { useState, useTransition } from "react";
 import { Chip, type ChipTone } from "@/components/chip";
 import { button } from "@/components/ds";
 import type { Role } from "@/lib/b/role";
-import { IN_PROGRESS, rankOf, type Handoff, type HandoffStatus, type Lead, type StatusChange } from "@/lib/c/types";
+import { IN_PROGRESS, rankOf, type Handoff, type HandoffDetail, type HandoffStatus, type Lead } from "@/lib/c/types";
 
-import { fetchStatusHistory, handOver, requestSalesTeam, takeCandidate } from "./actions";
+import { fetchHandoffDetail, handOver, requestSalesTeam, takeCandidate } from "./actions";
 import type { SalesData } from "./data";
 
 type Tab = "handoffs" | "candidates" | "followups" | "missing";
@@ -30,14 +30,23 @@ function rankTone(priority: string): ChipTone {
   return r <= 2 ? "danger" : r <= 4 ? "warn" : "neutral";
 }
 
-export function SalesHandoffs({ data, role }: { data: SalesData; role: Role }) {
+export function SalesHandoffs({
+  data,
+  role,
+  initialHandOver = null,
+}: {
+  data: SalesData;
+  role: Role;
+  /** 참가자 상세의 '영업 인계' 버튼으로 들어오면 넘기기 창을 바로 연다 */
+  initialHandOver?: Lead | null;
+}) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("handoffs");
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [handOverTarget, setHandOverTarget] = useState<Lead | null>(null);
+  const [handOverTarget, setHandOverTarget] = useState<Lead | null>(role !== "sales" ? initialHandOver : null);
   const [requestTarget, setRequestTarget] = useState<Handoff | null>(null);
-  const [history, setHistory] = useState<{ h: Handoff; rows: StatusChange[] } | null>(null);
+  const [detail, setDetail] = useState<HandoffDetail | null>(null);
   const team = role !== "sales";
 
   const act = (fn: () => Promise<{ ok: boolean; message?: string }>, done: string) =>
@@ -51,10 +60,10 @@ export function SalesHandoffs({ data, role }: { data: SalesData; role: Role }) {
       }
     });
 
-  const openHistory = (h: Handoff) =>
+  const openDetail = (h: Handoff) =>
     start(async () => {
-      const r = await fetchStatusHistory(h.id);
-      if (r.ok) setHistory({ h, rows: r.data });
+      const r = await fetchHandoffDetail(h.id);
+      if (r.ok) setDetail(r.data);
       else setMessage({ ok: false, text: r.message });
     });
 
@@ -111,7 +120,7 @@ export function SalesHandoffs({ data, role }: { data: SalesData; role: Role }) {
           ))}
         </div>
         {tab === "handoffs" && (
-          <HandoffTable rows={hs} team={team} busy={pending} onRequest={setRequestTarget} onHistory={openHistory} />
+          <HandoffTable rows={hs} team={team} busy={pending} onRequest={setRequestTarget} onHistory={openDetail} />
         )}
         {tab === "candidates" && (
           <LeadTable
@@ -136,7 +145,7 @@ export function SalesHandoffs({ data, role }: { data: SalesData; role: Role }) {
           />
         )}
         {tab === "followups" && (
-          <HandoffTable rows={data.followUps} team={team} busy={pending} onRequest={setRequestTarget} onHistory={openHistory} followUp />
+          <HandoffTable rows={data.followUps} team={team} busy={pending} onRequest={setRequestTarget} onHistory={openDetail} followUp />
         )}
         {tab === "missing" && data.missing && (
           <LeadTable
@@ -179,7 +188,7 @@ export function SalesHandoffs({ data, role }: { data: SalesData; role: Role }) {
           onSubmit={(note) => act(() => requestSalesTeam(requestTarget.id, note), "영업팀에 요청했습니다.")}
         />
       )}
-      {history && <HistoryDialog h={history.h} rows={history.rows} onClose={() => setHistory(null)} />}
+      {detail && <DetailDialog d={detail} onClose={() => setDetail(null)} />}
     </>
   );
 }
@@ -283,7 +292,7 @@ function HandoffTable({
             <td className="px-3 py-3 text-ds-muted">{md(h.status_changed_at)}</td>
             <td className="px-5 py-3 text-right whitespace-nowrap">
               <button type="button" className={button.text} disabled={busy} onClick={() => onHistory(h)}>
-                이력
+                상세
               </button>
               {team && !["영업팀 요청", "종료"].includes(h.status) && (
                 <button type="button" className={button.secondary} disabled={busy} onClick={() => onRequest(h)}>
@@ -431,10 +440,87 @@ function ReasonDialog({
   );
 }
 
-/** FR-141 상태 변경 이력 (누가·언제·이전→새, 종료 이유·보류 날짜) */
-function HistoryDialog({ h, rows, onClose }: { h: Handoff; rows: StatusChange[]; onClose: () => void }) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Modal title={`${h.name} 님 상태 이력`} onClose={onClose}>
+    <section className="flex flex-col gap-1.5">
+      <h4 className="text-xs font-bold text-ds-muted">{title}</h4>
+      <div className="text-[13px] text-ds-text">{children}</div>
+    </section>
+  );
+}
+
+/** 인계 상세 — FR-138 전달 묶음(행사·질문·누가 어떤 답·설문·관심사·과거 연락·근거), FR-144 연락 결과(역할별), FR-141 상태 이력 */
+function DetailDialog({ d, onClose }: { d: HandoffDetail; onClose: () => void }) {
+  const { handoff: h, results, history } = d;
+  const p = h.packet ?? {};
+  const prev = p.행사?.["이전 참석"] ?? [];
+  return (
+    <Modal title={`${h.name} 님 인계 상세`} onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        <Section title="참가자 · 행사">
+          {[p.참가자?.회사, p.참가자?.직함].filter(Boolean).join(" · ")} · {p.행사?.행사명} ({md(p.행사?.개최일)})
+          <br />
+          이전 참석: {prev.length ? `${prev.join(", ")} (이번 포함 ${prev.length + 1}회)` : "없음"}
+        </Section>
+        <Section title="인계 근거">
+          <ul className="list-disc pl-4">{(p["인계 근거"] ?? h.basis ?? []).map((b) => <li key={b}>{b}</li>)}</ul>
+        </Section>
+        <Section title="사전 질문 · 누가 어떤 답">
+          {p.질문 ?? "질문 없음"}
+          {p.답변 && (
+            <p className="mt-1 text-ds-muted">
+              답: {p.답변.내용} ({p.답변["현장 답변"] ? `현장 ${p.답변["현장 답변"]}` : p.답변.작성})
+            </p>
+          )}
+        </Section>
+        {p.설문 && (
+          <Section title="설문">
+            듣고 싶은 주제 {p.설문["듣고 싶은 주제"] ?? "—"} · 도입 검토 {p.설문["도입 검토"] ?? "—"} · 연락 희망{" "}
+            {p.설문["연락 희망"] ? "예" : "아니오"}
+          </Section>
+        )}
+        {p.관심사 && <Section title="관심사">{p.관심사.대표}</Section>}
+        <Section title="과거 연락 · 현장 메모">
+          {(p["과거 연락"] ?? []).length ? (
+            <ul className="flex flex-col gap-1">
+              {(p["과거 연락"] ?? []).map((c, i) => (
+                <li key={i}>
+                  {md(c.contacted_at)} · {c.source} · {c.memo}
+                  {c.result ? ` → ${c.result}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            "없음"
+          )}
+        </Section>
+        <Section title={`영업 연락 결과 (${results.length})`}>
+          {results.length ? (
+            <ul className="flex flex-col gap-1">
+              {results.map((r) => (
+                <li key={r.id}>
+                  {md(r.contacted_at)} · {r.outcome} → {r.status_after} · {r.recorded_by}
+                  {r.memo ? ` · ${r.memo}` : ""}
+                  {r.promise_text ? ` · 약속: ${r.promise_text} (${md(r.promise_due)})` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            "아직 없음"
+          )}
+        </Section>
+        <Section title="상태 이력">
+          <HistoryList h={h} rows={history} />
+        </Section>
+      </div>
+    </Modal>
+  );
+}
+
+/** FR-141 상태 변경 이력 (누가·언제·이전→새, 종료 이유·보류 날짜) */
+function HistoryList({ h, rows }: { h: Handoff; rows: HandoffDetail["history"] }) {
+  return (
+    <>
       {!rows.length ? (
         <p className="text-sm text-ds-muted">아직 상태가 바뀐 적이 없습니다 ({h.status}).</p>
       ) : (
@@ -453,6 +539,6 @@ function HistoryDialog({ h, rows, onClose }: { h: Handoff; rows: StatusChange[];
           ))}
         </ol>
       )}
-    </Modal>
+    </>
   );
 }

@@ -2,7 +2,7 @@
 
 import { ApiError, bFetch, errorText } from "@/lib/b/api";
 import { getRole } from "@/lib/b/role-server";
-import type { Handoff, StatusChange } from "@/lib/c/types";
+import type { Handoff, HandoffDetail, Packet, SalesResultRow, StatusChange } from "@/lib/c/types";
 
 type Result<T> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -57,4 +57,19 @@ export async function handOver(participantId: string, eventId: string, reason: s
 /** FR-141 상태 변경 이력 */
 export async function fetchStatusHistory(handoffId: number): Promise<Result<StatusChange[]>> {
   return run(() => bFetch<StatusChange[]>(`/api/sales/handoffs/${handoffId}/status-history`));
+}
+
+/** 인계 상세: FR-138 전달 묶음 + FR-144 연락 결과(역할별, 백엔드가 거름) + FR-141 상태 이력 */
+export async function fetchHandoffDetail(handoffId: number): Promise<Result<HandoffDetail>> {
+  return run(async () => {
+    const [handoff, results, history] = await Promise.all([
+      bFetch<Handoff & { packet: Packet }>(`/api/sales/handoffs/${handoffId}`),
+      bFetch<SalesResultRow[]>(`/api/sales/handoffs/${handoffId}/results`),
+      bFetch<StatusChange[]>(`/api/sales/handoffs/${handoffId}/status-history`),
+    ]);
+    // 이메일은 화면에 보내지 않습니다 (서버에서 거름)
+    const { 이메일: _omit, ...person } = handoff.packet?.["참가자"] ?? {};
+    void _omit;
+    return { handoff: { ...handoff, packet: { ...handoff.packet, 참가자: person } }, results, history };
+  });
 }

@@ -6,7 +6,8 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Badge, button } from "@/components/ds";
-import { getEvents } from "@/lib/api";
+import { type EventDetail, getEvents } from "@/lib/api";
+import { type LeadSignal, loadLeadSignal } from "@/lib/c/lead-signal";
 
 import { maskEmail } from "../data";
 import {
@@ -47,6 +48,8 @@ export default function ParticipantPage({
 async function LoadedScreen({ id }: { id: string }) {
   const [person, events] = await Promise.all([getParticipant(id), getEvents()]);
   if (person === null) notFound();
+  // C(한지원): 영업 신호 카드 — 인계됐으면 인계 건, 아니면 참석한 행사의 영업 후보 (FR-126·135)
+  const signal = await loadLeadSignal(person.participant_id, attendedEventIds(person, events));
 
   return (
     <AppShell
@@ -69,9 +72,10 @@ async function LoadedScreen({ id }: { id: string }) {
           >
             메모 추가
           </Link>
-          <button type="button" className={button.primary}>
+          {/* C(한지원): 매니저 판단으로 넘기기 — 가장 최근에 실제로 참석한 행사 기준 (권한정책 v0.9 §5.1) */}
+          <Link href={salesHandOverHref(person, events)} className={button.primary}>
             영업 인계
-          </button>
+          </Link>
         </div>
       </div>
 
@@ -89,7 +93,7 @@ async function LoadedScreen({ id }: { id: string }) {
           </div>
           <div className="flex items-start gap-4">
             <Timeline person={person} />
-            <Lead person={person} />
+            <Lead person={person} signal={signal} />
           </div>
         </div>
       </div>
@@ -266,16 +270,41 @@ function Timeline({ person }: { person: ParticipantDetail }) {
 }
 
 /** 영업 판단 규칙이 아직 없어 참석 횟수만 채웁니다. */
-function Lead({ person }: { person: ParticipantDetail }) {
+function Lead({ person, signal }: { person: ParticipantDetail; signal: LeadSignal | null }) {
   const attended = person.participations.filter(
     (p) => p.attendance_status === "attended",
   ).length;
   return (
-    <Card title="영업 신호" action={<Badge>{EMPTY}</Badge>}>
-      <Field label="리드 유형" value={EMPTY} />
-      <Field label="인계 근거" value={EMPTY} />
-      <Field label="인계 기한" value={EMPTY} />
-      <Field label="재참석" value={`${attended}회 참석 · ${EMPTY}`} />
+    <Card
+      title="영업 신호"
+      action={<Badge tone={signal?.stage === "인계" ? "danger" : signal ? "warn" : "neutral"}>
+        {signal ? `${signal.stage} · ${signal.priority}` : EMPTY}
+      </Badge>}
+    >
+      <Field label="리드 유형" value={signal?.lead_types.join(", ") || EMPTY} />
+      <Field label="인계 근거" value={signal?.basis[0] ?? EMPTY} />
+      <Field label="인계 기한" value={signal?.due_date ?? EMPTY} />
+      <Field label="재참석" value={`${attended}회 참석 · ${signal?.status ?? EMPTY}`} />
     </Card>
   );
+}
+
+/** C(한지원): 실제로 참석한 행사 아이디 (행사 이름으로 맞춤) */
+function attendedEventIds(person: ParticipantDetail, events: EventDetail[]): string[] {
+  const byName = new Map(events.map((e) => [e.name, e.event_id]));
+  return person.participations
+    .filter((p) => p.attendance_status === "attended")
+    .map((p) => byName.get(p.event_name))
+    .filter((x): x is string => !!x);
+}
+
+/** C(한지원): 영업 인계 화면에서 매니저 판단 넘기기 창을 연다 — 가장 최근에 실제로 참석한 행사 기준 */
+function salesHandOverHref(person: ParticipantDetail, events: EventDetail[]): string {
+  const byName = new Map(events.map((e) => [e.name, e.event_id]));
+  const latest = [...person.participations]
+    .filter((p) => p.attendance_status === "attended" && byName.has(p.event_name))
+    .sort((a, b) => b.event_date.localeCompare(a.event_date))[0];
+  const q = new URLSearchParams({ handover: person.participant_id });
+  if (latest) q.set("event", byName.get(latest.event_name)!);
+  return `/sales?${q}`;
 }
