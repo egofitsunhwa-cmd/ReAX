@@ -22,7 +22,7 @@ QUOTED = re.compile(r"「[^」]*」|\"[^\"]*\"|“[^”]*”")
 URL = re.compile(r"https?://\S+")
 NEEDS_ANSWER_MARK = "[담당자 답변 필요]"
 
-MailKind = Literal["thank_you", "custom", "regular", "other"]
+MailKind = Literal["thank_you", "custom", "answer", "regular", "newsletter", "other"]
 
 
 @dataclass
@@ -124,7 +124,7 @@ def check(subject: str, body: str, *, kind: MailKind = "other", marketing_consen
     reqs = [s for s in _sentences(body) if any(p in s for p in POLICY["request_patterns"])]
     if len(reqs) > 1:
         v.append(Violation("요청 사항", "FR-089", "error", f"요청이 {len(reqs)}개 — 메일 한 통에 하나만", " / ".join(r[:20] for r in reqs)))
-    if kind == "custom" and reqs and not any("답장" in r for r in reqs):
+    if kind in ("custom", "answer") and reqs and not any("답장" in r for r in reqs):
         v.append(Violation("다음 할 일", "FR-200", "warn", "맞춤 연락의 다음 할 일은 '이 메일에 답장해 주세요'로 통일", reqs[0][:30]))
 
     # FR-053·197 담당자 답변 미작성
@@ -134,9 +134,9 @@ def check(subject: str, body: str, *, kind: MailKind = "other", marketing_consen
     # 수신 동의 (FR-099·101~103·199)
     products = POLICY["product_names"]["official"]
     if marketing_consent is False:
-        if kind == "regular":
+        if kind in ("regular", "newsletter"):
             v.append(Violation("수신 동의", "FR-099", "error", "마케팅 수신 미동의자에게 정기 콘텐츠 발송 불가"))
-        if kind == "custom":
+        if kind in ("custom", "answer"):
             hit = [p for p in products if p in full]
             if hit:
                 v.append(Violation("수신 동의", "FR-199", "error", "미동의자 답변 메일에는 서비스 소개를 넣지 않음", ", ".join(hit)))

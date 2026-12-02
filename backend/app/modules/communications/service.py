@@ -26,7 +26,10 @@ from app.modules.content.models import Article, InterestRecord
 from app.modules.participants.b_view import ParticipantView
 
 FROM = {"thank_you": "marketing@ieumlearning.example", "custom": "marketing@ieumlearning.example",
-        "regular": "news@ieumlearning.example"}
+        "answer": "marketing@ieumlearning.example", "regular": "news@ieumlearning.example",
+        "newsletter": "news@ieumlearning.example"}
+PERSONAL = ("thank_you", "custom", "answer")          # 마케팅본부장 명의 (FR-074)
+BULK = ("regular", "newsletter")                       # 이음러닝 명의, 회차 단위
 
 
 def _ref(a: Optional[Article]) -> Optional[W.ArticleRef]:
@@ -72,19 +75,23 @@ def _find(db: Session, kind: str, email: str, event_id: Optional[str], issue: Op
 
 def _save(db: Session, c: W.DraftContent, *, participant_id: Optional[str], email: str, event_id: Optional[str],
           issue: Optional[date], actor: str, action: str, existing: Optional[Draft] = None,
-          scheduled_at: Optional[datetime] = None) -> Optional[Draft]:
+          scheduled_at: Optional[datetime] = None, deadline_at: Optional[datetime] = None) -> Optional[Draft]:
     d = existing or _find(db, c.kind, email, event_id, issue)
     if d and d.sent_at and action == "generate":
         return d                                      # 이미 발송 처리된 초안은 다시 만들지 않는다 (FR-059 한 번만)
     if d and d.edited_by and action == "generate":
         if scheduled_at and not d.scheduled_send_at:
             d.scheduled_send_at = scheduled_at
+        if deadline_at and not d.deadline_at:
+            d.deadline_at = deadline_at
         return None                                   # 담당자가 고친 초안은 자동 생성이 덮어쓰지 않는다
     if d and action == "generate" and (d.subject, d.body, d.status, list(d.article_ids or [])) == \
             (c.subject, c.body, c.status, c.article_ids):
         d.reasons, d.personalization, d.policy = c.reasons, c.personalization, c.policy
         if scheduled_at:
             d.scheduled_send_at = scheduled_at
+        if deadline_at:
+            d.deadline_at = deadline_at
         return d                                      # 내용이 같으면 버전·이력을 늘리지 않는다 (재실행 안전)
     if not d:
         d = Draft(kind=c.kind, participant_id=participant_id, recipient_email=email, event_id=event_id,
@@ -94,6 +101,8 @@ def _save(db: Session, c: W.DraftContent, *, participant_id: Optional[str], emai
     d.article_ids, d.personalization, d.policy = c.article_ids, c.personalization, c.policy
     if scheduled_at:
         d.scheduled_send_at = scheduled_at
+    if deadline_at:
+        d.deadline_at = deadline_at
     d.version = (d.version or 0) + 1
     d.approved_by = d.approved_at = None              # 문안·받는 사람이 바뀌면 다시 승인 (정책 §6)
     if action == "regenerate":
@@ -131,39 +140,122 @@ def generate_thank_you(db: Session, src: ParticipantView, event_id: str, actor: 
     return stats
 
 
-# ---------------------------------------------------------------- 맞춤 연락
+# ---------------------------------------------------------------- 맞춤 연락 · 답변 메일
+def _approved(db: Session, question: Optional[str]) -> Optional[W.ApprovedAnswer]:
+    ans = approved_answer(db, question)
+    if not ans:
+        return None
+    return W.ApprovedAnswer(ans.answer_text, _ref(db.get(Article, ans.article_id)) if ans.article_id else None,
+                            ans.field_answer_by)
+
+
 def _custom_content(db: Session, src: ParticipantView, ctx, rec: Optional[InterestRecord]) -> W.DraftContent:
     rec_d = (rec.recommendation if rec else {}) or {}
     art = db.get(Article, rec_d["article_id"]) if rec_d.get("article_id") else None
-    ans = approved_answer(db, ctx.pre_event_question)
-    approved = None
-    if ans:
-        approved = W.ApprovedAnswer(ans.answer_text, _ref(db.get(Article, ans.article_id)) if ans.article_id else None,
-                                    ans.field_answer_by)
     return W.write_custom(src.event_info(ctx.event_id), src.recipient(ctx), question=ctx.pre_event_question,
                           topic=rec.primary_topic if rec else None, recommendation=_ref(art),
                           answer_status=rec_d.get("answer_status", "담당자 답변 필요"),
                           adoption_level=(rec.adoption or {}).get("level", "none") if rec else "none",
-                          approved_answer=approved, sender_name=src.sender_name, other_companies=src.companies())
+                          approved_answer=_approved(db, ctx.pre_event_question), sender_name=src.sender_name,
+                          other_companies=src.companies())
+
+
+def _individual_content(db: Session, src: ParticipantView, ctx) -> Optional[W.DraftContent]:
+    """참석자 한 명의 개별 메일. 동의자 → 맞춤 연락(질문이 없어도), 미동의 질문자 → 답변 메일, 그 외는 감사 메일만 (정책 §2)."""
+    if ctx.marketing_consent is True:
+        rec = db.scalar(select(InterestRecord).where(InterestRecord.participant_id == ctx.participant_id,
+                                                     InterestRecord.event_id == ctx.event_id))
+        return _custom_content(db, src, ctx, rec)
+    if ctx.pre_event_question:
+        return W.write_answer(src.event_info(ctx.event_id), src.recipient(ctx), question=ctx.pre_event_question,
+                              approved_answer=_approved(db, ctx.pre_event_question), sender_name=src.sender_name,
+                              other_companies=src.companies())
+    return None
+
+
+REPEAT_PREFIX = "반복 연락 제한: "
+
+
+def repeat_block(db: Session, participant_id: str, event_id: str) -> Optional[str]:
+    """FR-071·075 다른 행사의 개별 연락(맞춤·답변)이 최근에 나갔는데 회신 기록이 없으면 새 개별 연락을 막는다.
+    회신 기록은 아직 연결되지 않아 회신이 없는 것으로 본다 → 담당자가 확인하고 풀어야 한다."""
+    since = schedule.now() - timedelta(days=schedule.REPEAT_BLOCK_DAYS)
+    prev = db.scalar(select(Draft).where(Draft.participant_id == participant_id, Draft.kind.in_(("custom", "answer")),
+                                         Draft.event_id != event_id, Draft.sent_at.is_not(None), Draft.sent_at >= since)
+                     .order_by(Draft.sent_at.desc()))
+    if not prev:
+        return None
+    return (f"{REPEAT_PREFIX}{prev.sent_at.date().isoformat()}에 다른 행사({prev.event_id}) 개별 연락을 보냈고 회신 기록이 없음 "
+            f"→ {schedule.REPEAT_BLOCK_DAYS}일 안에는 반복 연락하지 않음 (FR-071). 담당자 확인 필요")
+
+
+def _finish_individual(db: Session, ctx, c: W.DraftContent) -> None:
+    """개별 메일 공통 마무리: 한 통씩 확인 사유, 반복 연락 제한."""
+    c.reasons += individual_reasons(ctx, c.policy)
+    block = repeat_block(db, ctx.participant_id, ctx.event_id)
+    if block:
+        c.reasons.append(block)
+        if c.status == "ready":
+            c.status = "blocked"
 
 
 def generate_custom(db: Session, src: ParticipantView, event_id: str, actor: str) -> Counter:
-    """FR-064 참석자별 맞춤 초안. 질문 있는 참석자 + 질문은 없지만 동의·관심 근거가 있는 참석자."""
+    """FR-064~075 참석자별 개별 메일. 동의자 전원에게 맞춤 연락(질문이 없어도), 미동의 질문자에게는 답변 메일.
+    발송 예정은 행사 후 영업일 3일째 09:00, 행사 후 7일을 넘기면 보내지 않는다 (FR-069·070). 행사마다 한 통씩 (FR-073)."""
+    row = src.events.get(event_id)
+    if row is None:
+        raise ValueError(f"등록되지 않은 행사입니다: {event_id}")
+    at, dl = schedule.custom_target_at(row.event_date), schedule.custom_deadline_at(row.event_date)
     stats = Counter()
     for ctx in src.for_event(event_id):
         if ctx.attended is not True:
             continue
-        rec = db.scalar(select(InterestRecord).where(InterestRecord.participant_id == ctx.participant_id,
-                                                     InterestRecord.event_id == event_id))
-        if not ctx.pre_event_question and not (rec and (rec.adoption or {}).get("level") in ("strong", "planning")):
-            stats["skip_no_signal"] += 1               # 질문도 도입 신호도 없으면 감사 메일로 충분
+        c = _individual_content(db, src, ctx)
+        keep = c.kind if c else None
+        for old in db.scalars(select(Draft).where(Draft.kind.in_({"custom", "answer"} - {keep}), Draft.participant_id == ctx.participant_id,
+                                                  Draft.event_id == event_id, Draft.sent_at.is_(None))):
+            old.status, old.reasons = "excluded", ["수신 동의 상태가 바뀌어 다른 종류의 메일로 안내"]   # 한 행사에 개별 메일은 한 통
+        if c is None:
+            stats["skip_감사_메일만"] += 1
             continue
-        c = _custom_content(db, src, ctx, rec)
+        if c.status == "excluded":
+            stats["excluded"] += 1
+            continue
+        _finish_individual(db, ctx, c)
         d = _save(db, c, participant_id=ctx.participant_id, email=ctx.email, event_id=event_id, issue=None,
-                  actor=actor, action="generate")
-        stats[d.status if d else "kept_manual"] += 1
+                  actor=actor, action="generate", scheduled_at=at, deadline_at=dl)
+        stats[(f"{c.kind}:" + d.status) if d else "kept_manual"] += 1
     db.commit()
     return stats
+
+
+def contact_history(db: Session, src: ParticipantView, participant_id: str) -> dict:
+    """FR-075 참가자의 연락 이력: 보낸·준비한 메일, 남긴 질문과 승인된 답변, 과거 연락·현장 메모, 반복 연락 제한 여부.
+    새 개별 연락을 만들기 전에 중복을 확인하는 데 쓴다."""
+    ctxs = [r for r in src.rows if r.participant_id == str(participant_id)]
+    if not ctxs:
+        raise LookupError("참가자를 찾을 수 없습니다")
+    drafts = list(db.scalars(select(Draft).where(Draft.participant_id == str(participant_id)).order_by(Draft.id)))
+    questions, contacts = [], []
+    for c in sorted(ctxs, key=lambda r: r.event_date):
+        if c.pre_event_question:
+            a = approved_answer(db, c.pre_event_question)
+            questions.append({"event_id": c.event_id, "question": c.pre_event_question,
+                              "answer": a.answer_text if a else None, "answered_in_field_by": a.field_answer_by if a else None})
+        contacts += src.contacts_for(c)
+    first = ctxs[0]
+    blocks = [b for b in (repeat_block(db, str(participant_id), c.event_id) for c in ctxs) if b]
+    return {
+        "participant_id": str(participant_id), "email_registered": bool(first.email),
+        "mails": [{"draft_id": d.id, "kind": d.kind, "event_id": d.event_id,
+                   "issue_date": d.issue_date.isoformat() if d.issue_date else None, "subject": d.subject, "status": d.status,
+                   "scheduled_send_at": d.scheduled_send_at.isoformat() if d.scheduled_send_at else None,
+                   "sent_at": d.sent_at.isoformat() if d.sent_at else None} for d in drafts],
+        "questions": questions, "past_contacts": contacts,
+        "individual_contacts_sent": sum(1 for d in drafts if d.kind in ("custom", "answer") and d.sent_at),
+        "repeat_blocked": bool(blocks), "repeat_reason": blocks[0] if blocks else None,
+        "reply_tracking": False,        # 회신 기록은 아직 연결되지 않음 → 회신 없는 것으로 보고 반복 연락을 막는다
+    }
 
 
 # ---------------------------------------------------------------- 정기 콘텐츠
@@ -178,41 +270,81 @@ def _topic_rank(db: Session, participant_id: str) -> list[str]:
     return ranked
 
 
+def _window_articles(db: Session, start: date, end: date) -> list[Article]:
+    return list(db.scalars(select(Article).where(Article.status == "active", Article.published_at >= start,
+                                                 Article.published_at < end).order_by(Article.published_at.desc())))
+
+
+def _subscribers(src: ParticipantView) -> dict[str, W.Recipient]:
+    """기존 뉴스레터 구독자. 행사 명단 밖의 구독자는 뉴스레터만 받는다 (정책 §2)."""
+    return {s["email"].strip().lower(): W.Recipient("", s.get("name", ""), None, "", s["email"].strip().lower(), True)
+            for s in src.meta.get("newsletter_subscribers", [])}
+
+
 def generate_regular(db: Session, src: ParticipantView, issue: date, actor: str) -> Counter:
-    """FR-076~084·203 격주 콘텐츠 레터. 회차 = 월요일, 직전 2주에 발행된 글만, 최대 3편, 이미 보낸 글 제외."""
+    """FR-076~084·203 격주 콘텐츠 레터. 회차 = 월요일, 직전 2주에 발행된 글만, 최대 3편, 이미 보낸 글 제외.
+    받는 사람은 수신 동의 참가자 (이메일당 1통, FR-079·081). 기존 구독자는 뉴스레터만 받는다 (정책 §2).
+    같은 날이 뉴스레터 날(첫째 월요일)이면 한 통으로 합친다 (정책 §3.6). 발송 예정은 회차 월요일 09:00."""
     if issue.weekday() != 0:
         raise ValueError("정기 콘텐츠 회차는 월요일이어야 합니다 (FR-203)")
     start = issue - timedelta(days=14)
-    window = list(db.scalars(select(Article).where(Article.status == "active", Article.published_at >= start,
-                                                   Article.published_at < issue)
-                             .order_by(Article.published_at.desc())))
+    window = _window_articles(db, start, issue)
     review_map = {k: v for k, v in src.meta.get("review_article_events", {}).items() if not k.startswith("_")}
     nxt, companies, stats = src.upcoming_event(issue), src.companies(), Counter()
+    at = schedule.regular_send_at(issue)
+    monthly: list[W.ArticleRef] = []
+    if schedule.is_newsletter_day(issue):
+        ns, ne = schedule.newsletter_window(issue)
+        monthly = [_ref(a) for a in _window_articles(db, ns, ne)[:schedule.NEWSLETTER_MAX]]
 
-    recipients: dict[str, tuple[Optional[object], W.Recipient]] = {}
     for ctx in src.consented_people():                 # 수신 동의 참가자 (이메일당 1명)
-        recipients[ctx.email] = (ctx, src.recipient(ctx))
-    for s in src.meta.get("newsletter_subscribers", []):   # 기존 구독자 (같은 이메일이면 1통, FR-079)
-        email = s["email"].strip().lower()
-        recipients.setdefault(email, (None, W.Recipient("", s.get("name", ""), None, "", email, True)))
-
-    for email, (ctx, r) in recipients.items():
+        email, r = ctx.email, src.recipient(ctx)
         sent = set(db.scalars(select(ContentDelivery.article_id).where(
             ContentDelivery.recipient_email == email,
             (ContentDelivery.issue_date.is_(None)) | (ContentDelivery.issue_date != issue))))
-        attended = src.attended_events(ctx.participant_id) if ctx else set()
+        attended = src.attended_events(ctx.participant_id)
         pool = [a for a in window if a.article_id not in sent
                 and (a.topic != "행사 후기" or review_map.get(a.article_id) in attended)]
-        if ctx:
-            rank = _topic_rank(db, ctx.participant_id)
-            pool = [a for a in pool if a.topic in rank or a.topic == "행사 후기"]
-            pool.sort(key=lambda a: (rank.index(a.topic) if a.topic in rank else 99, -a.published_at.toordinal()))
-        c = W.write_regular(issue, r, [_ref(a) for a in pool], next_event=nxt, other_companies=companies)
-        d = _save(db, c, participant_id=ctx.participant_id if ctx else None, email=email, event_id=None,
-                  issue=issue, actor=actor, action="generate")
+        rank = _topic_rank(db, ctx.participant_id)
+        pool = [a for a in pool if a.topic in rank or a.topic == "행사 후기"]
+        pool.sort(key=lambda a: (rank.index(a.topic) if a.topic in rank else 99, -a.published_at.toordinal()))
+        c = W.write_regular(issue, r, [_ref(a) for a in pool], next_event=nxt, other_companies=companies,
+                            monthly=[m for m in monthly if m.article_id not in sent])
+        d = _save(db, c, participant_id=ctx.participant_id, email=email, event_id=None, issue=issue, actor=actor,
+                  action="generate", scheduled_at=at)
+        if monthly and d and d.status != "excluded":      # 같은 날 뉴스레터는 이 메일에 합쳤으므로 따로 만들지 않는다
+            for n in db.scalars(select(Draft).where(Draft.kind == "newsletter", Draft.recipient_email == email,
+                                                    Draft.issue_date == issue, Draft.sent_at.is_(None))):
+                n.status, n.reasons = "excluded", ["같은 날 2주 글에 합쳐 한 통으로 보냄 (정책 §3.6)"]
         stats[d.status if d else "kept_manual"] += 1
     db.commit()
     stats["window"] = f"{start} ~ {issue - timedelta(days=1)} 발행 {len(window)}편"  # type: ignore[assignment]
+    return stats
+
+
+def generate_newsletter(db: Session, src: ParticipantView, issue: date, actor: str) -> Counter:
+    """정책 §3.5 뉴스레터: 매월 첫째 월요일 09:00, 전월에 발행한 글(최대 5편), 모두 같은 내용.
+    받는 사람 = 기존 구독자 + 수신 동의 참가자 (같은 이메일은 한 통, FR-079). 같은 날 2주 글을 받는 사람은 그 메일에 합쳐 따로 만들지 않는다."""
+    if not schedule.is_newsletter_day(issue):
+        raise ValueError("뉴스레터 회차는 매월 첫째 월요일이어야 합니다 (정책 §3.5)")
+    ns, ne = schedule.newsletter_window(issue)
+    arts = [_ref(a) for a in _window_articles(db, ns, ne)[:schedule.NEWSLETTER_MAX]]
+    at, companies, stats = schedule.regular_send_at(issue), src.companies(), Counter()
+    people: dict[str, tuple[Optional[str], W.Recipient]] = {e: (None, r) for e, r in _subscribers(src).items()}
+    for ctx in src.consented_people():
+        people[ctx.email.strip().lower()] = (ctx.participant_id, src.recipient(ctx))
+    for email, (pid, r) in people.items():
+        merged = db.scalar(select(Draft.id).where(Draft.kind == "regular", Draft.recipient_email == r.email,
+                                                  Draft.issue_date == issue, Draft.status != "excluded"))
+        if merged:
+            stats["merged_into_regular"] += 1
+            continue
+        c = W.write_newsletter(issue, r, arts, other_companies=companies)
+        d = _save(db, c, participant_id=pid, email=r.email, event_id=None, issue=issue, actor=actor, action="generate",
+                  scheduled_at=at)
+        stats[d.status if d else "kept_manual"] += 1
+    db.commit()
+    stats["window"] = f"{ns} ~ {ne - timedelta(days=1)} 발행 {len(arts)}편"  # type: ignore[assignment]
     return stats
 
 
@@ -221,20 +353,22 @@ def _recipient_for(src: ParticipantView, d: Draft) -> W.Recipient:
     if d.participant_id and d.event_id:
         return src.recipient(src.get(d.participant_id, d.event_id))
     if d.participant_id:
-        ctx = next(c for c in src.consented_people() if c.participant_id == d.participant_id)
-        return src.recipient(ctx)
-    return W.Recipient("", "", None, "", d.recipient_email, True)
+        ctx = next((c for c in src.consented_people() if c.participant_id == d.participant_id), None)
+        if ctx:
+            return src.recipient(ctx)
+    sub = _subscribers(src).get((d.recipient_email or "").lower())
+    return sub or W.Recipient("", "", None, "", d.recipient_email, True)
 
 
 def preview(db: Session, src: ParticipantView, d: Draft) -> dict:
     """FR-098 수신자·제목·본문·링크·발신 명의. 이 시점에만 이름·직함을 결합한다 (NFR-006)."""
     r = _recipient_for(src, d)
-    sender = src.sender_name if d.kind != "regular" else "이음러닝"
+    sender = src.sender_name if d.kind in PERSONAL else "이음러닝"
     subject, body = W.render(d.subject, r, sender), W.render(d.body, r, sender)
     arts = [db.get(Article, a) for a in d.article_ids]
     return {
         "draft_id": d.id, "kind": d.kind, "status": d.status, "reasons": d.reasons, "version": d.version,
-        "from": f"{W.SENDER_TITLE} {sender} <{FROM[d.kind]}>" if d.kind != "regular" else f"이음러닝 <{FROM[d.kind]}>",
+        "from": f"{W.SENDER_TITLE} {sender} <{FROM[d.kind]}>" if d.kind in PERSONAL else f"이음러닝 <{FROM[d.kind]}>",
         "to": f"{W.salutation(r)} <{d.recipient_email}>", "subject": subject, "body": body,
         "links": re.findall(r"https?://\S+", body),
         "articles": [{"article_id": a.article_id, "title": a.title, "url": a.url, "published_at": a.published_at.isoformat()}
@@ -243,7 +377,7 @@ def preview(db: Session, src: ParticipantView, d: Draft) -> dict:
     }
 
 
-def _recompute_status(src: ParticipantView, d: Draft, rep) -> None:
+def _recompute_status(src: ParticipantView, d: Draft, rep, db_for_block: Optional[Session] = None) -> None:
     reasons = []
     if NEEDS_ANSWER_MARK in d.body:
         d.status = "needs_answer"
@@ -262,6 +396,12 @@ def _recompute_status(src: ParticipantView, d: Draft, rep) -> None:
             d.status = "blocked"
             reasons.append(f"{'·'.join(missing)} 링크가 비어 있어 승인할 수 없음 (FR-198)")
     d.reasons = reasons + individual_reasons(src.get(d.participant_id, d.event_id) if d.participant_id else None, d.policy)
+    if d.kind in ("custom", "answer") and d.participant_id and d.event_id and not d.sent_at:
+        block = repeat_block(db_for_block, d.participant_id, d.event_id) if db_for_block is not None else None
+        if block:
+            d.reasons.append(block)
+            if d.status == "ready":
+                d.status = "blocked"
     if not W.valid_email(d.recipient_email):                             # 연락처 확인 필요 (정책 §2)
         d.status = "blocked"
         d.reasons.append(W.CONTACT_REASON)
@@ -278,7 +418,7 @@ def edit(db: Session, src: ParticipantView, d: Draft, subject: Optional[str], bo
     if body is not None:
         d.body = body
     r = _recipient_for(src, d)
-    sender = src.sender_name if d.kind != "regular" else "이음러닝"
+    sender = src.sender_name if d.kind in PERSONAL else "이음러닝"
     rep = check(W.render(d.subject, r, sender), W.render(d.body, r, sender), kind=d.kind,
                 marketing_consent=r.marketing_consent, recipient_company=r.company,
                 other_companies=src.companies(), known_title=bool(r.job_title))
@@ -290,7 +430,7 @@ def edit(db: Session, src: ParticipantView, d: Draft, subject: Optional[str], bo
                 marketing_consent=r.marketing_consent, recipient_company=r.company,
                 other_companies=src.companies(), known_title=bool(r.job_title))
     d.policy = rep.to_dict()
-    _recompute_status(src, d, rep)
+    _recompute_status(src, d, rep, db)
     d.version += 1
     d.approved_by = d.approved_at = None              # 수정하면 다시 승인 (정책 §6)
     d.edited_by = editor
@@ -307,11 +447,17 @@ def regenerate(db: Session, src: ParticipantView, d: Draft, actor: str, polish: 
         ctx = src.get(d.participant_id, d.event_id)
         c = W.write_thank_you(src.event_info(d.event_id), src.recipient(ctx), src.sender_name, src.companies(),
                               materials_approved=materials_approved(db, d.event_id))
-    elif d.kind == "custom":
+    elif d.kind in ("custom", "answer"):
         ctx = src.get(d.participant_id, d.event_id)
-        rec = db.scalar(select(InterestRecord).where(InterestRecord.participant_id == d.participant_id,
-                                                     InterestRecord.event_id == d.event_id))
-        c = _custom_content(db, src, ctx, rec)
+        c = _individual_content(db, src, ctx)
+        if c is None or c.status == "excluded":
+            raise ValueError("지금 기준으로는 보낼 대상이 아닙니다: " + ("; ".join(c.reasons) if c else "수신 미동의이고 질문이 없음 → 감사 메일만"))
+        _finish_individual(db, ctx, c)
+        d.kind = c.kind                                       # 수신 동의가 바뀌었으면 맞춤 연락 ↔ 답변 메일 전환
+    elif d.kind == "newsletter":
+        generate_newsletter(db, src, d.issue_date, actor)
+        db.refresh(d)
+        return d
     else:
         generate_regular(db, src, d.issue_date, actor)
         db.refresh(d)
@@ -345,11 +491,15 @@ def approve_answer(db: Session, src: ParticipantView, a: AnswerEntry, approver: 
     a.status, a.approved_by = "approved", approver
     db.commit()
     refreshed = 0
-    for d in db.scalars(select(Draft).where(Draft.kind == "custom", Draft.status == "needs_answer")):
+    for d in db.scalars(select(Draft).where(Draft.kind.in_(("custom", "answer")), Draft.status == "needs_answer")):
         ctx = src.get(d.participant_id, d.event_id)
         if ctx and normalize_text(ctx.pre_event_question or "") == a.question_norm and not d.edited_by:
-            regenerate(db, src, d, f"{approver} (답변 승인)")
-            refreshed += 1
+            try:
+                regenerate(db, src, d, f"{approver} (답변 승인)")
+                refreshed += 1
+            except ValueError as e:                       # 현장에서 이미 답한 질문 등 → 보내지 않고 사유를 남긴다
+                d.status, d.reasons = "excluded", [str(e)]
+                db.commit()
     from app.modules.content.service import resolve_answered
     resolved = resolve_answered(db, a.question_norm, a.article_id)        # 관심사 화면의 '담당자 답변 필요' 항목도 내린다
     return {"answer_id": a.id, "status": a.status, "refreshed_drafts": refreshed, "resolved_interests": resolved}

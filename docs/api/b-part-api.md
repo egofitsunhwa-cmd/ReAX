@@ -187,6 +187,29 @@ python -m evaluation.evaluators.eval_interest
 - 보낸(가상) 초안은 수정·재생성할 수 없고, 다시 생성해도 덮어쓰지 않는다. 승인 없이 기한이 지나도 자동 승인·발송되지 않는다(정책 §1-1).
 - 발송 일정 값은 `data/reference/send_schedule.json`(휴일 목록은 임시, 운영 전 확인). 정책 대조표: `docs/policy/mail-policy-conformance.md`.
 
+## 맞춤 연락 · 답변 메일 · 2주 글 · 뉴스레터 (FR-064~085) — 기준: 「메일 정책 v1.0」 §2·3.2~3.6
+
+| 종류(`kind`) | 받는 사람 | 일정 | 승인 단위 |
+|---|---|---|---|
+| `custom` 맞춤 연락 | 참석한 **수신 동의자 전원**(질문이 없어도, 맞는 글이 없으면 글 없이) | 행사 후 **영업일 3일째 09:00**(FR-069), **7일 안**에만(FR-070), 하루 전 알림 | 행사마다 |
+| `answer` 답변 메일 | 참석한 **미동의 질문자** — 질문에 대한 답만, 서비스 소개·추천 글 없음, 현장에서 이미 답한 질문은 제외 | 맞춤 연락과 같음 | 행사마다 |
+| `regular` 2주 글 | 수신 동의 참가자(이메일당 1통). **기존 구독자는 받지 않음** | 월요일 09:00, 직전 금요일 15:00 알림 | 회차마다 1번 |
+| `newsletter` 뉴스레터 | 기존 구독자 + 수신 동의 참가자(같은 이메일은 한 통) | 매월 **첫째 월요일** 09:00, 전월 글 최대 5편, 모두 같은 내용 | 회차마다 1번 |
+
+같은 날 2주 글과 뉴스레터를 모두 받을 사람은 **2주 글 한 통에 합쳐** 따로 만들지 않는다(§3.6).
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| POST | `/api/drafts/generate` | `kind`: `custom`(동의자는 맞춤 연락, 미동의 질문자는 답변 메일을 함께 생성) · `regular` · `newsletter`(`issue_date`) |
+| POST | `/api/drafts/approve-batch` | 본부장. `{kind, event_id \| issue_date, draft_ids?}` 문안 일괄(선택) 승인. 대표·임원 등은 한 통씩, 7일 지난 것은 승인 불가 |
+| POST | `/api/drafts/virtual-send-batch` | 본부장. 승인된 초안 중 예정 시각이 된 것만 가상 발송. 미승인·7일 경과·직전 확인 불일치는 보내지 않음 |
+| GET | `/api/drafts/batch/status` | 행사·회차 단위 현황: 승인 대기, 승인 지연, 기한 초과, 예정·기한·알림 시각 |
+| GET | `/api/participants/{id}/contact-history` | FR-075 연락 이력: 보낸·준비한 메일, 질문과 답변, 과거 연락, **반복 연락 제한 여부** |
+
+- **반복 연락 제한(FR-071)**: 다른 행사의 개별 연락(맞춤·답변)이 최근 30일(`send_schedule.json` `custom.repeat_block_days`) 안에 나갔으면 새 개별 초안은 `blocked` + 사유 `반복 연락 제한`. **회신 기록은 아직 연결되지 않아** 회신 없는 것으로 본다(`reply_tracking: false`) → 담당자가 확인하고 판단.
+- 행사마다 개별 메일은 한 통(FR-073): 수신 동의가 바뀌면 이전 종류의 미발송 초안은 `excluded`.
+- 일정 기준 값은 `data/reference/send_schedule.json`(`custom`·`regular`·`newsletter`). 마이그레이션 `0009`(`drafts.deadline_at`).
+
 ## 문안 규칙 구현 위치
 
 | 요구사항 | 구현 |

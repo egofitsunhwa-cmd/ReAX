@@ -26,5 +26,31 @@
     "2026-10-05",
     "2026-10-09",
     "2026-12-25"
-  ]
+  ],
+  "custom": {
+    "business_days_target": 3,
+    "hour": 9,
+    "minute": 0,
+    "max_days_after_event": 7,
+    "repeat_block_days": 30,
+    "_설명": "맞춤 연락·답변 메일: 행사 후 영업일 3일째 09:00 목표, 행사 후 7일을 넘기면 보내지 않고 담당자 확인 (FR-069·070, 정책 §3.2). 개별 연락 뒤 repeat_block_days 안에는 다른 행사 개별 연락을 막는다 (FR-071)"
+  },
+  "regular": {
+    "weekday": 0,
+    "hour": 9,
+    "minute": 0,
+    "alert_weekday": 4,
+    "alert_hour": 15,
+    "alert_minute": 0,
+    "max_articles": 3,
+    "_설명": "2주 글: 월요일 09:00, 직전 금요일 15:00까지 미승인이면 알림 (정책 §3.4·6)"
+  },
+  "newsletter": {
+    "nth_weekday": 0,
+    "nth": 1,
+    "hour": 9,
+    "minute": 0,
+    "max_articles": 5,
+    "_설명": "뉴스레터: 매월 첫째 월요일 09:00, 모두 같은 내용, 전월 발행 글 (정책 §3.5). 같은 날 2주 글과는 한 통으로 합침 (§3.6)"
+  }
 }
