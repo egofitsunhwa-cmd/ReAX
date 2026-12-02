@@ -28,6 +28,7 @@ B의 임시 규칙 `backend/app/rules/sales_rules.py` 는 지우지 않았고, `
 |---|---|---|
 | `GET /api/sales/candidates?event_id=` | 세 역할 | 아직 넘어가지 않은 영업 후보. 순위 → 행사일 → 이름 순. 저장하지 않고 요청마다 계산 |
 | `POST /api/sales/candidates/take` `{participant_id, event_id}` | 영업팀장 | 후보 맡기 → 인계 목록에 `인계 대기`로 추가 (201). 이미 넘어간 고객·후보 아님 409, 참석 기록 없음 404 |
+| `POST /api/sales/handoffs/manual` `{participant_id, event_id, reason}` | 본부장·매니저 | **매니저 판단으로 넘기기** (요구사항 밖 추가, 권한정책 v0.9 5.1). 조건에 안 맞아도 넘길 수 있고 불참자도 가능. 이유 필수(빈 값 422), 상태 `영업팀 요청`, 유형 맨 앞 `매니저 판단`. 다른 조건에도 걸리면 그 순위, 없으면 5순위 [가정]. 기한은 넘긴 날 + 영업일 1일. 이미 넘어간 고객 409 |
 | `POST /api/sales/handoffs/build` (B) | 본부장·매니저 | 이제 C 규칙으로 판정하고 **바로 인계 건만** 인계 목록에 넣는다 |
 
 응답 예 (`GET /api/sales/candidates`)

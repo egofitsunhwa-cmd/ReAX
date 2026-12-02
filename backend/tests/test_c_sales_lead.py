@@ -163,3 +163,37 @@ def test_sales_takes_candidate_once(client):
     left = client.get("/api/sales/candidates", params={"event_id": "E01"}, headers=H["sales"]).json()
     assert body not in [{"participant_id": x["participant_id"], "event_id": x["event_id"]} for x in left]
     assert client.post("/api/sales/candidates/take", headers=H["sales"], json=body).status_code == 409
+
+
+# ---------------------------------------------------------------- 매니저 판단으로 넘기기 (요구사항 밖 추가)
+def test_manager_hands_over_with_reason(client):
+    from app.rules import lead_rules
+    c = client.get("/api/sales/candidates", params={"event_id": "E01"}, headers=H["ops"]).json()[0]
+    body = {"participant_id": c["participant_id"], "event_id": c["event_id"], "reason": "현장에서 도입 일정 질문"}
+    assert client.post("/api/sales/handoffs/manual", headers=H["sales"], json=body).status_code == 403
+    assert client.post("/api/sales/handoffs/manual", headers=H["ops"], json={**body, "reason": " "}).status_code == 422
+    r = client.post("/api/sales/handoffs/manual", headers=H["ops"], json=body)
+    assert r.status_code == 201, r.text
+    h = r.json()
+    assert h["status"] == "영업팀 요청" and h["lead_types"][0] == "매니저 판단"
+    assert h["basis"][0] == "매니저 판단 (ops.lee): 현장에서 도입 일정 질문"
+    assert lead_rules.rank_of(h["priority"]) == c["rank"]                 # 후보 순위를 그대로 씀
+    assert client.post("/api/sales/handoffs/manual", headers=H["head"], json=body).status_code == 409
+
+
+def test_manager_can_hand_over_person_without_conditions(client):
+    from app.db.schema import event_participations
+    from sqlalchemy import create_engine, select
+    eng = create_engine(TEST_URL)
+    with eng.connect() as conn:
+        pids = [str(r.participant_id) for r in conn.execute(select(event_participations.c.participant_id)
+                                                             .where(event_participations.c.event_id == "E01"))]
+    eng.dispose()
+    taken = {h["participant_id"] for h in client.get("/api/sales/handoffs", headers=H["ops"]).json()}
+    taken |= {c["participant_id"] for c in client.get("/api/sales/candidates", params={"event_id": "E01"}, headers=H["ops"]).json()}
+    plain = next(p for p in pids if p not in taken)
+    r = client.post("/api/sales/handoffs/manual", headers=H["head"],
+                    json={"participant_id": plain, "event_id": "E01", "reason": "본부장 판단"})
+    h = r.json()                                   # 불참자도 넘길 수 있다 (조건 판정은 참고로만 붙음)
+    assert r.status_code == 201 and h["lead_types"][0] == "매니저 판단" and h["status"] == "영업팀 요청"
+    assert h["priority"] == "5순위" if len(h["lead_types"]) == 1 else h["priority"].endswith("순위")

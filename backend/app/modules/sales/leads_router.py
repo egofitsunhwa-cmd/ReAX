@@ -28,6 +28,24 @@ class TakeIn(BaseModel):
     event_id: str
 
 
+class HandOverIn(BaseModel):
+    participant_id: str
+    event_id: str
+    reason: str
+
+
+@router.post("/handoffs/manual", status_code=201)
+def hand_over(body: HandOverIn, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+              actor: Actor = Depends(require("ops", "head"))):
+    """매니저 판단으로 넘기기 (요구사항 밖 추가). 이유 필수, 상태는 '영업팀 요청'."""
+    try:
+        return _h(leads.hand_over(db, src, body.participant_id, body.event_id, body.reason, actor.name), detail=True)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(409 if "이미" in str(e) else 422, str(e))
+
+
 @router.post("/candidates/take", status_code=201)
 def take(body: TakeIn, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
          actor: Actor = Depends(require("sales"))):

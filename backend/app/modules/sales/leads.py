@@ -49,6 +49,33 @@ def candidates(db: Session, src: ParticipantView, event_id: Optional[str] = None
     return sorted(out, key=lambda c: (c["rank"], c["event_date"], c["name"]))
 
 
+def hand_over(db: Session, src: ParticipantView, participant_id: str, event_id: str, reason: str, actor: str) -> SalesHandoff:
+    """매니저(또는 본부장) 판단으로 넘기기 — 요구사항 밖 추가(번호 미정), 권한정책 v0.9 5.1.
+
+    조건에 맞지 않아도 넘길 수 있고, 이유는 꼭 적는다. 상태는 '영업팀 요청'으로 표시한다 (5.1).
+    다른 조건에도 걸리면 그 순위를 쓰고, 아무 조건도 없으면 5순위 [가정]. 기한은 넘긴 날 + 영업일 1일.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("넘기는 이유를 적어 주세요")
+    ctx = src.get(participant_id, event_id)
+    if ctx is None:
+        raise LookupError("이 행사의 참가자가 아닙니다")
+    if (str(participant_id), event_id) in _handed_keys(db):
+        raise ValueError("이미 영업팀에 넘어간 고객입니다")
+    rec, dec = _decide(db, src, ctx)
+    rank = dec.rank or lead_rules.LOWEST_RANK
+    dec.lead_types = ["매니저 판단"] + dec.lead_types
+    dec.reasons = [f"매니저 판단 ({actor}): {reason[:200]}"] + dec.reasons
+    h = SalesHandoff(participant_id=ctx.participant_id, event_id=ctx.event_id, lead_types=dec.lead_types,
+                     priority=lead_rules.priority_label(rank), due_date=lead_rules.add_business_days(as_of(), 1),
+                     status="영업팀 요청", status_note=reason[:200],
+                     packet=build_packet(db, src, ctx, rec, dec), rules_version=lead_rules.RULES_VERSION)
+    db.add(h)
+    db.commit()
+    return h
+
+
 def take(db: Session, src: ParticipantView, participant_id: str, event_id: str, actor: str) -> SalesHandoff:
     """영업팀이 후보를 맡는다 → 인계 목록에 넣고 '인계 대기'. 기한은 맡은 날 + 영업일 1일 (FR-143 놓친 고객 기준)."""
     ctx = src.get(participant_id, event_id)
