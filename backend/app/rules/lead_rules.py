@@ -64,13 +64,27 @@ def add_business_days(d: date, n: int) -> date:
     return d
 
 
-def is_exec(job_title: Optional[str]) -> bool:
-    return (job_title or "").strip() in EXEC_TITLES
+def exec_titles(db=None) -> set[str]:
+    """임원 직함 목록 — FR-105 연락 기준(본부장이 O-11 화면에서 바꾸는 값)을 읽는다.
+    연락 기준 모듈(feature/consent-policy)이 아직 없거나 db 가 없으면 sales_lead_rules.json 의 처음 값."""
+    if db is not None:
+        try:
+            from app.modules.consent import criteria  # consent 브랜치가 합쳐진 뒤에만 있음
+        except ImportError:
+            return EXEC_TITLES
+        return {str(t).strip() for t in criteria.get_value(db, "exec_titles")}
+    return EXEC_TITLES
+
+
+def is_exec(job_title: Optional[str], titles: Optional[set[str]] = None) -> bool:
+    return (job_title or "").strip() in (EXEC_TITLES if titles is None else titles)
 
 
 def evaluate(*, event_date: date, job_title: Optional[str], has_question: bool, adoption: dict,
-             survey: Optional[dict], previous_events: list[str], contacts: list[dict]) -> LeadDecision:
-    """참석한 참가자 한 명의 한 행사 기록을 판정한다. previous_events 는 이 행사 전에 실제로 참석한 행사."""
+             survey: Optional[dict], previous_events: list[str], contacts: list[dict],
+             exec_titles: Optional[set[str]] = None) -> LeadDecision:
+    """참석한 참가자 한 명의 한 행사 기록을 판정한다. previous_events 는 이 행사 전에 실제로 참석한 행사.
+    exec_titles 는 exec_titles(db) 로 읽은 연락 기준 임원 직함 (없으면 기준 파일 값)."""
     hits: list[tuple[str, str]] = []                      # (조건, 근거)
     direct = [c for c in contacts if any(w in (c.get("memo") or "") for w in DIRECT_REQUEST_WORDS)]
     if direct:
@@ -80,7 +94,7 @@ def evaluate(*, event_date: date, job_title: Optional[str], has_question: bool, 
     if survey and survey.get("adoption_intent") in _RULES["adoption_values"]:
         label = "예" if survey["adoption_intent"] == "yes" else "검토 중"
         hits.append(("도입 의향", f"설문 Q6 {label} (FR-129)"))
-    exec_ = is_exec(job_title)
+    exec_ = is_exec(job_title, exec_titles)
     times = len(previous_events) + 1                       # 이번 행사 포함 실제 참석 횟수
     if exec_ and previous_events:
         hits.append(("결정권자 재참석", f"{job_title} · 실제 참석 {times}회 ({', '.join(previous_events)} 외) (FR-133)"))

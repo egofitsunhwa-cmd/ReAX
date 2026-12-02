@@ -351,3 +351,23 @@ def test_keep_handover_unit():
     lead_rules.keep_handover(h, dec)
     assert dec.lead_types == ["매니저 판단", "연락 희망"] and dec.priority == "2순위"
     assert dec.reasons[0] == "매니저 판단 (ops.lee): 예산 질문" and dec.due_date == date(2026, 10, 2)
+
+
+def test_exec_titles_follow_contact_criteria():                                 # FR-105 연락 기준 값
+    d = _eval(job_title="이사", previous_events=["세미나 A"], exec_titles={"이사"})
+    assert (d.stage, d.rank) == ("handed", 4)
+    assert _eval(job_title="상무", previous_events=["세미나 A"], exec_titles={"이사"}).stage == "candidate"
+
+
+def test_exec_titles_without_consent_module_use_rule_file(monkeypatch):
+    import builtins
+    from app.rules import lead_rules
+    real = builtins.__import__
+
+    def no_consent(name, *a, **kw):
+        if name.startswith("app.modules.consent"):
+            raise ImportError(name)
+        return real(name, *a, **kw)
+    monkeypatch.setattr(builtins, "__import__", no_consent)
+    assert lead_rules.exec_titles(object()) == lead_rules.EXEC_TITLES
+    assert lead_rules.exec_titles(None) == lead_rules.EXEC_TITLES

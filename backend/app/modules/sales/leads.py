@@ -42,7 +42,8 @@ def _decide(db: Session, src: ParticipantView, ctx):
     dec = lead_rules.evaluate(
         event_date=ctx.event_date, job_title=ctx.job_title, has_question=bool(ctx.pre_event_question),
         adoption=(rec.adoption if rec else {}) or {}, survey=ctx.survey.model_dump() if ctx.survey else None,
-        previous_events=src.previous_events(ctx.participant_id, ctx.event_date), contacts=src.contacts_for(ctx))
+        previous_events=src.previous_events(ctx.participant_id, ctx.event_date), contacts=src.contacts_for(ctx),
+        exec_titles=lead_rules.exec_titles(db))
     return rec, dec
 
 

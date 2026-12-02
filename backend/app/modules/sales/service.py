@@ -62,7 +62,8 @@ def build_handoffs(db: Session, src: ParticipantView, event_id: Optional[str] = 
         dec = sales_rules.evaluate(
             event_date=ctx.event_date, job_title=ctx.job_title, has_question=bool(ctx.pre_event_question),
             adoption=(rec.adoption if rec else {}) or {}, survey=ctx.survey.model_dump() if ctx.survey else None,
-            previous_events=src.previous_events(ctx.participant_id, ctx.event_date), contacts=src.contacts_for(ctx))
+            previous_events=src.previous_events(ctx.participant_id, ctx.event_date), contacts=src.contacts_for(ctx),
+            exec_titles=sales_rules.exec_titles(db))  # C: 임원 직함은 FR-105 연락 기준 값 (김선화 확인 필요)
         if not dec.is_lead:
             continue
         h = db.scalar(select(SalesHandoff).where(SalesHandoff.participant_id == ctx.participant_id,
