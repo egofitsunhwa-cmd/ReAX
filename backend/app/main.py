@@ -49,6 +49,7 @@ from app.modules.participants.queries import (
 )
 from app.modules.sales.router import router as sales_router
 from app.security.router import router as auth_router
+from app.modules.user_admin.router import router as users_router
 from app.modules.surveys.queries import contact_check_queue, unlinked_responses
 from app.read_models import (
     Attendee,
@@ -107,6 +108,7 @@ app.include_router(content_router)
 app.include_router(comm_router)
 app.include_router(sales_router)
 app.include_router(auth_router)
+app.include_router(users_router)
 Database = Annotated[Connection, Depends(get_connection)]
 
 
