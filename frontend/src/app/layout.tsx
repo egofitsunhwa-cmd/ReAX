@@ -16,7 +16,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`${notoSansKr.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+      {/* 브라우저 확장(ColorZilla 등)이 hydration 전에 body 에 속성을 붙이는 경우의 경고를 막는다. body 자신의 속성만 해당한다. */}
+      <body className="min-h-full" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }
