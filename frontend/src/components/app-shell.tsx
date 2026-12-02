@@ -1,0 +1,202 @@
+// Figma 노드 12:233(Sidebar), 12:299(Topbar)
+import Image from "next/image";
+import Link from "next/link";
+import { Suspense } from "react";
+
+import { RoleSwitch } from "@/components/role-switch";
+import { ROLE_LABEL, ROLE_USER } from "@/lib/b/role";
+import { getRole } from "@/lib/b/role-server";
+
+/** href가 없는 메뉴는 화면이 아직 구현되지 않았습니다. */
+const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
+  {
+    section: "운영",
+    items: [
+      { label: "대시보드", href: "/" },
+      { label: "행사 관리", href: "/events" },
+      { label: "데이터 등록", href: "/import" },
+    ],
+  },
+  {
+    section: "참가자",
+    items: [
+      { label: "참가자", href: "/participants" },
+      { label: "현장 메모", href: "/field-notes" },
+    ],
+  },
+  {
+    section: "후속 연락",
+    items: [
+      { label: "관심사·콘텐츠", href: "/interests" },
+      { label: "메일 초안", href: "/drafts" },
+      { label: "승인 큐" },
+      { label: "발송 일정" },
+    ],
+  },
+  { section: "영업", items: [{ label: "영업 인계" }] },
+  {
+    section: "설정",
+    items: [{ label: "연락 기준" }, { label: "사용자·권한" }],
+  },
+];
+
+type ShellProps = {
+  current: string;
+  breadcrumb: string;
+  eventCount: number | null;
+  children: React.ReactNode;
+};
+
+export function AppShell({
+  current,
+  breadcrumb,
+  eventCount,
+  children,
+}: ShellProps) {
+  return (
+    <div className="flex min-h-screen min-w-[1200px] bg-ds-canvas leading-[1.21] text-ds-text">
+      <Sidebar current={current} eventCount={eventCount} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar breadcrumb={breadcrumb} />
+        <main className="flex flex-col gap-5 px-7 py-6">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+function Sidebar({
+  current,
+  eventCount,
+}: {
+  current: string;
+  eventCount: number | null;
+}) {
+  return (
+    <aside className="sticky top-0 flex h-screen w-[248px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-ds-line bg-ds-surface px-3.5 pt-5 pb-4">
+      <div className="flex shrink-0 px-1.5 pb-2">
+        <div className="flex h-[100px] items-center gap-2">
+          <span className="flex size-7 items-center justify-center rounded-lg bg-ds-brand-500 text-[15px] font-bold text-white">
+            R
+          </span>
+          <span className="text-xl font-bold text-ds-strong">ReAX</span>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 flex-col gap-0.5 rounded-[10px] bg-ds-neutral px-3 py-2.5">
+        <p className="text-xs text-ds-muted">
+          2026 하반기 · 행사 {eventCount ?? "—"}건
+        </p>
+        <p className="text-sm font-medium text-ds-strong">행사 후속 관리</p>
+      </div>
+
+      <nav className="flex shrink-0 flex-col gap-0.5">
+        {NAV.map(({ section, items }) => (
+          <div key={section} className="flex flex-col gap-0.5">
+            <p className="px-3 pt-3 pb-1 text-xs font-medium text-ds-muted">
+              {section}
+            </p>
+            {items.map(({ label, href }) => {
+              const active = label === current;
+              const className = `flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-medium ${
+                active ? "bg-ds-brand-50 text-ds-brand-600" : ""
+              }`;
+              const content = (
+                <>
+                  <Image
+                    src={
+                      active
+                        ? "/figma/nav-icon-active.svg"
+                        : "/figma/nav-icon.svg"
+                    }
+                    alt=""
+                    width={16}
+                    height={16}
+                  />
+                  {label}
+                </>
+              );
+              return href ? (
+                <Link
+                  key={label}
+                  href={href}
+                  className={className}
+                  aria-current={active ? "page" : undefined}
+                >
+                  {content}
+                </Link>
+              ) : (
+                <span key={label} className={className}>
+                  {content}
+                </span>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+
+      <div className="min-h-0 flex-1" />
+
+      <div className="flex shrink-0 items-center gap-2 rounded-lg bg-ds-brand-50 px-3 py-2">
+        <Image src="/figma/status-dot.svg" alt="" width={8} height={8} />
+        <p className="text-xs font-medium text-ds-brand-600">
+          가상 발송 모드 · 실제 발송 차단
+        </p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2.5 px-1.5 pt-2.5">
+        <span className="size-8 rounded-full bg-ds-neutral" />
+        <Suspense fallback={<div className="h-[31px]" />}>
+          <SidebarUser />
+        </Suspense>
+      </div>
+    </aside>
+  );
+}
+
+function Topbar({ breadcrumb }: { breadcrumb: string }) {
+  return (
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-ds-line bg-ds-surface px-7">
+      <p className="min-w-0 flex-1 text-xs text-ds-muted">{breadcrumb}</p>
+      <input
+        type="search"
+        placeholder="참가자, 행사, 메일 검색"
+        aria-label="전체 검색"
+        className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
+      />
+      <button
+        type="button"
+        className="flex items-center gap-1.5 rounded-lg border border-ds-line px-2.5 py-[7px] text-xs font-medium"
+      >
+        알림
+        <span className="rounded-full bg-ds-danger-500 px-1.5 py-px text-[11px] text-white">
+          3
+        </span>
+      </button>
+      <Link
+        href="/field-notes"
+        className="rounded-[10px] px-4 py-2 text-sm font-medium text-ds-brand-600"
+      >
+        + 현장 메모
+      </Link>
+      <Suspense fallback={<span className="h-6 w-[78px]" />}>
+        <TopbarRole />
+      </Suspense>
+    </header>
+  );
+}
+
+// 권한(쿠키)은 요청할 때만 알 수 있으므로 각각 Suspense 안에서 읽습니다. 정적 셸(로딩 화면)에는 쿠키를 읽는 코드가 없어야 합니다.
+async function SidebarUser() {
+  const role = await getRole();
+  return (
+    <div>
+      <p className="text-sm font-medium text-ds-strong">{ROLE_USER[role]}</p>
+      <p className="text-xs text-ds-muted">{ROLE_LABEL[role]}</p>
+    </div>
+  );
+}
+
+async function TopbarRole() {
+  const role = await getRole();
+  return <RoleSwitch role={role} />;
+}
