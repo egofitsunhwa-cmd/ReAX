@@ -1,14 +1,13 @@
 """ C: sales status change history and inquiry records (FR-141, FR-145~147)
 
-번호 0009: 0008 은 B의 feature/workflow-auto-send(감사 메일 자동 발송)가 쓰고 있어 비워 둔다.
-그 브랜치가 develop 에 합쳐지면 down_revision 을 '0008' 로 바꿔 한 줄로 잇는다.
+develop 의 0008(감사 메일 자동 발송)·0009(초안 기한) 다음에 잇는다.
 """
 
 from alembic import op
 import sqlalchemy as sa
 
-revision = '0009'
-down_revision = '0007'
+revision = '0010'
+down_revision = '0009'
 branch_labels = None
 depends_on = None
 

@@ -43,7 +43,7 @@ B의 임시 규칙 `backend/app/rules/sales_rules.py` 는 지우지 않았고, `
 ## 영업 상태 규칙 (FR-141·143·214, 권한정책 v0.9 5.3)
 
 상태 이름은 B의 `HANDOFF_STATUSES` 그대로: `인계 대기` → `연락 완료` → `견적 요청` / `미팅 확정`, 그 밖에 `보류` · `종료` · `영업팀 요청`.
-규칙 코드는 `backend/app/modules/sales/status_rules.py`, 테이블은 마이그레이션 `0009` (`sales_status_changes`, `sales_inquiries`).
+규칙 코드는 `backend/app/modules/sales/status_rules.py`, 테이블은 마이그레이션 `0010` (`sales_status_changes`, `sales_inquiries`).
 
 | 규칙 | 적용 |
 |---|---|
@@ -55,7 +55,7 @@ B의 임시 규칙 `backend/app/rules/sales_rules.py` 는 지우지 않았고, `
 
 B 코드 연결: `sales/service.py` 의 `add_result`·`set_status` 에 규칙 검사·기록 호출, `router.py` 의 `ResultIn`·`StatusIn` 에 `follow_up_date` 추가.
 
-> 마이그레이션 번호: `0008` 은 B의 `feature/workflow-auto-send` 가 쓰고 있어 `0009` 로 만들고 `down_revision = '0007'` 로 두었다. 그 브랜치가 develop 에 합쳐지면 `down_revision` 을 `'0008'` 로 바꾼다 (안 바꾸면 Alembic head 가 둘이 된다).
+> 마이그레이션 번호: develop 의 `0008`(감사 메일 자동 발송)·`0009`(초안 기한) 다음인 `0010`.
 
 ## 문의 실적 (FR-145~147)
 
