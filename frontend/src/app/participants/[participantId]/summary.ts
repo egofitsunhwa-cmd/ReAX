@@ -52,7 +52,7 @@ export function buildSummary(
     lines.push({
       key: "interest",
       label: "관심 분야",
-      text: `${r.primary_topic} ${r.edited_by ? "(담당자 지정)" : "(직함·참석 행사로 추정)"}`,
+      text: `${r.primary_topic}${r.edited_by ? " (담당자 지정)" : r.tags.every((t) => t.inferred) ? " (직함·참석 행사로 추정)" : ""}`,
       source: "관심사 분석",
       attention: r.needs_review,
     });

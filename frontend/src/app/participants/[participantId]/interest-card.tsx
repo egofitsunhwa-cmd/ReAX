@@ -16,16 +16,17 @@ const SOURCE_LABEL: Record<string, string> = {
   event_type: "참석 행사",
 };
 
-/** 질문·설문이 없어 누적 프로필은 없지만, 직함·참석 행사로 추정한 관심사가 있는 참가자 (FR-038·039) */
+/** 누적 프로필이 없을 때 행사별 분석 결과를 보여 준다. 질문·설문이 없는 참가자는 직함·참석 행사 추정 (FR-038·039) */
 function InferredInterest({ record }: { record: InterestRecord }) {
   const others = [...new Set(record.tags.map((t) => t.topic))].filter((t) => t !== record.primary_topic);
+  const inferred = record.tags.every((t) => t.inferred); // 모두 직함·행사에서 나온 추정인가
   return (
     <>
       <div className="flex flex-col gap-1.5">
         <p className="text-xs text-ds-muted">대표 관심사</p>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="brand">{record.primary_topic}</Badge>
-          <span className="text-xs text-ds-text">{record.edited_by ? `담당자가 직접 정함 (${record.edited_by})` : "직함·참석 행사로 추정"}</span>
+          <span className="text-xs text-ds-text">{record.edited_by ? `담당자가 직접 정함 (${record.edited_by})` : inferred ? "직함·참석 행사로 추정" : "질문·설문에서 확인됨"}</span>
           {record.needs_review && <Badge tone="warn">담당자 확인 필요</Badge>}
         </div>
       </div>
@@ -41,7 +42,7 @@ function InferredInterest({ record }: { record: InterestRecord }) {
       )}
       <div className="flex flex-col gap-1.5 rounded-lg bg-ds-neutral p-3">
         <p className="text-xs font-medium text-ds-text">이렇게 판단한 근거</p>
-        <p className="text-xs text-ds-muted">남긴 질문이나 설문 답이 없어 아래 정보로 추정했습니다.</p>
+        {inferred && <p className="text-xs text-ds-muted">남긴 질문이나 설문 답이 없어 아래 정보로 추정했습니다.</p>}
         <ul className="flex flex-col gap-1">
           {record.tags.map((t) => (
             <li key={`${t.source}-${t.topic}`} className="text-xs text-ds-text">

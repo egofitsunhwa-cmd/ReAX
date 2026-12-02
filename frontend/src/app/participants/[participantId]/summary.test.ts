@@ -63,7 +63,7 @@ describe("buildSummary", () => {
   });
 
   it("질문·설문이 없어 누적 프로필이 없으면 직함·행사로 추정한 관심사를 보여 준다", () => {
-    const rec = { primary_topic: "현업 부서 자동화", needs_review: false, edited_by: null } as unknown as Parameters<typeof buildSummary>[3] extends (infer R)[] | undefined ? R : never;
+    const rec = { primary_topic: "현업 부서 자동화", needs_review: false, edited_by: null, tags: [{ inferred: true }] } as unknown as Parameters<typeof buildSummary>[3] extends (infer R)[] | undefined ? R : never;
     const line = buildSummary(person, null, null, [rec]).find((l) => l.key === "interest");
     expect(line?.text).toBe("현업 부서 자동화 (직함·참석 행사로 추정)");
   });
