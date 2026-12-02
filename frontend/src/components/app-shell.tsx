@@ -3,9 +3,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { RoleSwitch } from "@/components/role-switch";
-import { ROLE_LABEL, ROLE_USER } from "@/lib/b/role";
-import { getRole } from "@/lib/b/role-server";
+import { logout } from "@/app/login/actions";
+import { NotificationButton } from "@/components/notification-button";
+import { ROLE_LABEL } from "@/lib/b/role";
+import { getRole, getUserName } from "@/lib/b/role-server";
+import { pendingCriteriaRequests } from "@/lib/c/alerts";
+import { canSeeMenu } from "@/lib/c/role-access";
 
 /** href가 없는 메뉴는 화면이 아직 구현되지 않았습니다. */
 const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
@@ -29,14 +32,15 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
     items: [
       { label: "관심사·콘텐츠", href: "/interests" },
       { label: "메일 초안", href: "/drafts" },
-      { label: "승인 큐" },
-      { label: "발송 일정" },
+      { label: "답변 담당", href: "/answer-assignments" },
+      { label: "승인 큐", href: "/approvals" },
+      { label: "발송 일정", href: "/sending" },
     ],
   },
-  { section: "영업", items: [{ label: "영업 인계" }] },
+  { section: "영업", items: [{ label: "영업 인계", href: "/sales" }] },
   {
     section: "설정",
-    items: [{ label: "연락 기준" }, { label: "사용자·권한" }],
+    items: [{ label: "연락 기준", href: "/contact-criteria" }, { label: "사용자·권한", href: "/users" }],
   },
 ];
 
@@ -89,8 +93,65 @@ function Sidebar({
         <p className="text-sm font-medium text-ds-strong">행사 후속 관리</p>
       </div>
 
+      {/* C(한지원) FR-168: 역할에 맞는 메뉴만 (권한은 요청할 때 알 수 있어 Suspense 안에서 읽음) */}
+      <Suspense fallback={<nav className="flex shrink-0 flex-col gap-0.5" />}>
+        <RoleNav current={current} />
+      </Suspense>
+
+      <div className="min-h-0 flex-1" />
+
+      <div className="flex shrink-0 items-center gap-2 rounded-lg bg-ds-brand-50 px-3 py-2">
+        <Image src="/figma/status-dot.svg" alt="" width={8} height={8} />
+        <p className="text-xs font-medium text-ds-brand-600">
+          가상 발송 모드 · 실제 발송 차단
+        </p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2.5 px-1.5 pt-2.5">
+        <span className="size-8 rounded-full bg-ds-neutral" />
+        <Suspense fallback={<div className="h-[31px]" />}>
+          <SidebarUser />
+        </Suspense>
+      </div>
+    </aside>
+  );
+}
+
+function Topbar({ breadcrumb }: { breadcrumb: string }) {
+  return (
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-ds-line bg-ds-surface px-7">
+      <p className="min-w-0 flex-1 text-xs text-ds-muted">{breadcrumb}</p>
+      <input
+        type="search"
+        placeholder="참가자, 행사, 메일 검색"
+        aria-label="전체 검색"
+        className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
+      />
+      <Suspense fallback={<NotificationButton pending={0} />}>
+        <TopbarAlerts />
+      </Suspense>
+      <Link
+        href="/field-notes"
+        className="rounded-[10px] px-4 py-2 text-sm font-medium text-ds-brand-600"
+      >
+        + 현장 메모
+      </Link>
+      <Suspense fallback={<span className="h-6 w-[78px]" />}>
+        <TopbarRole />
+      </Suspense>
+    </header>
+  );
+}
+
+// 권한(쿠키)은 요청할 때만 알 수 있으므로 각각 Suspense 안에서 읽습니다. 정적 셸(로딩 화면)에는 쿠키를 읽는 코드가 없어야 합니다.
+async function RoleNav({ current }: { current: string }) {
+  const role = await getRole();
+  const nav = NAV.map(({ section, items }) => ({ section, items: items.filter((i) => canSeeMenu(role, i.label)) })).filter(
+    (s) => s.items.length > 0,
+  );
+  return (
       <nav className="flex shrink-0 flex-col gap-0.5">
-        {NAV.map(({ section, items }) => (
+        {nav.map(({ section, items }) => (
           <div key={section} className="flex flex-col gap-0.5">
             <p className="px-3 pt-3 pb-1 text-xs font-medium text-ds-muted">
               {section}
@@ -133,70 +194,37 @@ function Sidebar({
           </div>
         ))}
       </nav>
-
-      <div className="min-h-0 flex-1" />
-
-      <div className="flex shrink-0 items-center gap-2 rounded-lg bg-ds-brand-50 px-3 py-2">
-        <Image src="/figma/status-dot.svg" alt="" width={8} height={8} />
-        <p className="text-xs font-medium text-ds-brand-600">
-          가상 발송 모드 · 실제 발송 차단
-        </p>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-2.5 px-1.5 pt-2.5">
-        <span className="size-8 rounded-full bg-ds-neutral" />
-        <Suspense fallback={<div className="h-[31px]" />}>
-          <SidebarUser />
-        </Suspense>
-      </div>
-    </aside>
   );
 }
 
-function Topbar({ breadcrumb }: { breadcrumb: string }) {
-  return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-ds-line bg-ds-surface px-7">
-      <p className="min-w-0 flex-1 text-xs text-ds-muted">{breadcrumb}</p>
-      <input
-        type="search"
-        placeholder="참가자, 행사, 메일 검색"
-        aria-label="전체 검색"
-        className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
-      />
-      <button
-        type="button"
-        className="flex items-center gap-1.5 rounded-lg border border-ds-line px-2.5 py-[7px] text-xs font-medium"
-      >
-        알림
-        <span className="rounded-full bg-ds-danger-500 px-1.5 py-px text-[11px] text-white">
-          3
-        </span>
-      </button>
-      <Link
-        href="/field-notes"
-        className="rounded-[10px] px-4 py-2 text-sm font-medium text-ds-brand-600"
-      >
-        + 현장 메모
-      </Link>
-      <Suspense fallback={<span className="h-6 w-[78px]" />}>
-        <TopbarRole />
-      </Suspense>
-    </header>
-  );
-}
-
-// 권한(쿠키)은 요청할 때만 알 수 있으므로 각각 Suspense 안에서 읽습니다. 정적 셸(로딩 화면)에는 쿠키를 읽는 코드가 없어야 합니다.
 async function SidebarUser() {
-  const role = await getRole();
+  const [role, name] = await Promise.all([getRole(), getUserName()]);
   return (
     <div>
-      <p className="text-sm font-medium text-ds-strong">{ROLE_USER[role]}</p>
+      <p className="text-sm font-medium text-ds-strong">{name}</p>
       <p className="text-xs text-ds-muted">{ROLE_LABEL[role]}</p>
     </div>
   );
 }
 
+// 본부장에게는 대기 중인 연락 기준 변경 요청 수(FR-105), 다른 역할은 시안의 고정 모양 그대로
+async function TopbarAlerts() {
+  const role = await getRole();
+  if (role !== "head") return <NotificationButton />;
+  return <NotificationButton pending={await pendingCriteriaRequests()} />;
+}
+
+/** 상단바 우측: 현재 역할과 로그아웃 */
 async function TopbarRole() {
   const role = await getRole();
-  return <RoleSwitch role={role} />;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="rounded-full bg-ds-neutral px-2.5 py-1 text-xs font-medium text-ds-muted">{ROLE_LABEL[role]}</span>
+      <form action={logout}>
+        <button type="submit" className="text-xs font-medium text-ds-muted hover:text-ds-strong">
+          로그아웃
+        </button>
+      </form>
+    </div>
+  );
 }

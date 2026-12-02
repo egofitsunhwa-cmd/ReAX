@@ -1,0 +1,5 @@
+"""테스트 공통 설정: 개발용 헤더 방식(X-Role)을 켜고 로그인 비밀키를 둔다. 로그인 동작 테스트(test_auth)는 헤더 방식을 끄고 검사한다."""
+import os
+
+os.environ.setdefault("REAX_ALLOW_ROLE_HEADER", "1")
+os.environ.setdefault("REAX_AUTH_SECRET", "test-secret-for-pytest-only-0123456789")

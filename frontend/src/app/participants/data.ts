@@ -1,6 +1,7 @@
 // 서버 전용: 원본 이메일과 운영 매니저 토큰은 이 파일 밖(브라우저)으로 나가지 않습니다.
 import { get } from "@/lib/api";
 import { bFetch } from "@/lib/b/api";
+import { getSession } from "@/lib/b/role-server";
 import type { InterestRecord } from "@/lib/b/types";
 import {
   type Filters,
@@ -43,7 +44,10 @@ const CONSENT: Record<string, Tag> = {
   unknown: { label: "확인 필요", tone: "warn" },
 };
 
-export function mergeToken() {
+/** 병합 권한 토큰: 로그인한 운영 매니저의 세션 토큰. 아니면(다른 역할) 병합 기능은 숨김. 기존 로컬 토큰 설정도 계속 인정. */
+export async function mergeToken() {
+  const session = await getSession();
+  if (session?.role === "ops") return session.token;
   return process.env.REAX_LOCAL_MERGE_MANAGER_TOKEN || null;
 }
 
@@ -52,8 +56,8 @@ export function maskEmail(email: string) {
   return at < 1 ? "***" : `${email[0]}***${email.slice(at)}`;
 }
 
-export function getCandidates() {
-  const token = mergeToken();
+export async function getCandidates() {
+  const token = await mergeToken();
   return token
     ? get<Candidate[]>("/api/participants/merge-candidates", token)
     : Promise.resolve(null);

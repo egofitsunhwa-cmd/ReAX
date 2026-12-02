@@ -40,6 +40,16 @@ python -m pytest ai/tests backend/tests -q   # 47개, 변경 후 반드시 통�
 | 영업 인계 판정 (임시, C와 합의 전) | `backend/app/rules/sales_rules.py` |
 | 설계 근거·평가 | `docs/decisions/ADR-B01-interest-agent.md`, `evaluation/` |
 
+## C 파트(한지원) 영업 인계 위치 — feature/sales-lead
+노션 요구사항 담당자 기준: FR-126~138·141·143~147·214 + 매니저 판단으로 넘기기(요구사항 밖 추가).
+| 하는 일 | 파일 |
+|---|---|
+| 영업 인계 판정 (확정 규칙, 1~5순위·바로 인계/영업 후보) | `backend/app/rules/lead_rules.py` + `data/reference/sales_lead_rules.json` (B 임시 규칙 `sales_rules.py` 는 더 이상 쓰지 않음) |
+| 영업 후보·맡기·매니저 판단 넘기기·자동 인계·인계 누락 | `backend/app/modules/sales/leads.py`, `leads_router.py` |
+| 영업 상태 규칙 (상태 이력·종료 이유·보류 날짜·문의 자동 기록) | `backend/app/modules/sales/status_rules.py`, `c_models.py`, 마이그레이션 `0010` |
+| 문의 실적 집계·행사 귀속 | `backend/app/modules/reporting/inquiries.py`, `router.py` |
+| API 문서 | `docs/api/c-sales-lead-api.md` |
+
 ## 지켜야 할 것
 - 초안 본문에는 `{{호칭}}` `{{발신자}}` 토큰만 두고 이름·이메일·회사명을 넣지 않는다 (NFR-004·006). LLM에도 보내지 않는다.
 - 추천 글은 분류 체계 안 주제 + 발송 기준일 이전 글만, 메일 한 통에 한 편. 근거가 없으면 `[담당자 답변 필요]` 로 두고 `needs_answer` 상태.

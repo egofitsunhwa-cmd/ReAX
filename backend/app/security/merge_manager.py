@@ -13,6 +13,15 @@ def require_merge_manager(
         HTTPAuthorizationCredentials | None, Security(manager_token)
     ],
 ) -> None:
+    # 로그인한 운영 매니저(세션 토큰)는 그대로 인정한다. 로컬 토큰은 기존 방식 그대로 유지.
+    if credentials is not None:
+        from app.security import auth
+
+        data = auth.decode_token(credentials.credentials) if os.environ.get("REAX_AUTH_SECRET") else None
+        if data and data["role"] == "ops":
+            return
+        if data:
+            raise HTTPException(status_code=403, detail="동일인 병합은 행사 운영 매니저만 할 수 있습니다.")
     expected = os.environ.get("REAX_LOCAL_MERGE_MANAGER_TOKEN", "")
     if not expected:
         raise HTTPException(
