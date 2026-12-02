@@ -56,7 +56,8 @@ class Snapshot:
     def __init__(self, db: Session, src: ParticipantView):
         self.db, self.src = db, src
         self.reqs = {r.draft_id: r for r in db.scalars(select(ApprovalRequest))}
-        self.handed = set(db.scalars(select(SalesHandoff.participant_id)))
+        # 영업 보류는 사람 × 그 행사 (A.sales_hold 와 같은 기준)
+        self.handed = {(str(p), str(e)) for p, e in db.execute(select(SalesHandoff.participant_id, SalesHandoff.event_id))}
         self.last: dict[int, ApprovalLog] = {}
         for x in db.scalars(select(ApprovalLog).where(ApprovalLog.action.in_(("approve", "cancel", "send", "send_blocked")))
                             .order_by(ApprovalLog.id)):
@@ -67,7 +68,8 @@ class Snapshot:
         self._consented: Optional[set[str]] = None
 
     def held(self, d: Draft) -> bool:
-        if d.kind not in ("custom", "answer") or not d.participant_id or str(d.participant_id) not in self.handed:
+        if d.kind not in ("custom", "answer") or not d.participant_id or not d.event_id \
+                or (str(d.participant_id), str(d.event_id)) not in self.handed:
             return False
         req = self.reqs.get(d.id)
         released = bool(req and req.stage == APPROVED and A.HOLD_RELEASE in (req.note or "") and not A.is_stale(req, d))

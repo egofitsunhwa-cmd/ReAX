@@ -290,6 +290,37 @@ def test_customer_with_sales_handoff_is_one_by_one(client):
     assert "영업 중이지만 보내기" in hist[-1]["note"]
 
 
+def test_handoff_for_other_event_does_not_hold(client):
+    """12-02 결정: 보류는 사람 × 그 행사. 다른 행사로 넘어간 사람의 이 행사 맞춤·답변은 평소대로 (묶음 승인 가능)."""
+    from sqlalchemy import text
+    from app.db.orm import get_db
+    from app.main import app
+    from app.modules.communications.models import Draft
+    from app.modules.sales.models import SalesHandoff
+    from app.workflows import sending
+    from app.workflows.approval import sales_hold
+    waiting = [it for it in _pending(client) if it["kind"] in ("custom", "answer") and not it["sales_hold"]]
+    if not waiting:
+        pytest.skip("승인 대기 중인 맞춤 연락이 없음")
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    try:
+        d = db.get(Draft, waiting[0]["draft_id"])
+        other = db.scalar(text("SELECT event_id FROM events WHERE event_id <> :e ORDER BY event_id LIMIT 1"), {"e": d.event_id})
+        if db.query(SalesHandoff).filter_by(participant_id=d.participant_id, event_id=other).count() == 0:
+            db.add(SalesHandoff(participant_id=d.participant_id, event_id=other, lead_types=["직접 요청"],
+                                priority="high", status="인계 대기", packet={}, rules_version="test"))
+            db.commit()
+        assert sales_hold(db, d) is False
+        assert sending.Snapshot(db, None).held(d) is False          # 발송 일정 쪽도 같은 기준 (held 는 src 를 쓰지 않음)
+        same = db.query(SalesHandoff).filter_by(participant_id=d.participant_id, event_id=d.event_id).count()
+        assert same == 0
+    finally:
+        gen.close()
+    item = next(it for it in _pending(client) if it["draft_id"] == d.id)
+    assert item["sales_hold"] is False
+
+
 def test_handoff_after_approval_blocks_send(client):
     """승인한 뒤 영업팀에 넘어가면 보낼 수 없다 (본부장이 다시 '영업 중이지만 보내기'로 승인해야 함)."""
     from app.db.orm import get_db

@@ -71,12 +71,13 @@ HOLD_RELEASE = "영업 중이지만 보내기"
 
 
 def sales_hold(db: Session, d: Draft, kind: Optional[str] = None) -> bool:
-    """메일정책 §3.2·§7, 권한정책 v0.9 §5.2: 영업팀에 넘어간 고객(어느 행사로든 sales_handoffs 에 있으면)의
-    맞춤 연락·답변 메일은 보류한다. 감사 메일·2주 글은 그대로 나간다.
+    """메일정책 §3.2·§7, 권한정책 v0.9 §5.2: 그 행사로 영업팀에 넘어간 고객(사람 × 행사)의
+    맞춤 연락·답변 메일만 보류한다. 다른 행사의 맞춤·답변, 감사 메일·2주 글·뉴스레터는 그대로 나간다 (사용자 결정 12-02).
     풀 수 있는 사람은 본부장뿐이고 한 통씩 '영업 중이지만 보내기'로 승인한다."""
-    if (kind or d.kind) not in ("custom", "answer") or not d.participant_id:
+    if (kind or d.kind) not in ("custom", "answer") or not d.participant_id or not d.event_id:
         return False
-    return db.scalar(select(SalesHandoff.id).where(SalesHandoff.participant_id == d.participant_id).limit(1)) is not None
+    return db.scalar(select(SalesHandoff.id).where(SalesHandoff.participant_id == d.participant_id,
+                                                   SalesHandoff.event_id == d.event_id).limit(1)) is not None
 
 
 def _log(db: Session, d: Draft, action: str, from_stage: Optional[str], to_stage: str, actor: str, role: str,
