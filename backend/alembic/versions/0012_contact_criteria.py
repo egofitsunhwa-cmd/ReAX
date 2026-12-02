@@ -4,8 +4,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = '0011'
-down_revision = '0009'   # develop 의 마지막. 0010 이 둘(approval·sales) 있어 합칠 때 순서를 다시 맞춘다
+revision = '0012'
+down_revision = '0011'   # 통합 시 순서 정리 (사용자 계정 → 역할 변경 → 연락 기준 → 답변 담당 → 승인 → 영업)
 branch_labels = None
 depends_on = None
 

@@ -6,8 +6,8 @@ develop 의 0008(감사 메일 자동 발송)·0009(초안 기한) 다음에 잇
 from alembic import op
 import sqlalchemy as sa
 
-revision = '0010'
-down_revision = '0009'
+revision = '0016'
+down_revision = '0015'   # 통합 시 순서 정리 (사용자 계정 → 역할 변경 → 연락 기준 → 답변 담당 → 승인 → 영업)
 branch_labels = None
 depends_on = None
 

@@ -3,8 +3,8 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = '0012'
-down_revision = '0011'   # 0011_contact_criteria. 다른 브랜치의 0010·0011 과 합칠 때 번호를 다시 맞춘다
+revision = '0013'
+down_revision = '0012'   # 통합 시 순서 정리 (사용자 계정 → 역할 변경 → 연락 기준 → 답변 담당 → 승인 → 영업)
 branch_labels = None
 depends_on = None
 
