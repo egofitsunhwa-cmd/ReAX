@@ -26,12 +26,15 @@ describe("역할별 화면 (FR-168)", () => {
     expect(canSeeMenu("ops", "사용자·권한")).toBe(true);
   });
 
-  it("로그인 뒤 첫 화면: 영업팀은 영업 인계, 못 들어가는 주소로 돌아가려 하면 첫 화면", () => {
+  it("로그인 뒤 첫 화면: 본부장은 승인 큐, 매니저는 대시보드, 영업팀은 영업 인계, 못 들어가는 주소면 첫 화면", () => {
     expect(ROLE_HOME.sales).toBe("/sales");
     expect(landingFor("sales", "/")).toBe("/sales");
     expect(landingFor("sales", "/drafts?event=E01")).toBe("/sales");
     expect(landingFor("sales", "/participants/abc")).toBe("/participants/abc");
-    expect(landingFor("head", "/")).toBe("/");
+    expect(ROLE_HOME.head).toBe("/approvals");
+    expect(landingFor("head", "/")).toBe("/approvals");
+    expect(landingFor("ops", "/")).toBe("/");
+    expect(landingFor("head", "/users")).toBe("/users");
     expect(landingFor("ops", "/drafts")).toBe("/drafts");
   });
 });

@@ -2,8 +2,9 @@
 // proxy(주소 직접 입력 차단)와 사이드바(메뉴 감춤)가 같이 쓰는 순수 함수입니다. 최종 권한 검증은 백엔드가 합니다 (NFR-007).
 import type { Role } from "@/lib/b/role";
 
-/** 로그인 뒤 첫 화면. 매니저·본부장은 대시보드, 영업팀은 영업 인계(영업팀 대시보드, 권한정책 5.4). */
-export const ROLE_HOME: Record<Role, string> = { head: "/", ops: "/", sales: "/sales" };
+/** 로그인 뒤 첫 화면 (사용자 결정 12-02). 본부장은 승인 큐(/approvals, feature/approval-workflow 화면),
+ *  매니저는 대시보드, 영업팀은 영업 인계(영업팀 대시보드, 권한정책 5.4). 메뉴의 대시보드는 그대로 누구나 열 수 있다. */
+export const ROLE_HOME: Record<Role, string> = { head: "/approvals", ops: "/", sales: "/sales" };
 
 /** 화면(메뉴 이름) → 들어갈 수 있는 역할. 표에 없는 화면은 세 역할 모두 들어갈 수 있다. */
 export const SCREEN_ROLES: { label: string; path?: string; roles: Role[] }[] = [
