@@ -29,7 +29,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
     items: [
       { label: "관심사·콘텐츠", href: "/interests" },
       { label: "메일 초안", href: "/drafts" },
-      { label: "승인 큐" },
+      { label: "승인 큐", href: "/approvals" },
       { label: "발송 일정" },
     ],
   },

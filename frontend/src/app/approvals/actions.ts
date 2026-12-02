@@ -1,0 +1,88 @@
+"use server";
+
+// 승인 큐 서버 함수. 누가 무엇을 승인할 수 있는지(본부장 / 맡긴 기간의 매니저 / 영업 진행 중)는 백엔드가 최종 판단한다.
+import { ApiError, bFetch, errorText } from "@/lib/b/api";
+import { getRole } from "@/lib/b/role-server";
+import type { DraftPreview } from "@/lib/b/types";
+
+import type { GroupPreview, MailKind, Problem } from "./types";
+
+type Result<T> = { ok: true; data: T } | { ok: false; message: string; problems?: Problem[] };
+
+async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (e) {
+    if (!(e instanceof ApiError)) console.error("서버 액션 오류", e);
+    return { ok: false, message: errorText(e) };
+  }
+}
+
+// 영업팀장은 승인 큐를 쓰지 않는다 (권한정책 v0.9 4.1·5.5).
+const DENIED = { ok: false, message: "이 권한으로는 할 수 없습니다." } as const;
+const isStaff = async () => (await getRole()) !== "sales";
+
+const API_URL = process.env.REAX_API_URL ?? "http://127.0.0.1:8000";
+
+/** 승인 API 는 '하나라도 안 되면 하나도 승인 안 함'일 때 409 로 메일별 이유(problems)를 돌려준다.
+ *  팀 bFetch 는 오류 본문을 문장 하나로 줄이므로, 승인 호출만 본문을 그대로 읽는다 (헤더는 bFetch 와 같은 방식). */
+async function approveCall<T>(path: string, body: unknown): Promise<Result<T>> {
+  const role = await getRole();
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "X-Role": role, "X-User": `web.${role}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, message: "백엔드 API 서버에 연결할 수 없습니다." };
+  }
+  const data = await res.json().catch(() => null);
+  if (res.ok) return { ok: true, data: data as T };
+  const d = data?.detail;
+  if (res.status === 403) return { ok: false, message: typeof d === "string" ? d : "이 권한으로는 승인할 수 없습니다." };
+  if (d && typeof d === "object" && "problems" in d) return { ok: false, message: d.message, problems: d.problems };
+  return { ok: false, message: typeof d === "string" ? d : "요청을 처리하지 못했습니다." };
+}
+
+export async function fetchPreview(draftId: number): Promise<Result<DraftPreview>> {
+  if (!(await isStaff())) return DENIED;
+  return run(() => bFetch<DraftPreview>(`/api/drafts/${draftId}/preview`));
+}
+
+export async function previewGroup(eventId: string | null, kind: MailKind, exclude: number[]): Promise<Result<GroupPreview>> {
+  if (!(await isStaff())) return DENIED;
+  return run(() =>
+    bFetch<GroupPreview>("/api/approvals/approve-group", {
+      method: "POST",
+      body: { event_id: eventId, kind, exclude_draft_ids: exclude, dry_run: true },
+    }),
+  );
+}
+
+export async function approveGroup(eventId: string | null, kind: MailKind, exclude: number[]): Promise<Result<{ approved: number }>> {
+  if (!(await isStaff())) return DENIED;
+  return approveCall("/api/approvals/approve-group", { event_id: eventId, kind, exclude_draft_ids: exclude });
+}
+
+export async function approveDrafts(draftIds: number[]): Promise<Result<{ approved: number }>> {
+  if (!(await isStaff())) return DENIED;
+  return approveCall("/api/approvals/approve", { draft_ids: draftIds });
+}
+
+export async function rejectDraft(draftId: number, reason: string): Promise<Result<unknown>> {
+  if (!(await isStaff())) return DENIED;
+  return run(() => bFetch(`/api/approvals/${draftId}/reject`, { method: "POST", body: { reason } }));
+}
+
+export async function requestAgain(draftId: number): Promise<Result<{ requested: number; results: { message: string }[] }>> {
+  if (!(await isStaff())) return DENIED;
+  return run(() =>
+    bFetch<{ requested: number; results: { message: string }[] }>("/api/approvals/requests", {
+      method: "POST",
+      body: { draft_ids: [draftId] },
+    }),
+  );
+}
