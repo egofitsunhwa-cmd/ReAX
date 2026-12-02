@@ -68,7 +68,7 @@ def approve_batch(db: Session, src: ParticipantView, kind: str, actor: str, *, e
             individual.append(d.id)
             stats["needs_individual"] += 1
         else:
-            _stamp(d, actor)
+            _stamp(d, actor, db)
             stats["approved"] += 1
     db.commit()
     return {"kind": kind, "event_id": event_id, "issue_date": issue_date.isoformat() if issue_date else None,

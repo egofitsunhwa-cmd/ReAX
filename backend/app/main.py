@@ -54,6 +54,7 @@ from app.modules.reporting.router import router as reports_router
 from app.modules.sales.leads import auto_handoff
 from app.modules.sales.leads_router import router as sales_leads_router
 from app.modules.sales.router import router as sales_router
+from app.security.bootstrap import bootstrap_dev_login
 from app.security.router import router as auth_router
 from app.modules.user_admin.router import router as users_router
 from app.workflows.alert_tick import start as start_approval_alerts
@@ -98,6 +99,7 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Set DATABASE_URL before starting the ReAx API.")
     engine = create_engine(database_url)
     app.state.db_engine = engine
+    bootstrap_dev_login(engine, database_url)    # 내 컴퓨터 DB 일 때만: 로그인 비밀키·데모 계정 자동 준비 (REAX_DEV_BOOTSTRAP=0 으로 끔)
     install_consent_policy()                       # 내 영역(수신 동의 판단)을 김선화 코드 자리에 갈아 끼움. REAX_CONSENT_POLICY=legacy 면 건너뜀
     auto_send_task = start_auto_send(engine)      # 감사 메일 예약 자동 발송 (승인된 초안만, REAX_AUTO_SEND=0 으로 끔)
     alert_task = start_approval_alerts(engine)    # C: 승인 지연 알림 점검 (FR-125, REAX_APPROVAL_ALERTS=0 으로 끔)

@@ -452,6 +452,7 @@ def test_monitor_missing_overdue_and_delay_reasons(client):
     victim = next(d for d in _thank(client, "E06") if d["status"] != "excluded")
     _sql("delete from content_deliveries where draft_id = :i", i=victim["id"])
     _sql("delete from draft_revisions where draft_id = :i", i=victim["id"])
+    _sql("delete from approval_logs where draft_id = :i", i=victim["id"])
     _sql("delete from drafts where id = :i", i=victim["id"])
     e6 = {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E06"]
     assert e6["state"] == "일부 누락" and e6["missing"] == 1 and victim["participant_id"] in e6["missing_participants"]
@@ -493,6 +494,7 @@ def _fresh(client, event_id):
     """앞선 테스트가 남긴 승인·발송 상태 없이 시작하도록 그 행사의 감사 메일 초안을 지우고 다시 만든다."""
     for stmt in ("delete from content_deliveries where draft_id in (select id from drafts where kind = 'thank_you' and event_id = :e)",
                  "delete from draft_revisions where draft_id in (select id from drafts where kind = 'thank_you' and event_id = :e)",
+                 "delete from approval_logs where draft_id in (select id from drafts where kind = 'thank_you' and event_id = :e)",
                  "delete from drafts where kind = 'thank_you' and event_id = :e"):
         _sql(stmt, e=event_id)
     _links(client, event_id)
@@ -603,3 +605,41 @@ def test_manual_edit_applies_even_when_reanalysis_fails(client, monkeypatch):
     assert (top["topic"], top["role"], top["manually_set"], top["edit_note"]) == ("교육 효과 측정", "primary", True, "전화 확인")
     # 이전 결과를 유지한 경우 '재분석 필요'가 담당자 필요 항목으로 남는다 (이미 실패 상태였던 프로필은 그대로 실패 상태)
     assert p["requires_review"] is True or not any("재분석 필요" in r for r in p["review_reasons"])
+
+
+def test_merge_with_mail_and_interest_data_moves_everything(client, monkeypatch):
+    """동일인 병합(FR-022): 메일 초안·관심사·누적 프로필·영업 인계가 있는 참가자도 병합할 수 있고, 그 기록은 대표 프로필로 옮겨진다."""
+    from app.db.orm import session_factory
+    from sqlalchemy import text
+    monkeypatch.setenv("REAX_LOCAL_MERGE_MANAGER_TOKEN", "merge-test-token")
+    client.post("/api/interest-profiles/run", headers=H["ops"])
+    with session_factory()() as db:
+        row = db.execute(text("""select p.participant_id from participants p
+            where p.company_name_normalized is not null
+              and exists (select 1 from drafts d where d.participant_id=p.participant_id)
+              and exists (select 1 from interest_records i where i.participant_id=p.participant_id)
+              and exists (select 1 from interest_profiles f where f.participant_id=p.participant_id)
+              and not exists (select 1 from sales_handoffs s where s.participant_id=p.participant_id)
+            limit 1""")).first()
+        assert row, "초안·관심사·프로필이 모두 있는 참가자가 필요합니다"
+        old = row[0]
+        cols = [c for c, in db.execute(text("select column_name from information_schema.columns where table_name='participants' and column_name not in ('participant_id')"))]
+        new_vals = ", ".join({"email": "'dup-' || email", "normalized_email": "'dup-' || normalized_email",
+                              "updated_at": "now() + interval '1 minute'"}.get(c, c) for c in cols)
+        new = db.execute(text(f"insert into participants (participant_id, {', '.join(cols)}) "
+                              f"select gen_random_uuid(), {new_vals} from participants where participant_id=:p returning participant_id"),
+                         {"p": old}).scalar()
+        before = {t: db.execute(text(f"select count(*) from {t} where participant_id=:p"), {"p": old}).scalar()
+                  for t in ("drafts", "interest_records")}
+        db.commit()
+    r = client.post("/api/participants/merge", headers={"Authorization": "Bearer merge-test-token"},
+                    json={"first_id": str(old), "second_id": str(new)})
+    assert r.status_code == 200, r.text
+    keeper = r.json()["participant_id"]
+    with session_factory()() as db:
+        assert db.execute(text("select count(*) from participants where participant_id=:p"), {"p": old}).scalar() == (0 if keeper != str(old) else 1)
+        gone = str(old) if keeper != str(old) else str(new)
+        for t in ("drafts", "interest_records", "interest_profiles", "content_deliveries"):
+            assert db.execute(text(f"select count(*) from {t} where participant_id=:p"), {"p": gone}).scalar() == 0, t
+        assert db.execute(text("select count(*) from drafts where participant_id=:p"), {"p": keeper}).scalar() == before["drafts"]
+        assert db.execute(text("select count(*) from interest_records where participant_id=:p"), {"p": keeper}).scalar() == before["interest_records"]

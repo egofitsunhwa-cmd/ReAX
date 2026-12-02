@@ -17,8 +17,11 @@ python -m pip install 'alembic==1.20.1' 'SQLAlchemy==2.1.9' 'psycopg[binary]==3.
 python -m pip install -r backend/requirements-b.txt
 export DATABASE_URL='postgresql+psycopg://reax:local_password@127.0.0.1:5432/reax_demo'
 python scripts/seed_demo_data.py      # A: 0001~0003 + 데모 데이터
-python scripts/seed_b_demo.py         # B: 0004 + 관심사·초안·영업 인계
+python scripts/seed_b_demo.py         # B: 0004~ + 관심사·초안·영업 인계 (alembic upgrade head 까지 적용)
+# 로그인: DB 가 이 컴퓨터(localhost)면 서버가 뜰 때 로그인 비밀키와 데모 계정(head.kim · ops.lee · sales.park / demo-pass-1234)을 자동으로 만든다.
+#   원격·공유 DB 에서는 자동으로 만들지 않으므로 REAX_AUTH_SECRET(16자 이상)을 설정하고 python scripts/seed_users.py 를 실행한다. (REAX_DEV_BOOTSTRAP=0 으로 자동 준비 끄기)
 cd backend && uvicorn app.main:app --reload
+# 프론트: cd frontend && REAX_API_URL=http://127.0.0.1:8000 npm run dev → http://localhost:3000 (127.0.0.1 로 열면 일부 동작이 막힘)
 export TEST_DATABASE_URL='postgresql+psycopg://reax:local_password@127.0.0.1:5432/reax_test'
 python -m pytest ai/tests backend/tests -q   # 47개, 변경 후 반드시 통과시킨다
 ```

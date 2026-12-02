@@ -29,6 +29,8 @@ const actions = vi.hoisted(() => ({
   virtualSendBatch: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
+const approvals = vi.hoisted(() => ({ requestAgain: vi.fn() }));
+vi.mock("../approvals/actions", () => approvals);
 
 import { MailDrafts } from "./mail-drafts";
 
@@ -134,7 +136,7 @@ describe("메일 초안 화면", () => {
     expect(screen.getByRole("list", { name: "담당자 확인 필요" })).toHaveTextContent("FR-063");
   });
 
-  it("받는 사람은 이름 (아이디)와 가린 이메일, 본문은 토큰 상태, 운영 매니저는 승인 요청을 못 누른다", async () => {
+  it("받는 사람은 이름 (아이디)와 가린 이메일, 본문은 토큰 상태, 운영 매니저는 승인 대신 승인 요청을 누른다", async () => {
     const user = userEvent.setup();
     view();
     await user.click(screen.getByText("대표·임원 · 개별 승인"));
@@ -143,7 +145,12 @@ describe("메일 초안 화면", () => {
     expect(to).toContain("김대표 (p2aaaa)");
     expect(to).not.toContain("ceo@");
     expect((screen.getByLabelText("본문") as HTMLTextAreaElement).value).toContain("{{호칭}}");
-    expect(screen.getByRole("button", { name: "승인 요청" })).toBeDisabled();
+    // 운영 매니저는 승인 대신 '승인 요청'을 눌러 본부장 승인 큐에 올린다
+    approvals.requestAgain.mockResolvedValue({ ok: true, data: { requested: 1, results: [{ message: "승인 대기로 올렸습니다" }] } });
+    expect(screen.getByRole("button", { name: "승인 요청" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "승인 요청" }));
+    expect(approvals.requestAgain).toHaveBeenCalledWith(2);
+    await screen.findByText("승인 대기로 올렸습니다");
   });
 
   it("본부장은 한 통씩 승인하고 문안 일괄 승인·가상 발송을 호출한다", async () => {

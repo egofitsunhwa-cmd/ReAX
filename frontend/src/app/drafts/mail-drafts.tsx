@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { button } from "@/components/ds";
 import { select } from "@/components/chip";
 import { KIND_LABEL, buildRows, isIssueKind, summary } from "@/lib/b/drafts";
+import { requestAgain } from "../approvals/actions";
 import type { ContactHistory, Draft, DraftKind, DraftPreview, InterestRecord } from "@/lib/b/types";
 
 import {
@@ -162,6 +163,14 @@ export function MailDrafts({
       const r = await approveDraft(draft.id);
       return r.ok ? { ok: true as const, msg: "승인했습니다." } : r;
     });
+  // 운영 매니저: 본부장 승인 큐에 올린다 (한 통씩 확인할 메일은 큐에서 개별 승인으로 표시됨)
+  const requestApproval = () =>
+    draft &&
+    void act(async () => {
+      const r = await requestAgain(draft.id);
+      if (!r.ok) return r;
+      return { ok: true as const, msg: r.data.results[0]?.message ?? "승인 요청했습니다." };
+    });
   const generate = () =>
     void act(async () => {
       const r = await generateDrafts(
@@ -174,7 +183,9 @@ export function MailDrafts({
         : r;
     });
 
-  const canApprove = isHead && !!draft && draft.status === "ready" && !draft.approved_at && !draft.sent_at;
+  const ready = !!draft && draft.status === "ready" && !draft.approved_at && !draft.sent_at;
+  const canApprove = isHead && ready;
+  const canRequest = !isHead && canEdit && ready;
 
   return (
     <>
@@ -218,9 +229,9 @@ export function MailDrafts({
           <button
             type="button"
             className={button.primary}
-            disabled={!canApprove || busy}
-            onClick={approve}
-            title={isHead ? undefined : "승인 큐 연동 전에는 본부장이 직접 승인합니다"}
+            disabled={!(isHead ? canApprove : canRequest) || busy}
+            onClick={isHead ? approve : requestApproval}
+            title={isHead ? undefined : "본부장 승인 큐에 올립니다. 승인은 본부장이 합니다"}
           >
             {isHead ? "승인" : "승인 요청"}
           </button>
