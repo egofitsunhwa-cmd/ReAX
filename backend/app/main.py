@@ -1,9 +1,15 @@
+"""ReAx 백엔드 — 데이터 API(팀) + B 파트(관심사·콘텐츠·문안·영업 인계/결과) API.
+
+실행:  cd backend && DATABASE_URL=... uvicorn app.main:app --reload
+문서:  http://localhost:8000/docs
+"""
 import os
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID
 
+import app.core.config  # noqa: F401  (ai 패키지 경로)
 from app.db.schema import events
 from app.ingestion.event_roster import (
     RosterValidationError,
@@ -17,6 +23,9 @@ from app.ingestion.survey_import import (
     import_survey_workbook,
     preview_survey_workbook,
 )
+from app.modules.communications.router import router as comm_router
+from app.modules.content.router import router as content_router
+from app.modules.content.service import auto_analyze, stored_interest_profile
 from app.modules.interactions.records import (
     FieldNoteParticipantNotFound,
     add_field_note,
@@ -37,6 +46,7 @@ from app.modules.participants.queries import (
     participant_detail,
     participant_list,
 )
+from app.modules.sales.router import router as sales_router
 from app.modules.surveys.queries import contact_check_queue, unlinked_responses
 from app.read_models import (
     Attendee,
@@ -57,7 +67,15 @@ from app.read_models import (
 )
 from app.security.field_note_author import get_field_note_author
 from app.security.merge_manager import require_merge_manager
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from sqlalchemy import Connection, create_engine, select
 
 
@@ -79,7 +97,10 @@ def get_connection(request: Request) -> Iterator[Connection]:
         yield connection
 
 
-app = FastAPI(title="ReAx Data API", lifespan=lifespan)
+app = FastAPI(title="ReAx API", version="0.1.0", lifespan=lifespan)
+app.include_router(content_router)
+app.include_router(comm_router)
+app.include_router(sales_router)
 Database = Annotated[Connection, Depends(get_connection)]
 
 
@@ -93,6 +114,11 @@ def _xlsx_name(file: UploadFile, message: str) -> str:
 @app.get("/api/events", response_model=list[EventDetail])
 def read_events(conn: Database):
     return event_summaries(conn)
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
 
 
 @app.get("/api/events/{event_id}", response_model=EventDetail)
@@ -169,7 +195,8 @@ def read_participant(participant_id: UUID, conn: Database):
     result = participant_detail(conn, participant_id=participant_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Participant not found.")
-    return result
+    # 병합 전 ID로 조회해도 대표 프로필 기준으로 관심사 프로필을 붙인다 (읽기 전용)
+    return {**result, "interest_profile": stored_interest_profile(conn, result["participant_id"])}
 
 
 @app.post(
@@ -181,7 +208,12 @@ def read_participant(participant_id: UUID, conn: Database):
     },
 )
 def upload_roster(
-    event_id: str, file: UploadFile, conn: Database, skip_invalid: bool = False
+    event_id: str,
+    file: UploadFile,
+    conn: Database,
+    background: BackgroundTasks,
+    request: Request,
+    skip_invalid: bool = False,
 ):
     filename = _xlsx_name(file, ".xlsx 명단 파일을 업로드해 주세요.")
     report = ImportReport() if skip_invalid else None
@@ -197,6 +229,8 @@ def upload_roster(
             roster = load_roster(file.file, source_name=filename, report=report)
             lock_participants(conn)
             counts = save_roster(conn, event_id, roster, filename, report=report)
+            # 새 신청자의 관심사 분석은 응답 후 백그라운드에서 (실패해도 업로드는 성공)
+            background.add_task(auto_analyze, request.app.state.db_engine, event_id)
             return {**counts, "event": event_summary(conn, event_id)}
     except RosterValidationError as exc:
         raise HTTPException(
@@ -210,15 +244,23 @@ def upload_roster(
     response_model=SurveyImportResult,
     responses={415: {"description": "Expected an XLSX file"}},
 )
-def upload_surveys(file: UploadFile, request: Request, skip_invalid: bool = False):
+def upload_surveys(
+    file: UploadFile,
+    request: Request,
+    background: BackgroundTasks,
+    skip_invalid: bool = False,
+):
     filename = _xlsx_name(file, ".xlsx 설문 파일을 업로드해 주세요.")
     try:
-        return import_survey_workbook(
+        result = import_survey_workbook(
             request.app.state.db_engine,
             file.file,
             source_name=filename,
             report=ImportReport() if skip_invalid else None,
         )
+        # 새 설문이 연결된 사람의 관심사를 백그라운드에서 다시 분석 (입력이 같은 사람은 건너뜀)
+        background.add_task(auto_analyze, request.app.state.db_engine, None)
+        return result
     except SurveyValidationError as exc:
         raise HTTPException(
             status_code=422, detail={"message": str(exc), "row": exc.row}

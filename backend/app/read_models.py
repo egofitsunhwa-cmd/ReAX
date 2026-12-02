@@ -97,6 +97,8 @@ class ParticipantDetail(Attendee):
     survey_responses: list[SurveySummary]
     historical_contacts: list[HistoricalContact]
     field_notes: list[FieldNote]
+    # B(ai-engine): 누적 관심사 프로필(관심사 항목 + 판단 근거). 아직 분석 전이면 null
+    interest_profile: dict | None = None
 
 
 class ParticipationSummary(BaseModel):
