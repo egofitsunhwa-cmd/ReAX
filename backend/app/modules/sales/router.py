@@ -7,12 +7,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core.config import as_of
 from app.db.orm import get_db
 from app.modules.participants.b_view import VIEW, ParticipantView
-from app.modules.sales import service
+from app.modules.sales import service, status_rules
 from app.modules.sales.models import SalesHandoff, SalesResult
 from app.security.roles import Actor, get_actor, require
 
@@ -27,7 +27,8 @@ def _h(h: SalesHandoff, detail: bool = False) -> dict:
            "name": p.get("참가자", {}).get("이름"), "company": p.get("참가자", {}).get("회사"),
            "job_title": p.get("참가자", {}).get("직함"), "event_name": p.get("행사", {}).get("행사명"),
            "question": p.get("질문"), "interest": (p.get("관심사") or {}).get("대표"),
-           "basis": p.get("인계 근거"), "rules_version": h.rules_version}
+           "basis": p.get("인계 근거"), "rules_version": h.rules_version,
+           "status_changed_at": status_rules.last_changed(object_session(h), h.id)}  # C: 마지막으로 바꾼 날 (FR-144)
     if detail:
         out["packet"] = p
         out["status_note"] = h.status_note
@@ -86,14 +87,15 @@ def add_result(handoff_id: int, body: ResultIn, db: Session = Depends(get_db), a
 
 
 @router.get("/handoffs/{handoff_id}/results")
-def results(handoff_id: int, db: Session = Depends(get_db), _: Actor = Depends(get_actor)):
-    """FR-144 영업 연락 이력."""
+def results(handoff_id: int, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
+    """FR-144 영업 연락 이력. 매니저·본부장에게는 결과의 자세한 내용(메모·약속·방법)을 빼고 준다 (C, 권한정책 v0.9 5.3)."""
     _get(db, handoff_id)
-    return [{"id": r.id, "outcome": r.outcome, "status_after": r.status_after, "contacted_at": r.contacted_at.isoformat(),
+    rows = [{"id": r.id, "outcome": r.outcome, "status_after": r.status_after, "contacted_at": r.contacted_at.isoformat(),
              "method": r.method, "memo": r.memo, "promise_text": r.promise_text, "promise_owner": r.promise_owner,
              "promise_due": r.promise_due.isoformat() if r.promise_due else None, "recorded_by": r.recorded_by,
              "recorded_at": r.recorded_at.isoformat()}
             for r in db.scalars(select(SalesResult).where(SalesResult.handoff_id == handoff_id).order_by(SalesResult.id))]
+    return rows if actor.role == "sales" else [status_rules.event_team_view(r) for r in rows]
 
 
 class StatusIn(BaseModel):

@@ -68,3 +68,20 @@ def follow_ups_due(db: Session, on: date) -> list[tuple[SalesHandoff, date]]:
         if last and last.follow_up_date and last.follow_up_date <= on:
             out.append((h, last.follow_up_date))
     return sorted(out, key=lambda x: x[1])
+
+
+EVENT_TEAM_RESULT_FIELDS = ("id", "outcome", "status_after", "contacted_at", "recorded_by", "recorded_at")
+
+
+def event_team_view(result: dict) -> dict:
+    """FR-144 행사팀(매니저·본부장)에게 보이는 연락 결과 — 결과 종류·상태·날짜·누가만. 메모·약속·방법은 영업팀만."""
+    return {k: result[k] for k in EVENT_TEAM_RESULT_FIELDS}
+
+
+def last_changed(db: Optional[Session], handoff_id: int) -> Optional[str]:
+    """마지막으로 상태를 바꾼 때 (행사 쪽 공유: 상태·마지막으로 바꾼 날·한 줄 메모)."""
+    if db is None:
+        return None
+    at = db.scalar(select(SalesStatusChange.changed_at).where(SalesStatusChange.handoff_id == handoff_id)
+                   .order_by(SalesStatusChange.id.desc()))
+    return at.isoformat() if at else None

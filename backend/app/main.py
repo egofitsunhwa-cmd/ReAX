@@ -48,6 +48,7 @@ from app.modules.participants.queries import (
     participant_list,
 )
 from app.modules.reporting.router import router as reports_router
+from app.modules.sales.leads import auto_handoff
 from app.modules.sales.leads_router import router as sales_leads_router
 from app.modules.sales.router import router as sales_router
 from app.modules.surveys.queries import contact_check_queue, unlinked_responses
@@ -239,6 +240,7 @@ def upload_roster(
             counts = save_roster(conn, event_id, roster, filename, report=report)
             # 새 신청자의 관심사 분석은 응답 후 백그라운드에서 (실패해도 업로드는 성공)
             background.add_task(auto_analyze, request.app.state.db_engine, event_id)
+            background.add_task(auto_handoff, request.app.state.db_engine, event_id)  # C: 바로 인계 (FR-136)
             return {**counts, "event": event_summary(conn, event_id)}
     except RosterValidationError as exc:
         raise HTTPException(
@@ -268,6 +270,7 @@ def upload_surveys(
         )
         # 새 설문이 연결된 사람의 관심사를 백그라운드에서 다시 분석 (입력이 같은 사람은 건너뜀)
         background.add_task(auto_analyze, request.app.state.db_engine, None)
+        background.add_task(auto_handoff, request.app.state.db_engine, None)  # C: 설문 연락 희망 바로 인계 (FR-128·136)
         return result
     except SurveyValidationError as exc:
         raise HTTPException(
@@ -342,8 +345,11 @@ def create_field_note(
     participant_id: UUID,
     note: FieldNoteCreate,
     request: Request,
+    background: BackgroundTasks,
     author_id: Annotated[str, Depends(get_field_note_author)],
 ):
+    # C: 현장 메모에 견적·소개서·미팅 요청이 있으면 바로 인계 (FR-127·136)
+    background.add_task(auto_handoff, request.app.state.db_engine, event_id)
     try:
         return add_field_note(
             request.app.state.db_engine,

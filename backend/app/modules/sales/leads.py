@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import logging
+import os
 from typing import Optional
 
 from sqlalchemy import select
@@ -15,8 +17,23 @@ from app.core.config import as_of
 from app.modules.content.models import InterestRecord
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import SalesHandoff
-from app.modules.sales.service import build_packet
+from app.modules.sales.service import build_handoffs, build_packet
 from app.rules import lead_rules
+
+log = logging.getLogger(__name__)
+
+
+def auto_handoff(engine, event_id: Optional[str] = None) -> None:
+    """FR-136·137 기록이 들어오면 바로 인계 — 명단·설문·현장 메모가 저장된 뒤 백그라운드에서 호출.
+    관심사 자동 분석(auto_analyze) 다음에 돌도록 같은 백그라운드 작업 줄 뒤에 붙인다.
+    실패해도 업로드 결과에는 영향이 없다 (예외는 로그만, 개인정보는 남기지 않음). REAX_AUTO_HANDOFF=0 이면 하지 않는다."""
+    if os.getenv("REAX_AUTO_HANDOFF", "1") == "0":
+        return
+    try:
+        with Session(engine) as db:
+            build_handoffs(db, ParticipantView(db.connection()), event_id)
+    except Exception as e:  # noqa: BLE001
+        log.warning("영업 자동 인계 실패: %s", type(e).__name__)
 
 
 def _decide(db: Session, src: ParticipantView, ctx):

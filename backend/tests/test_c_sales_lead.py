@@ -263,3 +263,57 @@ def test_inquiry_report_by_role(client):
     assert full["by_event"][0]["event_id"] == "E01"                                       # E01 참석 뒤 문의
     num = client.get("/api/reports/inquiries", headers=H["sales"]).json()
     assert num["total"] == full["total"] and "name" not in num["items"][0]               # 영업팀은 숫자만
+
+
+# ---------------------------------------------------------------- 역할별 이력 (FR-144) · 자동 인계 (FR-136) · 연락처 (FR-128)
+def test_event_team_sees_result_summary_only(client):
+    h = _handoffs(client)[3]
+    url = f"/api/sales/handoffs/{h['id']}/results"
+    body = {"outcome": "연락 완료", "contacted_at": "2026-10-01", "memo": "예산 3천만 원 언급",
+            "promise_text": "사례집 보내기", "promise_owner": "sales.park", "promise_due": "2026-10-08"}
+    assert client.post(url, headers=H["sales"], json=body).status_code == 201
+    mine = client.get(url, headers=H["sales"]).json()[-1]
+    theirs = client.get(url, headers=H["ops"]).json()[-1]
+    assert mine["memo"] == "예산 3천만 원 언급" and mine["promise_text"] == "사례집 보내기"
+    assert set(theirs) == {"id", "outcome", "status_after", "contacted_at", "recorded_by", "recorded_at"}
+    listed = {x["id"]: x for x in _handoffs(client)}[h["id"]]
+    assert listed["status"] == "연락 완료" and listed["status_changed_at"]            # 상태·마지막으로 바꾼 날
+
+
+def test_auto_handoff_runs_build_and_never_raises(client, monkeypatch):
+    from app.modules.sales import leads
+    from sqlalchemy import create_engine
+    eng = create_engine(TEST_URL)
+    before = len(_handoffs(client))
+    leads.auto_handoff(eng, "E01")                                       # 이미 넘어간 건은 그대로, 늘거나 줄지 않음
+    assert len(_handoffs(client)) == before
+    monkeypatch.setattr(leads, "build_handoffs", lambda *a, **k: 1 / 0)
+    leads.auto_handoff(eng, "E01")                                       # 실패해도 예외를 밖으로 내지 않음
+    monkeypatch.setenv("REAX_AUTO_HANDOFF", "0")
+    called = []
+    monkeypatch.setattr(leads, "build_handoffs", lambda *a, **k: called.append(1))
+    leads.auto_handoff(eng, "E01")
+    assert called == []
+    eng.dispose()
+
+
+def test_upload_endpoints_schedule_auto_handoff():
+    import inspect
+    from app import main
+    src = inspect.getsource(main)
+    assert src.count("background.add_task(auto_handoff") == 3            # 명단·설문·현장 메모
+
+
+def test_contact_wish_without_email_is_not_handed(client):
+    """FR-128 이메일 없는 연락 희망 응답은 참가자와 연결되지 않아 '연락처 확인 필요'(A)에 남고, 인계되지 않는다."""
+    from app.db.schema import survey_responses
+    from sqlalchemy import create_engine, select
+    eng = create_engine(TEST_URL)
+    with eng.connect() as conn:
+        orphan = conn.execute(select(survey_responses.c.response_id).where(
+            survey_responses.c.contact_requested.is_(True), survey_responses.c.participant_id.is_(None))).all()
+    eng.dispose()
+    queue = client.get("/api/surveys/contact-check", headers=H["ops"]).json()
+    assert len(queue) == len([o for o in orphan])
+    handed = {h["participant_id"] for h in _handoffs(client)}
+    assert None not in handed
