@@ -71,3 +71,66 @@ def overdue_days(scheduled: Optional[datetime], today: date) -> int:
 
 
 MAX_SENDS = _POLICY["max_sends_per_participant"]
+
+
+# ---------------------------------------------------------------- 맞춤 연락·답변 메일 (FR-069·070, 정책 §3.2)
+_CUSTOM = _FILE["custom"]
+_REGULAR = _FILE["regular"]
+_NEWS = _FILE["newsletter"]
+
+
+def add_business_days(d: date, n: int) -> date:
+    """d 다음 날부터 영업일 n일째 날짜 (주말·공휴일 제외)."""
+    while n > 0:
+        d += timedelta(days=1)
+        if is_business_day(d):
+            n -= 1
+    return d
+
+
+def custom_target_at(event_date: date) -> datetime:
+    """FR-069 목표: 행사 후 영업일 3일째 09:00 (주말 제외 72시간 기준)."""
+    d = add_business_days(event_date, _CUSTOM["business_days_target"])
+    return datetime.combine(d, time(_CUSTOM["hour"], _CUSTOM["minute"]), tzinfo=TZ)
+
+
+def custom_deadline_at(event_date: date) -> datetime:
+    """FR-070 최대: 행사 후 7일 이내. 그날 영업 종료(18:00)까지."""
+    return datetime.combine(event_date + timedelta(days=_CUSTOM["max_days_after_event"]), time(18, 0), tzinfo=TZ)
+
+
+def custom_alert_at(scheduled: datetime) -> datetime:
+    """발송 하루 전 알림 (정책 §3.2)."""
+    return scheduled - timedelta(days=1)
+
+
+REPEAT_BLOCK_DAYS = _CUSTOM["repeat_block_days"]
+
+
+# ---------------------------------------------------------------- 2주 글·뉴스레터 (정책 §3.4·3.5)
+def regular_send_at(issue: date) -> datetime:
+    """2주 글 회차(월요일) 09:00. 그날이 휴일이면 다음 영업일."""
+    d = next_business_day(issue)
+    return datetime.combine(d, time(_REGULAR["hour"], _REGULAR["minute"]), tzinfo=TZ)
+
+
+def regular_alert_at(issue: date) -> datetime:
+    """직전 금요일 15:00까지 미승인이면 알림 대상."""
+    d = issue - timedelta(days=(issue.weekday() - _REGULAR["alert_weekday"]) % 7 or 7)
+    return datetime.combine(d, time(_REGULAR["alert_hour"], _REGULAR["alert_minute"]), tzinfo=TZ)
+
+
+def is_newsletter_day(d: date) -> bool:
+    """매월 첫째 월요일 (정책 §3.5)."""
+    return d.weekday() == _NEWS["nth_weekday"] and (d.day - 1) // 7 + 1 == _NEWS["nth"]
+
+
+def newsletter_window(issue: date) -> tuple[date, date]:
+    """뉴스레터에 담는 글의 발행 기간: 전월 1일 ~ 말일."""
+    end = issue.replace(day=1)
+    start = (end - timedelta(days=1)).replace(day=1)
+    return start, end
+
+
+NEWSLETTER_MAX = _NEWS["max_articles"]
+REGULAR_MAX = _REGULAR["max_articles"]

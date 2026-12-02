@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ai.validators.writing_policy import check
 from app.db.orm import get_db
 from app.core.config import as_of
-from app.modules.communications import schedule, service, thank_you
+from app.modules.communications import batch, schedule, service, thank_you
 from app.modules.communications.models import AnswerEntry, Draft, DraftRevision
 from app.modules.participants.b_view import VIEW, ParticipantView
 from app.security.roles import Actor, get_actor, require
@@ -29,6 +29,7 @@ def _draft(d: Draft) -> dict:
             "status": d.status, "reasons": d.reasons, "article_ids": d.article_ids,
             "personalization": d.personalization, "policy": d.policy, "version": d.version, "edited_by": d.edited_by,
             "scheduled_send_at": d.scheduled_send_at.isoformat() if d.scheduled_send_at else None,
+            "deadline_at": d.deadline_at.isoformat() if d.deadline_at else None,
             "sent_at": d.sent_at.isoformat() if d.sent_at else None,
             "approved_by": d.approved_by, "approved_at": d.approved_at.isoformat() if d.approved_at else None,
             "delay_reason": thank_you.delay_reason(d, as_of()),          # 승인 지연 / 발송 지연 (FR-063)
@@ -37,7 +38,7 @@ def _draft(d: Draft) -> dict:
 
 
 class GenerateIn(BaseModel):
-    kind: Literal["thank_you", "custom", "regular"]
+    kind: Literal["thank_you", "custom", "regular", "newsletter"]
     event_id: Optional[str] = None
     issue_date: Optional[date] = None
 
@@ -45,12 +46,16 @@ class GenerateIn(BaseModel):
 @router.post("/drafts/generate")
 def generate(body: GenerateIn, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
              actor: Actor = Depends(staff)):
-    """FR-057 감사 메일 · FR-064 맞춤 연락 · FR-076 정기 콘텐츠 초안 생성."""
+    """FR-057 감사 메일 · FR-064 맞춤 연락(미동의 질문자는 답변 메일 kind=answer 로 함께 생성) · FR-076 정기 콘텐츠 · 뉴스레터 초안 생성."""
     try:
         if body.kind == "regular":
             if not body.issue_date:
                 raise ValueError("정기 콘텐츠는 issue_date(월요일)가 필요합니다")
             return dict(service.generate_regular(db, src, body.issue_date, actor.name))
+        if body.kind == "newsletter":
+            if not body.issue_date:
+                raise ValueError("뉴스레터는 issue_date(첫째 월요일)가 필요합니다")
+            return dict(service.generate_newsletter(db, src, body.issue_date, actor.name))
         if not body.event_id:
             raise ValueError("감사·맞춤 초안은 event_id가 필요합니다")
         fn = service.generate_thank_you if body.kind == "thank_you" else service.generate_custom
@@ -270,3 +275,58 @@ def put_auto_send(event_id: str, body: AutoSendIn, db: Session = Depends(get_db)
 def run_auto_send(db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW), _: Actor = Depends(require("head"))):
     """자동 발송 점검을 지금 한 번 실행 (스케줄러가 하는 일과 같다). 시연·확인용."""
     return thank_you.run_auto_send(db, src)
+
+
+# ---------------------------------------------------------------- 맞춤 연락·답변 메일·2주 글·뉴스레터 운영
+class BatchIn(BaseModel):
+    kind: Literal["custom", "answer", "regular", "newsletter"]
+    event_id: Optional[str] = None             # 맞춤 연락·답변 메일: 행사
+    issue_date: Optional[date] = None          # 2주 글·뉴스레터: 회차(월요일)
+    draft_ids: Optional[list[int]] = None      # 주면 선택한 초안만
+
+
+def _batch(fn, body: BatchIn, db, src, actor: Actor):
+    try:
+        return fn(db, src, body.kind, actor.name, event_id=body.event_id, issue_date=body.issue_date,
+                  draft_ids=body.draft_ids)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except KeyError:
+        raise HTTPException(404, "등록되지 않은 행사입니다")
+
+
+@router.post("/drafts/approve-batch")
+def approve_batch(body: BatchIn, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                  actor: Actor = Depends(require("head"))):
+    """맞춤 연락·답변 메일은 행사마다, 2주 글·뉴스레터는 회차마다 문안을 한 번에 승인 (정책 §6). 대표·임원 등은 한 통씩."""
+    return _batch(batch.approve_batch, body, db, src, actor)
+
+
+@router.post("/drafts/virtual-send-batch")
+def virtual_send_batch(body: BatchIn, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                       actor: Actor = Depends(require("head"))):
+    """승인된 초안 중 예정 시각이 된 것만 가상 발송. 행사 후 7일이 지난 맞춤 연락은 보내지 않는다 (FR-070)."""
+    return _batch(batch.virtual_send_batch, body, db, src, actor)
+
+
+@router.get("/drafts/batch/status")
+def batch_status(kind: Literal["custom", "answer", "regular", "newsletter"], event_id: Optional[str] = None,
+                 issue_date: Optional[date] = None, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                 _: Actor = Depends(staff)):
+    """행사·회차 단위 승인·발송 현황, 예정 시각, 기한(7일), 승인 알림 대상 여부."""
+    try:
+        return batch.status(db, src, kind, event_id=event_id, issue_date=issue_date)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except KeyError:
+        raise HTTPException(404, "등록되지 않은 행사입니다")
+
+
+@router.get("/participants/{participant_id}/contact-history")
+def contact_history(participant_id: str, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                    _: Actor = Depends(staff)):
+    """FR-075 연락 이력 확인: 보낸·준비한 메일, 남긴 질문과 답변, 과거 연락, 반복 연락 제한 여부."""
+    try:
+        return service.contact_history(db, src, participant_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
