@@ -158,6 +158,23 @@ python -m evaluation.evaluators.eval_interest
 
 회원 조회 `GET /api/participants/{participant_id}` 응답에도 `interest_profile` 필드로 같은 내용이 들어간다. 분석 전이면 `null`.
 
+## 감사 메일 운영 (FR-057~063) — 기준: 「메일 정책 v1.0」 §3.1
+
+| 메서드 · 경로 | 권한 | 역할 |
+|---|---|---|
+| `POST /api/drafts/generate {kind: thank_you, event_id}` | 본부장·운영 | FR-057 **행사가 끝난 뒤에만**(종료 전이면 422), FR-058 참석자 전원·사람당 1통, FR-059 발송 예정 = 행사 다음 날 09:00(휴일이면 다음 영업일) |
+| `GET/PUT /api/thank-you/{event}/materials-approval` | 본부장·운영 | FR-060 강사의 발표 자료 공유 승인. **승인된 행사에만** 자료 링크를 넣고, 승인이 바뀌면 초안을 다시 만든다(메일 승인은 풀림) |
+| `POST /api/thank-you/{event}/approve` | 본부장 | 행사마다 문안 1번 승인. 대표·임원·연락 요청자·검사 경고 메일은 제외(한 통씩) |
+| `POST /api/drafts/{id}/approve` | 본부장 | 한 통씩 승인. 준비 완료(ready)만 가능 |
+| `GET /api/thank-you/monitor?event_id&only_issues` | 본부장·운영 | FR-062 미생성·일부 누락 탐지, FR-063 예정 시점 초과(`승인 지연`/`발송 지연`), 08:30 알림 대상 표시 |
+| `POST /api/thank-you/{event}/virtual-send` | 본부장 | **가상 발송**: 승인된 초안 중 예정일이 된 것에 발송 처리 시각(`sent_at`)만 기록. 실제 메일은 보내지 않음(NFR-013) |
+| `GET /api/drafts?kind=thank_you&overdue=true` | 본부장·운영 | 일정 초과 초안만. 초안 응답에 `scheduled_send_at` `sent_at` `approved_at` `delay_reason` `overdue` 추가 |
+
+- 설문 링크(FR-061)는 항상 넣고, 비어 있으면 승인할 수 없다(`blocked`). 발표 자료는 승인 전에는 문단 자체가 없고, 승인했는데 링크가 비면 막힌다.
+- 이메일이 없거나 형식이 틀리면 어떤 초안이든 `blocked`(연락처 확인 필요). 재참석자에게는 "지난 ○○에 이어 이번 행사에도…" 한 문장이 들어간다.
+- 보낸(가상) 초안은 수정·재생성할 수 없고, 다시 생성해도 덮어쓰지 않는다. 승인 없이 기한이 지나도 자동 승인·발송되지 않는다(정책 §1-1).
+- 발송 일정 값은 `data/reference/send_schedule.json`(휴일 목록은 임시, 운영 전 확인). 정책 대조표: `docs/policy/mail-policy-conformance.md`.
+
 ## 문안 규칙 구현 위치
 
 | 요구사항 | 구현 |

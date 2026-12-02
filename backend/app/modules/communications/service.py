@@ -9,7 +9,7 @@ import app.core.config  # noqa: F401  (저장소 최상위를 sys.path 에 추�
 
 import re
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from sqlalchemy import delete, select
@@ -19,7 +19,9 @@ from ai.agents import draft_writer as W
 from ai.clients.llm import LLMClient
 from ai.context.reference import normalize_text
 from ai.validators.writing_policy import NEEDS_ANSWER_MARK, check
-from app.modules.communications.models import AnswerEntry, ContentDelivery, Draft, DraftRevision
+from app.core.config import as_of
+from app.modules.communications import schedule
+from app.modules.communications.models import AnswerEntry, ContentDelivery, Draft, DraftRevision, MaterialsApproval
 from app.modules.content.models import Article, InterestRecord
 from app.modules.participants.b_view import ParticipantView
 
@@ -29,6 +31,29 @@ FROM = {"thank_you": "marketing@ieumlearning.example", "custom": "marketing@ieum
 
 def _ref(a: Optional[Article]) -> Optional[W.ArticleRef]:
     return W.ArticleRef(a.article_id, a.title, a.url, a.topic, a.channel, a.published_at) if a else None
+
+
+INDIVIDUAL_PREFIX = "한 통씩 확인 필요: "
+
+
+def individual_reasons(ctx, policy: Optional[dict]) -> list[str]:
+    """메일 정책 §6: 대표·임원, 설문에서 연락을 요청한 분, 검사 경고가 난 메일은 문안 일괄 승인이 아니라 한 통씩 확인한다."""
+    from ai.context.reference import load_reference
+    why = []
+    if ctx is not None:
+        if (ctx.job_title or "") in set(load_reference().executive_titles):
+            why.append("대표·임원")
+        if ctx.survey and ctx.survey.contact_requested:
+            why.append("설문에서 연락을 요청함")
+    if policy and policy.get("warnings"):
+        why.append("글쓰기 기준 경고")
+    return [INDIVIDUAL_PREFIX + " · ".join(why)] if why else []
+
+
+def materials_approved(db: Session, event_id: str) -> bool:
+    """FR-060 강사가 발표 자료 공유를 승인한 행사인가. 기록이 없으면 승인 전으로 본다."""
+    row = db.get(MaterialsApproval, event_id)
+    return bool(row and row.approved)
 
 
 def approved_answer(db: Session, question: Optional[str]) -> Optional[AnswerEntry]:
@@ -46,13 +71,20 @@ def _find(db: Session, kind: str, email: str, event_id: Optional[str], issue: Op
 
 
 def _save(db: Session, c: W.DraftContent, *, participant_id: Optional[str], email: str, event_id: Optional[str],
-          issue: Optional[date], actor: str, action: str, existing: Optional[Draft] = None) -> Optional[Draft]:
+          issue: Optional[date], actor: str, action: str, existing: Optional[Draft] = None,
+          scheduled_at: Optional[datetime] = None) -> Optional[Draft]:
     d = existing or _find(db, c.kind, email, event_id, issue)
+    if d and d.sent_at and action == "generate":
+        return d                                      # 이미 발송 처리된 초안은 다시 만들지 않는다 (FR-059 한 번만)
     if d and d.edited_by and action == "generate":
+        if scheduled_at and not d.scheduled_send_at:
+            d.scheduled_send_at = scheduled_at
         return None                                   # 담당자가 고친 초안은 자동 생성이 덮어쓰지 않는다
     if d and action == "generate" and (d.subject, d.body, d.status, list(d.article_ids or [])) == \
             (c.subject, c.body, c.status, c.article_ids):
         d.reasons, d.personalization, d.policy = c.reasons, c.personalization, c.policy
+        if scheduled_at:
+            d.scheduled_send_at = scheduled_at
         return d                                      # 내용이 같으면 버전·이력을 늘리지 않는다 (재실행 안전)
     if not d:
         d = Draft(kind=c.kind, participant_id=participant_id, recipient_email=email, event_id=event_id,
@@ -60,7 +92,10 @@ def _save(db: Session, c: W.DraftContent, *, participant_id: Optional[str], emai
         db.add(d)
     d.subject, d.body, d.status, d.reasons = c.subject, c.body, c.status, c.reasons
     d.article_ids, d.personalization, d.policy = c.article_ids, c.personalization, c.policy
+    if scheduled_at:
+        d.scheduled_send_at = scheduled_at
     d.version = (d.version or 0) + 1
+    d.approved_by = d.approved_at = None              # 문안·받는 사람이 바뀌면 다시 승인 (정책 §6)
     if action == "regenerate":
         d.edited_by = None
     db.flush()
@@ -75,14 +110,23 @@ def _save(db: Session, c: W.DraftContent, *, participant_id: Optional[str], emai
 
 # ---------------------------------------------------------------- 감사 메일
 def generate_thank_you(db: Session, src: ParticipantView, event_id: str, actor: str, action="generate") -> Counter:
+    """FR-057~061 감사 메일 초안. 행사가 끝난 뒤에만, 참석자 전원에게, 사람당 한 통만 만든다.
+    발송 예정은 행사 다음 날 오전(FR-059). 발표 자료 링크는 강사 승인 시에만(FR-060), 설문 링크는 항상(FR-061)."""
+    row = src.events.get(event_id)
+    if row is None:
+        raise ValueError(f"등록되지 않은 행사입니다: {event_id}")
+    if not schedule.event_ended(row.event_date, row.ended_at, as_of()):
+        raise ValueError("행사가 아직 종료되지 않아 감사 메일 초안을 만들 수 없습니다 (FR-057)")
     ev, companies, stats = src.event_info(event_id), src.companies(), Counter()
+    ok, at = materials_approved(db, event_id), schedule.scheduled_send_at(row.event_date)
     for ctx in src.for_event(event_id):
         if ctx.attended is not True:                   # FR-058 참석자 전원
             continue
-        c = W.write_thank_you(ev, src.recipient(ctx), src.sender_name, companies)
+        c = W.write_thank_you(ev, src.recipient(ctx), src.sender_name, companies, materials_approved=ok)
+        c.reasons += individual_reasons(ctx, c.policy)                    # 대표·임원 등은 한 통씩 확인 (정책 §6)
         d = _save(db, c, participant_id=ctx.participant_id, email=ctx.email, event_id=event_id, issue=None,
-                  actor=actor, action=action)
-        stats[d.status if d else "kept_manual"] += 1
+                  actor=actor, action=action, scheduled_at=at)
+        stats["sent_kept" if d and d.sent_at else (d.status if d else "kept_manual")] += 1
     db.commit()
     return stats
 
@@ -211,15 +255,22 @@ def _recompute_status(src: ParticipantView, d: Draft, rep) -> None:
         d.status = "ready"
     if d.kind == "thank_you" and d.event_id:
         ev = src.event_info(d.event_id)
-        missing = [n for n, u in (("발표 자료", ev.materials_url), ("만족도 설문", ev.survey_url)) if not u]
+        # 발표 자료 링크는 본문에 자료 안내가 들어 있을 때만 확인한다 (강사 승인 전에는 자료 문단이 없다, FR-060)
+        checks = (("발표 자료", ev.materials_url),) if "발표 자료" in d.body else ()
+        missing = [n for n, u in (*checks, ("만족도 설문", ev.survey_url)) if not u]
         if missing:
             d.status = "blocked"
             reasons.append(f"{'·'.join(missing)} 링크가 비어 있어 승인할 수 없음 (FR-198)")
-    d.reasons = reasons
+    d.reasons = reasons + individual_reasons(src.get(d.participant_id, d.event_id) if d.participant_id else None, d.policy)
+    if not W.valid_email(d.recipient_email):                             # 연락처 확인 필요 (정책 §2)
+        d.status = "blocked"
+        d.reasons.append(W.CONTACT_REASON)
 
 
 def edit(db: Session, src: ParticipantView, d: Draft, subject: Optional[str], body: Optional[str], editor: str) -> Draft:
     """FR-096 담당자 수정 → 정책 재검사 → 이력 기록. 제품명 표기는 자동 교정한다."""
+    if d.sent_at:
+        raise ValueError("이미 발송 처리된 초안은 수정할 수 없습니다")
     if d.status == "excluded":
         raise ValueError("발송 제외된 초안은 수정할 수 없습니다. 재생성하거나 대상 조건을 확인하세요")
     if subject is not None:
@@ -241,6 +292,7 @@ def edit(db: Session, src: ParticipantView, d: Draft, subject: Optional[str], bo
     d.policy = rep.to_dict()
     _recompute_status(src, d, rep)
     d.version += 1
+    d.approved_by = d.approved_at = None              # 수정하면 다시 승인 (정책 §6)
     d.edited_by = editor
     db.add(DraftRevision(draft_id=d.id, version=d.version, action="edit", subject=d.subject, body=d.body, editor=editor))
     db.commit()
@@ -249,9 +301,12 @@ def edit(db: Session, src: ParticipantView, d: Draft, subject: Optional[str], bo
 
 def regenerate(db: Session, src: ParticipantView, d: Draft, actor: str, polish: bool = False) -> Draft:
     """FR-097 새 초안 생성 (담당자 수정본도 교체, 이전 버전은 이력에 남음)."""
+    if d.sent_at:
+        raise ValueError("이미 발송 처리된 초안은 다시 만들 수 없습니다")
     if d.kind == "thank_you":
         ctx = src.get(d.participant_id, d.event_id)
-        c = W.write_thank_you(src.event_info(d.event_id), src.recipient(ctx), src.sender_name, src.companies())
+        c = W.write_thank_you(src.event_info(d.event_id), src.recipient(ctx), src.sender_name, src.companies(),
+                              materials_approved=materials_approved(db, d.event_id))
     elif d.kind == "custom":
         ctx = src.get(d.participant_id, d.event_id)
         rec = db.scalar(select(InterestRecord).where(InterestRecord.participant_id == d.participant_id,
