@@ -9,9 +9,12 @@ const NAV: { section: string; items: string[] }[] = [
   { section: '영업', items: ['영업 인계'] },
   { section: '설정', items: ['연락 기준'] },
 ];
-const ACTIVE = '관심사·콘텐츠';
+export type Route = 'interests' | 'drafts';
+// 구현된 화면만 이동할 수 있다. 나머지는 준비 중
+const ROUTES: Record<string, Route> = { '관심사·콘텐츠': 'interests', '메일 초안': 'drafts' };
+export const ROUTE_LABEL: Record<Route, string> = { interests: '관심사·콘텐츠', drafts: '메일 초안' };
 
-export function Sidebar({ eventCount }: { eventCount: number }) {
+export function Sidebar({ eventCount, route, onNavigate }: { eventCount: number; route: Route; onNavigate: (r: Route) => void }) {
   const { role } = useRole();
   return (
     <aside className="sidebar">
@@ -28,16 +31,17 @@ export function Sidebar({ eventCount }: { eventCount: number }) {
           <div key={g.section}>
             <div className="nav-section">{g.section}</div>
             {g.items.map((label) => {
-              const active = label === ACTIVE;
+              const target = ROUTES[label];
+              const active = target === route;
               return (
                 <button
                   key={label}
                   type="button"
                   className={`nav-item${active ? ' active' : ''}`}
                   aria-current={active ? 'page' : undefined}
-                  aria-disabled={!active}
-                  title={active ? undefined : '준비 중인 화면입니다'}
-                  onClick={(e) => { if (!active) e.preventDefault(); }}
+                  aria-disabled={!target}
+                  title={target ? undefined : '준비 중인 화면입니다'}
+                  onClick={() => { if (target) onNavigate(target); }}
                 >
                   <i />
                   {label}
@@ -59,13 +63,13 @@ export function Sidebar({ eventCount }: { eventCount: number }) {
   );
 }
 
-export function Topbar({ alertCount, onAlerts }: { alertCount: number; onAlerts: () => void }) {
+export function Topbar({ alertCount, onAlerts, route }: { alertCount: number; onAlerts: () => void; route: Route }) {
   const { role, setRole } = useRole();
   return (
     <header className="topbar">
-      <div className="breadcrumb">후속 연락 / 관심사·콘텐츠</div>
+      <div className="breadcrumb">후속 연락 / {ROUTE_LABEL[route]}</div>
       <input className="search" placeholder="참가자, 행사, 메일 검색" aria-label="검색" readOnly aria-disabled="true" title="준비 중입니다" />
-      <button type="button" className="notif" onClick={onAlerts} title="담당자 확인이 필요한 항목 보기">
+      <button type="button" className="notif" onClick={onAlerts} title="담당자 확인이 필요한 항목 보기" aria-label={`알림 ${alertCount}건`}>
         알림 <span className="dot">{alertCount}</span>
       </button>
       <button type="button" className="top-btn green" aria-disabled="true" title="준비 중입니다">+ 현장 메모</button>

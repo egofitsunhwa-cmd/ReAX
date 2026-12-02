@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/endpoints';
 import type { InterestRecord } from '../../api/types';
-import { Layout, Sidebar, Topbar } from '../../components/Shell';
+import { Layout, Sidebar, Topbar, type Route } from '../../components/Shell';
 import { useRole } from '../../context/RoleContext';
 import { UNCLASSIFIED, articleRows, questionGroups, summarizeTopics, type QuestionGroup } from '../../lib/aggregate';
 import { AnswerDraftCard } from './AnswerDraftCard';
@@ -13,7 +13,7 @@ import { errorText, useInterestData } from './useInterestData';
 
 type DrawerState = { title: string; records: InterestRecord[] } | null;
 
-export function InterestContentPage() {
+export function InterestContentPage({ onNavigate }: { onNavigate: (r: Route) => void }) {
   const { role, canEdit } = useRole();
   const { data, status, error, reload, ensureAttendees, attendees, attendeeVersion } = useInterestData(role);
   const [eventId, setEventId] = useState('');
@@ -66,8 +66,8 @@ export function InterestContentPage() {
 
   return (
     <Layout
-      sidebar={<Sidebar eventCount={data.events.length} />}
-      topbar={<Topbar alertCount={reviewRecords.length} onAlerts={() => setDrawer({ title: '담당자 확인이 필요한 항목', records: reviewRecords })} />}
+      sidebar={<Sidebar eventCount={data.events.length} route="interests" onNavigate={onNavigate} />}
+      topbar={<Topbar route="interests" alertCount={reviewRecords.length} onAlerts={() => setDrawer({ title: '담당자 확인이 필요한 항목', records: reviewRecords })} />}
     >
       <div className="page-header">
         <div>

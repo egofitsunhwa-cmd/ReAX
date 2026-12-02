@@ -1,6 +1,7 @@
 import { request } from './client';
 import type {
-  Answer, Article, Attendee, EventInfo, InterestProfile, InterestRecord, PendingProfile, Role, Unmet,
+  Answer, Article, Attendee, Draft, DraftKind, DraftPreview, EventInfo, InterestProfile, InterestRecord,
+  MaterialsApprovalResult, PendingProfile, Role, ThankYouMonitor, Unmet,
 } from './types';
 
 // H-06 관심사·콘텐츠 화면이 쓰는 API (docs/api/b-part-api.md)
@@ -37,4 +38,27 @@ export const api = {
   // 행사 · 참석자 (A 파트 API)
   event: (role: Role, eventId: string) => request<EventInfo>(role, `/api/events/${eventId}`),
   attendees: (role: Role, eventId: string) => request<Attendee[]>(role, `/api/events/${eventId}/attendees`),
+
+  // 메일 초안 (FR-057~063, 096~098) — docs/api/b-part-api.md
+  interest: (role: Role, participantId: string, eventId: string) =>
+    request<InterestRecord>(role, `/api/interests/${participantId}/${eventId}`),
+  drafts: (role: Role, params: { kind: DraftKind; event_id?: string; issue_date?: string }) =>
+    request<Draft[]>(role, '/api/drafts', { params }),
+  generateDrafts: (role: Role, body: { kind: DraftKind; event_id?: string; issue_date?: string }) =>
+    request<Record<string, number>>(role, '/api/drafts/generate', { method: 'POST', body }),
+  editDraft: (role: Role, id: number, body: { subject?: string; body?: string }) =>
+    request<Draft>(role, `/api/drafts/${id}`, { method: 'PATCH', body }),
+  regenerateDraft: (role: Role, id: number) => request<Draft>(role, `/api/drafts/${id}/regenerate`, { method: 'POST' }),
+  previewDraft: (role: Role, id: number) => request<DraftPreview>(role, `/api/drafts/${id}/preview`),
+  approveDraft: (role: Role, id: number) => request<Draft>(role, `/api/drafts/${id}/approve`, { method: 'POST' }),
+
+  // 감사 메일 운영 (발표 자료 강사 승인, 문안 승인, 가상 발송, 누락·지연 탐지)
+  thankYouMonitor: (role: Role) => request<ThankYouMonitor[]>(role, '/api/thank-you/monitor'),
+  setMaterialsApproval: (role: Role, eventId: string, approved: boolean, note?: string) =>
+    request<MaterialsApprovalResult>(role, `/api/thank-you/${eventId}/materials-approval`, { method: 'PUT', body: { approved, note } }),
+  approveThankYou: (role: Role, eventId: string) =>
+    request<{ approved?: number; needs_individual?: number; not_ready?: number }>(role, `/api/thank-you/${eventId}/approve`, { method: 'POST' }),
+  virtualSend: (role: Role, eventId: string) =>
+    request<{ sent?: number; not_approved?: number; not_due?: number; blocked?: number; recheck_failed?: number }>(
+      role, `/api/thank-you/${eventId}/virtual-send`, { method: 'POST' }),
 };

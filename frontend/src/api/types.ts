@@ -139,3 +139,89 @@ export interface PendingProfile {
   participant_id: string;
   reason: 'no_profile' | 'stale' | 'llm_failed';
 }
+
+// ---- 메일 초안 (O-07) ----------------------------------------------------------------------------------
+export type DraftKind = 'thank_you' | 'custom' | 'regular';
+export type DraftStatus = 'ready' | 'needs_answer' | 'blocked' | 'excluded';
+
+export interface PolicyViolation {
+  rule: string;
+  severity: 'error' | 'warn';
+  message: string;
+}
+
+export interface PolicyReport {
+  passed: boolean;
+  errors: number;
+  warnings: number;
+  violations: PolicyViolation[];
+}
+
+export interface Draft {
+  id: number;
+  kind: DraftKind;
+  participant_id: string | null;
+  event_id: string | null;
+  issue_date: string | null;
+  subject: string;
+  body: string; // {{호칭}}·{{발신자}} 토큰 상태 (이름·이메일은 미리보기에서만 결합)
+  status: DraftStatus;
+  reasons: string[];
+  article_ids: string[];
+  personalization: string[];
+  policy: PolicyReport | null;
+  version: number;
+  edited_by: string | null;
+  scheduled_send_at: string | null;
+  sent_at: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  delay_reason: '승인 지연' | '발송 지연' | null;
+  overdue: boolean;
+  overdue_days: number;
+}
+
+export interface DraftPreview {
+  draft_id: number;
+  kind: DraftKind;
+  status: DraftStatus;
+  reasons: string[];
+  version: number;
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
+  links: string[];
+  articles: { article_id: string; title: string; url: string; published_at: string }[];
+  personalization: string[];
+  policy: PolicyReport | null;
+}
+
+export interface ThankYouMonitor {
+  event_id: string;
+  name: string;
+  event_date: string;
+  ended: boolean;
+  state: string;
+  scheduled_send_at: string;
+  approval_alert_at: string;
+  approval_alert_due: boolean;
+  attendees: number;
+  drafts: number;
+  by_status: Record<string, number>;
+  sent: number;
+  unsent: number;
+  unapproved: number;
+  overdue: number;
+  delay: Record<string, number>;
+  missing: number;
+  missing_participants: string[];
+  materials_approved: boolean;
+  issues: string[];
+}
+
+export interface MaterialsApprovalResult {
+  event_id: string;
+  approved: boolean;
+  drafts: Record<string, number>;
+}
