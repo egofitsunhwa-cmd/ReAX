@@ -168,12 +168,12 @@ function Topbar({ breadcrumb }: { breadcrumb: string }) {
           3
         </span>
       </button>
-      <button
-        type="button"
+      <Link
+        href="/field-notes"
         className="rounded-[10px] px-4 py-2 text-sm font-medium text-ds-brand-600"
       >
         + 현장 메모
-      </button>
+      </Link>
       <span className="rounded-full bg-ds-neutral px-2.5 py-1 text-xs font-medium text-ds-muted">
         본부장
       </span>

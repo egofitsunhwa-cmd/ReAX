@@ -1,5 +1,6 @@
 // Figma 노드 14:217 "H-05 참가자 상세"
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
@@ -62,9 +63,12 @@ async function LoadedScreen({ id }: { id: string }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" className={button.secondary}>
+          <Link
+            href={`/field-notes?participant=${person.participant_id}`}
+            className={button.secondary}
+          >
             메모 추가
-          </button>
+          </Link>
           <button type="button" className={button.primary}>
             영업 인계
           </button>

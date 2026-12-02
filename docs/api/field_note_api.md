@@ -22,6 +22,10 @@ curl -X POST 'http://127.0.0.1:8000/api/events/E01/participants/<참가자_UUID>
 
 `message`는 필수이고 `commitment`는 선택입니다. 작성자는 서버에서 인증 정보로 확인합니다. 작성 후 `GET /api/participants/{participant_id}`의 `field_notes`에서 조회할 수 있습니다.
 
+## 최근 메모 조회
+
+`GET /api/field-notes/recent?limit=5`는 참가자 구분 없이 가장 최근에 쓴 메모를 최신순으로 반환합니다. `limit`은 1~50이며 기본값은 5입니다. 항목은 `note_id`, `event_id`, `participant_id`, `participant_name`, `author_id`, `recorded_at`, `message`로 구성됩니다. 현재는 인증 없이 조회하는 로컬 개발용입니다.
+
 | 상태 | 조건 |
 |---|---|
 | `401` | Bearer 토큰이 없거나 일치하지 않음 |

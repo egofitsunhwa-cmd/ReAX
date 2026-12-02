@@ -1,6 +1,6 @@
 # ReAx API 명세서
 
-현재 구현된 행사·참가자·설문·현장 메모·동일인 병합 API 14개를 정리했습니다. 기준 주소는 `http://127.0.0.1:8000`입니다. 서버를 실행하면 [Swagger UI](http://127.0.0.1:8000/docs)에서 요청을 보내고 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)에서 필드별 스키마를 확인할 수 있습니다.
+현재 구현된 행사·참가자·설문·현장 메모·동일인 병합 API 15개를 정리했습니다. 기준 주소는 `http://127.0.0.1:8000`입니다. 서버를 실행하면 [Swagger UI](http://127.0.0.1:8000/docs)에서 요청을 보내고 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)에서 필드별 스키마를 확인할 수 있습니다.
 
 ## 시작하기
 
@@ -20,6 +20,7 @@ python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 | `GET /api/events/{event_id}` | 행사 ID | `200` 행사 상세 | 없음 |
 | `GET /api/events/{event_id}/attendees` | 행사 ID | `200` 참석자 배열 | 없음 |
 | `GET /api/participants` | 없음 | `200` 참가자 배열(이메일 순): 프로필, 참여 이력, 현재 동의와 충돌 여부, 최근 과거 연락 | 없음 |
+| `GET /api/field-notes/recent` | 선택 쿼리 `limit`(1~50, 기본 5) | `200` 최근 현장 메모 배열(최신순) | 없음 |
 | `GET /api/surveys/unlinked` | 없음 | `200` 참가자에 연결되지 않은 설문 중 연락처 확인 대상을 뺀 배열 | 없음 |
 | `GET /api/participants/{participant_id}` | 참가자 UUID | `200` 참가자 상세 | 없음 |
 | `POST /api/events/{event_id}/roster` | 행사 ID, `file` 엑셀 | `200` 처리 건수와 행사 집계 | 없음 |

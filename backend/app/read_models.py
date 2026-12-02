@@ -72,6 +72,16 @@ class FieldNote(BaseModel):
     commitment: str | None
 
 
+class RecentFieldNote(BaseModel):
+    note_id: UUID
+    event_id: str
+    participant_id: UUID
+    participant_name: str
+    author_id: str
+    recorded_at: datetime
+    message: str
+
+
 class ParticipantDetail(Attendee):
     company_name_raw: str | None
     company_name_normalized: str | None

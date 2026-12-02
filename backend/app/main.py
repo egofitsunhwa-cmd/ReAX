@@ -20,6 +20,7 @@ from app.ingestion.survey_import import (
 from app.modules.interactions.records import (
     FieldNoteParticipantNotFound,
     add_field_note,
+    recent_field_notes,
 )
 from app.modules.participants.merges import (
     InvalidMergeCandidate,
@@ -49,13 +50,14 @@ from app.read_models import (
     ParticipantListItem,
     ParticipantMergeRequest,
     ParticipantMergeResult,
+    RecentFieldNote,
     RosterImportResult,
     SurveyImportResult,
     UnlinkedSurvey,
 )
 from app.security.field_note_author import get_field_note_author
 from app.security.merge_manager import require_merge_manager
-from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
 from sqlalchemy import Connection, create_engine, select
 
 
@@ -268,6 +270,11 @@ def validate_surveys(file: UploadFile, request: Request):
 @app.get("/api/surveys/contact-check", response_model=list[ContactCheckItem])
 def read_contact_check(conn: Database, event_id: str | None = None):
     return contact_check_queue(conn, event_id)
+
+
+@app.get("/api/field-notes/recent", response_model=list[RecentFieldNote])
+def read_recent_field_notes(conn: Database, limit: Annotated[int, Query(ge=1, le=50)] = 5):
+    return recent_field_notes(conn, limit)
 
 
 @app.post(
