@@ -111,3 +111,25 @@ def test_session_token_works_for_merge_manager_and_note_author(client, users):
     ops = _bearer(client, "ops.lee")
     assert client.get("/api/participants/merge-candidates", headers=ops).status_code == 200     # 로그인한 운영 매니저
     assert client.get("/api/participants/merge-candidates", headers=_bearer(client, "head.kim")).status_code == 403   # 병합은 운영 매니저만
+
+
+def test_dev_bootstrap_only_for_local_database(tmp_path, monkeypatch):
+    """내 컴퓨터 DB 일 때만 비밀키·데모 계정을 자동으로 만들고, 그 밖에는 아무것도 만들지 않는다."""
+    from app.security import bootstrap as b
+    assert b.is_local_database("postgresql+psycopg://u@127.0.0.1:5432/x") and b.is_local_database("postgresql+psycopg://u@localhost/x")
+    assert not b.is_local_database("postgresql+psycopg://u:p@db.prod.example:5432/x")
+    monkeypatch.setattr(b, "SECRET_FILE", tmp_path / ".secret")
+    monkeypatch.delenv("REAX_AUTH_SECRET", raising=False)
+    b.ensure_secret()
+    import os
+    assert len(os.environ["REAX_AUTH_SECRET"]) >= 16 and (tmp_path / ".secret").exists()
+    first = os.environ["REAX_AUTH_SECRET"]
+    monkeypatch.delenv("REAX_AUTH_SECRET")
+    b.ensure_secret()
+    assert os.environ["REAX_AUTH_SECRET"] == first                       # 같은 컴퓨터에서는 같은 키를 계속 쓴다 (재시작해도 로그인 유지)
+    called = []
+    monkeypatch.setattr(b, "ensure_secret", lambda: called.append(1))
+    b.bootstrap_dev_login(None, "postgresql+psycopg://u:p@db.prod.example:5432/x")   # 원격 DB → 아무 일도 하지 않음
+    monkeypatch.setenv("REAX_DEV_BOOTSTRAP", "0")
+    b.bootstrap_dev_login(None, "postgresql+psycopg://u@127.0.0.1/x")                # 끄면 하지 않음
+    assert called == []
