@@ -16,6 +16,7 @@ from app.db.schema import (
     survey_responses,
 )
 from app.ingestion.event_roster import cell_text, workbook_rows
+from app.ingestion.report import ImportReport
 from app.modules.participants.merges import lock_participants
 from openpyxl.utils.exceptions import InvalidFileException
 from sqlalchemy import or_, select
@@ -44,7 +45,27 @@ class SurveyValidationError(ValueError):
         self.row = row
 
 
-def import_survey_workbook(engine, source, *, source_name=None):
+class AnswerError(ValueError):
+    def __init__(self, message, question, value, kind="invalid"):
+        super().__init__(message)
+        self.field = question
+        self.value = cell_text(value)
+        self.kind = kind
+
+
+def preview_survey_workbook(engine, source, *, source_name):
+    """저장하지 않고, 확정했을 때의 건수와 오류 행을 계산합니다."""
+    report = ImportReport(columns=SHEET_HEADERS)
+    counts = import_survey_workbook(
+        engine, source, source_name=source_name, report=report, dry_run=True
+    )
+    return report.summary(succeeded=counts["inserted"], unchanged=counts["duplicates"])
+
+
+def import_survey_workbook(
+    engine, source, *, source_name=None, report=None, dry_run=False
+):
+    """report를 넘기면 오류 행을 모으고 통과한 행만 저장합니다."""
     name = source_name or source.name
     rows = workbook_rows(source, SHEET_HEADERS, sheet_name="응답", source_name=name)
     entries = (
@@ -58,7 +79,7 @@ def import_survey_workbook(engine, source, *, source_name=None):
         for number, values in rows
     )
     try:
-        return _import_responses(engine, "file", entries, name)
+        return _import_responses(engine, "file", entries, name, report, dry_run)
     except SurveyValidationError:
         raise
     except (BadZipFile, InvalidFileException, KeyError, OSError, ParseError) as exc:
@@ -86,10 +107,12 @@ def sync_simulated_sheet(engine, path):
     return _import_responses(engine, "simulated_sheet", entries, path.name)
 
 
-def _import_responses(engine, source_type, entries, source_name):
+def _import_responses(
+    engine, source_type, entries, source_name, report=None, dry_run=False
+):
     counts = {"inserted": 0, "duplicates": 0, "contact_check": 0}
     occurrences = Counter()
-    with engine.begin() as conn:
+    with engine.connect() as conn, conn.begin() as transaction:
         lock_participants(conn)
         event_ids = set(conn.scalars(select(events.c.event_id)))
         for row, source_id, raw_event, raw_timestamp, answers in entries:
@@ -97,7 +120,9 @@ def _import_responses(engine, source_type, entries, source_name):
                 values = _normalize_response(raw_event, raw_timestamp, answers)
                 event_id = values["event_id"]
                 if event_id not in event_ids:
-                    raise ValueError(f"등록된 행사가 아닙니다 ({event_id}).")
+                    raise AnswerError(
+                        f"등록된 행사가 아닙니다 ({event_id}).", "행사 ID", event_id
+                    )
                 if source_type == "file":
                     digest = hashlib.sha256(
                         json.dumps(
@@ -110,13 +135,35 @@ def _import_responses(engine, source_type, entries, source_name):
                     raise ValueError("가상 시트 응답 ID가 필요합니다.")
             except ValueError as exc:
                 location = f"{row}행" if source_type == "file" else f"{row}번째 응답"
-                raise SurveyValidationError(
-                    f"{source_name} {location}: {exc}", row
-                ) from exc
+                message = f"{source_name} {location}: {exc}"
+                if report is None:
+                    raise SurveyValidationError(message, row) from exc
+                report.add_issue(
+                    row,
+                    getattr(exc, "kind", "invalid"),
+                    getattr(exc, "field", ""),
+                    getattr(exc, "value", ""),
+                    message,
+                )
+                continue
+
+            if report is not None:
+                for key, column, rule in (
+                    ("q6", SHEET_HEADERS[7], "도입 검토 표준화"),
+                    ("q7", SHEET_HEADERS[8], "연락 희망 표준화"),
+                ):
+                    answer = cell_text(answers[key])
+                    report.add_mapping(column, answer, answer or "미응답", rule)
 
             participant_id, link_issue = _resolve_participant(
                 conn, event_id, values["respondent_email"]
             )
+            needs_contact = (
+                values["contact_requested"] and link_issue == "missing_email"
+            )
+            # 이미 저장된 응답도 연락처 확인 대상이면 계속 보여줍니다.
+            if needs_contact and report is not None:
+                report.contact_checks.append({"row": row, "event_id": event_id})
             inserted = conn.scalar(
                 insert(survey_responses)
                 .values(
@@ -138,16 +185,21 @@ def _import_responses(engine, source_type, entries, source_name):
             )
             if inserted:
                 counts["inserted"] += 1
-                if values["contact_requested"] and link_issue == "missing_email":
+                if needs_contact:
                     counts["contact_check"] += 1
             else:
                 counts["duplicates"] += 1
+        if dry_run:
+            transaction.rollback()
     return counts
 
 
 def _normalize_response(raw_event, raw_timestamp, answers):
     event_id = cell_text(raw_event)
-    timestamp = datetime.fromisoformat(cell_text(raw_timestamp))
+    try:
+        timestamp = datetime.fromisoformat(cell_text(raw_timestamp))
+    except ValueError as exc:
+        raise AnswerError(str(exc), "응답일", raw_timestamp) from exc
     if timestamp.tzinfo is None:
         timestamp = timestamp.replace(tzinfo=ZoneInfo("Asia/Seoul"))
 
@@ -156,15 +208,25 @@ def _normalize_response(raw_event, raw_timestamp, answers):
         if value is not None and (
             type(value) is not int or not minimum <= value <= maximum
         ):
-            raise ValueError(
-                f"{key.upper()}는 {minimum}~{maximum} 사이의 정수여야 합니다."
+            raise AnswerError(
+                f"{key.upper()}는 {minimum}~{maximum} 사이의 정수여야 합니다.",
+                key.upper(),
+                value,
             )
     for key in QUESTIONS[3:]:
         if answers[key] is not None and not isinstance(answers[key], str):
-            raise ValueError(f"{key.upper()}는 문자열이어야 합니다.")
+            raise AnswerError(
+                f"{key.upper()}는 문자열이어야 합니다.", key.upper(), answers[key]
+            )
     adoption, contact = cell_text(answers["q6"]), cell_text(answers["q7"])
     if adoption not in ADOPTION or contact not in CONTACT:
-        raise ValueError("Q6 또는 Q7의 응답 값이 유효하지 않습니다.")
+        index, value = (7, adoption) if adoption not in ADOPTION else (8, contact)
+        raise AnswerError(
+            "Q6 또는 Q7의 응답 값이 유효하지 않습니다.",
+            SHEET_HEADERS[index],
+            value,
+            kind="unknown_value",
+        )
     return {
         "event_id": event_id,
         "responded_at": timestamp,

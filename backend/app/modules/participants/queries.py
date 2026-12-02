@@ -2,6 +2,7 @@ from app.db.schema import (
     consent_records,
     event_participations,
     events,
+    historical_contacts,
     participant_aliases,
     participant_email_aliases,
     participants,
@@ -11,26 +12,33 @@ from app.modules.interactions.records import participant_interactions
 from sqlalchemy import and_, func, or_, select
 
 
-def event_summary(conn, event_id):
+def _event_summary_query():
     attendance = event_participations.c.attendance_status
     counts = [func.count(event_participations.c.participation_id).label("applications")]
     counts.extend(
         func.count().filter(attendance == status).label(status)
         for status in ("attended", "absent", "unknown")
     )
-    event = (
-        conn.execute(
-            select(events, *counts)
-            .outerjoin(
-                event_participations,
-                events.c.event_id == event_participations.c.event_id,
-            )
-            .where(events.c.event_id == event_id)
-            .group_by(events.c.event_id)
+    return (
+        select(events, *counts)
+        .outerjoin(
+            event_participations,
+            events.c.event_id == event_participations.c.event_id,
         )
-        .mappings()
-        .one_or_none()
+        .group_by(events.c.event_id)
     )
+
+
+def event_summaries(conn):
+    query = _event_summary_query().order_by(
+        events.c.event_date.desc(), events.c.event_id
+    )
+    return [dict(row) for row in conn.execute(query).mappings()]
+
+
+def event_summary(conn, event_id):
+    query = _event_summary_query().where(events.c.event_id == event_id)
+    event = conn.execute(query).mappings().one_or_none()
     return dict(event) if event is not None else None
 
 
@@ -45,6 +53,61 @@ def event_attendees(conn, event_id):
         .order_by(participants.c.normalized_email)
     ).mappings()
     return [dict(row) for row in rows]
+
+
+def participant_list(conn):
+    """참가자별 참여 이력, 현재 동의, 최근 과거 연락을 이메일 순으로 반환합니다."""
+    history = {}
+    for row in conn.execute(
+        select(
+            event_participations.c.participant_id,
+            event_participations.c.event_id,
+            event_participations.c.attendance_status,
+            consent_records.c.consent_status,
+        )
+        .join(events, events.c.event_id == event_participations.c.event_id)
+        .outerjoin(
+            consent_records,
+            and_(
+                consent_records.c.event_id == event_participations.c.event_id,
+                consent_records.c.participant_id
+                == event_participations.c.participant_id,
+            ),
+        )
+        # 상세 조회의 현재 동의와 같은 순서(가장 최근 행사 먼저)
+        .order_by(events.c.event_date.desc(), events.c.event_id)
+    ).mappings():
+        history.setdefault(row["participant_id"], []).append(row)
+
+    contacts = historical_contacts.c
+    latest_contacts = {
+        row["participant_id"]: row
+        for row in conn.execute(
+            select(contacts.participant_id, contacts.contact_date, contacts.method)
+            .where(contacts.participant_id.is_not(None))
+            .order_by(contacts.contact_date, contacts.source_key)
+        ).mappings()
+    }
+
+    result = []
+    for profile in conn.execute(
+        select(participants).order_by(participants.c.normalized_email)
+    ).mappings():
+        rows = history.get(profile["participant_id"], [])
+        contact = latest_contacts.get(profile["participant_id"])
+        result.append(
+            {
+                **profile,
+                "current_consent": rows[0]["consent_status"] if rows else None,
+                "consent_conflict": len(
+                    {row["consent_status"] for row in rows} & {"opted_in", "opted_out"}
+                )
+                > 1,
+                "participations": [dict(row) for row in rows],
+                "last_contact": dict(contact) if contact is not None else None,
+            }
+        )
+    return result
 
 
 def participant_detail(conn, *, email=None, participant_id=None):
@@ -113,8 +176,14 @@ def participant_detail(conn, *, email=None, participant_id=None):
         )
     ).mappings()
     latest = history[0] if history else None
+    merged_profile_count = conn.scalar(
+        select(func.count()).where(
+            participant_aliases.c.participant_id == profile["participant_id"]
+        )
+    )
     return {
         **profile,
+        "merged_profile_count": merged_profile_count,
         "current_consent": latest["consent_status"] if latest else None,
         "consent_conflict": len(
             {row["consent_status"] for row in history} & {"opted_in", "opted_out"}

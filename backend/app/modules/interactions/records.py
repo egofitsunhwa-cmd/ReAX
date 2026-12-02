@@ -104,6 +104,25 @@ def add_field_note(
         return dict(note)
 
 
+def recent_field_notes(conn, limit=5):
+    """참가자 구분 없이 가장 최근에 쓴 현장 메모를 최신순으로 반환합니다."""
+    rows = conn.execute(
+        select(
+            field_notes.c.note_id,
+            field_notes.c.event_id,
+            field_notes.c.participant_id,
+            participants.c.name.label("participant_name"),
+            field_notes.c.author_id,
+            field_notes.c.recorded_at,
+            field_notes.c.message,
+        )
+        .join(participants, participants.c.participant_id == field_notes.c.participant_id)
+        .order_by(field_notes.c.recorded_at.desc(), field_notes.c.note_id)
+        .limit(limit)
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
 def participant_interactions(conn, participant_id):
     contacts = conn.execute(
         select(
