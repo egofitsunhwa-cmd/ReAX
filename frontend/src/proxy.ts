@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { parseSession, SESSION_COOKIE } from "@/lib/b/session-core";
+import { canVisit, ROLE_HOME } from "@/lib/c/role-access";
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -11,13 +12,19 @@ export function proxy(request: NextRequest) {
   const session = parseSession(raw);
 
   if (pathname === "/login") {
-    return session ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
+    return session ? NextResponse.redirect(new URL(ROLE_HOME[session.role], request.url)) : NextResponse.next();
   }
   if (!session) {
     const url = new URL("/login", request.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);
     if (raw) url.searchParams.set("expired", "1");
     return NextResponse.redirect(url);
+  }
+  // C(한지원) FR-168: 역할이 들어갈 수 없는 화면은 주소를 직접 입력해도 첫 화면으로 보냅니다 (권한정책 v0.9)
+  if (!canVisit(session.role, pathname)) {
+    const home = new URL(ROLE_HOME[session.role], request.url);
+    home.searchParams.set("denied", pathname);
+    return NextResponse.redirect(home);
   }
   return NextResponse.next();
 }
