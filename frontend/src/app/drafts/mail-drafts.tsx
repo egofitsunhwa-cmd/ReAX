@@ -107,7 +107,7 @@ export function MailDrafts({
     draft?.participant_id && draft.event_id && PERSONAL.includes(tab) ? `${draft.participant_id}:${draft.event_id}` : "";
   const preview = previewBox && previewBox.key === previewKey ? previewBox.data : null;
   const interest = interestBox && interestBox.key === interestKey ? interestBox.data : null;
-  const historyKey = draft?.participant_id && (tab === "custom" || tab === "answer") ? `${draft.participant_id}:${draft.version}:${draft.sent_at ? 1 : 0}` : "";
+  const historyKey = draft?.participant_id && tab !== "thank_you" ? `${draft.participant_id}:${draft.version}:${draft.sent_at ? 1 : 0}` : "";
   const history = historyBox && historyBox.key === historyKey ? historyBox.data : null;
 
   useEffect(() => {

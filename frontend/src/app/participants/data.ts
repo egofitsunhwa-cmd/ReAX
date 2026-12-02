@@ -1,5 +1,7 @@
 // 서버 전용: 원본 이메일과 운영 매니저 토큰은 이 파일 밖(브라우저)으로 나가지 않습니다.
 import { get } from "@/lib/api";
+import { bFetch } from "@/lib/b/api";
+import type { InterestRecord } from "@/lib/b/types";
 import {
   type Filters,
   type MergeProfile,
@@ -89,7 +91,7 @@ function affiliation(person: Participant) {
   );
 }
 
-function participantRow(person: Participant, candidate: boolean): Row {
+function participantRow(person: Participant, candidate: boolean, topic: string | null): Row {
   const contact = person.last_contact;
   return {
     id: person.participant_id,
@@ -103,6 +105,7 @@ function participantRow(person: Participant, candidate: boolean): Row {
     lastContact: contact
       ? `${contact.contact_date.slice(5).replace("-", ".")} ${contact.method}`
       : EMPTY,
+    topic,
   };
 }
 
@@ -117,17 +120,35 @@ function surveyRow(survey: Survey, label: string): Row {
     history: [{ label, tone: "warn" }],
     consent: null,
     lastContact: EMPTY,
+    topic: null,
   };
+}
+
+/** 참가자별 대표 관심 분야(가장 최근 행사 기준). 권한이 없거나 API 가 없으면 비웁니다 — 목록은 그대로 보입니다. */
+async function loadTopics(): Promise<Map<string, string>> {
+  try {
+    const records = await bFetch<InterestRecord[]>("/api/interests");
+    const latest = new Map<string, InterestRecord>();
+    for (const r of records) {
+      if (r.primary_topic === "분류 불가") continue;
+      const prev = latest.get(r.participant_id);
+      if (!prev || r.event_id > prev.event_id) latest.set(r.participant_id, r);
+    }
+    return new Map([...latest].map(([id, r]) => [id, r.primary_topic]));
+  } catch {
+    return new Map();
+  }
 }
 
 export async function loadParticipantPage(
   filters: Filters,
 ): Promise<ParticipantPage> {
-  const [people, candidates, contact, unlinked] = await Promise.all([
+  const [people, candidates, contact, unlinked, topics] = await Promise.all([
     getParticipants(),
     getCandidates(),
     get<Survey[]>("/api/surveys/contact-check"),
     get<Survey[]>("/api/surveys/unlinked"),
+    loadTopics(),
   ]);
   const candidateIds = new Set(
     candidates?.flatMap((pair) =>
@@ -160,7 +181,7 @@ export async function loadParticipantPage(
           : people;
     rows = source
       .filter((person) => {
-        const text = `${person.name} ${person.company_name_normalized ?? ""} ${person.email}`;
+        const text = `${person.name} ${person.company_name_normalized ?? ""} ${person.job_title ?? ""} ${person.email}`;
         // 행사를 고르면 참석 여부는 그 행사의 기록에 적용합니다.
         const inEvent = person.participations.filter(
           (p) => !filters.eventId || p.event_id === filters.eventId,
@@ -170,11 +191,15 @@ export async function loadParticipantPage(
           (!filters.eventId || inEvent.length > 0) &&
           (!filters.attendance ||
             inEvent.some((p) => p.attendance_status === filters.attendance)) &&
-          (!filters.consent || person.current_consent === filters.consent)
+          (!filters.consent || person.current_consent === filters.consent) &&
+          (!filters.topic || topics.get(person.participant_id) === filters.topic) &&
+          matchVisits(attendedCount(person), filters.visits) &&
+          (!filters.contacted ||
+            (filters.contacted === "yes") === (person.last_contact !== null))
         );
       })
       .map((person) =>
-        participantRow(person, candidateIds.has(person.participant_id)),
+        participantRow(person, candidateIds.has(person.participant_id), topics.get(person.participant_id) ?? null),
       );
   }
 
@@ -184,6 +209,7 @@ export async function loadParticipantPage(
     rows: rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
     total: rows.length,
     page,
+    topics: [...new Set(topics.values())].sort(),
     counts: {
       all: people.length,
       duplicate: candidates === null ? null : candidateIds.size,
@@ -192,6 +218,13 @@ export async function loadParticipantPage(
       conflict: conflicts.length,
     },
   };
+}
+
+function matchVisits(attended: number, visits: Filters["visits"]) {
+  if (visits === "0") return attended === 0;
+  if (visits === "1") return attended === 1;
+  if (visits === "2+") return attended >= 2;
+  return true;
 }
 
 export function mergeProfile(person: Participant): MergeProfile {

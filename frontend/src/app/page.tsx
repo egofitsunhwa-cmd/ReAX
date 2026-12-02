@@ -8,6 +8,7 @@ import { Badge, button, Caret } from "@/components/ds";
 
 import { type Dashboard, loadDashboard } from "./dashboard-data";
 import { type InterestInsightResult, loadInterestInsight } from "./interest-insight";
+import { type ThankYouSummaryResult, loadThankYouSummary } from "./thank-you-summary";
 
 export const metadata: Metadata = { title: "대시보드" };
 
@@ -23,16 +24,17 @@ export default function DashboardPage() {
 
 async function LoadedScreen() {
   // 관심사 분석은 별도 API 라 실패해도 나머지 대시보드는 그대로 보입니다.
-  const [data, insight] = await Promise.all([
+  const [data, insight, thankYou] = await Promise.all([
     loadDashboard(),
     loadInterestInsight(),
+    loadThankYouSummary(),
   ]);
   return (
     <Screen eventCount={data.events.length} today={data.today}>
       <Kpis data={data} />
       <div className="flex items-start gap-4">
         <Approvals />
-        <ThankYouMails />
+        <ThankYouMails summary={thankYou} />
       </div>
       <div className="flex items-start gap-4">
         <EventChart data={data} />
@@ -171,15 +173,74 @@ function HBar({
   );
 }
 
-/** 메일 초안·승인 기능이 없어 준수율과 목록은 비어 있습니다. */
-function ThankYouMails() {
+/** 감사 메일 지연·누락(FR-062·063·155)과 맞춤 연락 기한 준수(FR-156). 메일 초안 API 의 현황을 집계합니다. */
+function ThankYouMails({ summary }: { summary: ThankYouSummaryResult }) {
+  if (!summary.ok)
+    return (
+      <Card title="감사 메일 지연·누락">
+        <p className="text-sm text-ds-muted">{summary.message}</p>
+      </Card>
+    );
+  const { onTime, custom, risks, healthy } = summary.data;
   return (
-    <Card title="감사 메일 지연·누락" badge={<Badge>{EMPTY}</Badge>}>
-      <HBar label="다음 날 오전" />
-      <HBar label="맞춤 연락 3영업일" />
-      <p className="border-b border-ds-line py-2.5 text-sm text-ds-muted">
-        {EMPTY}
-      </p>
+    <Card
+      title="감사 메일 지연·누락"
+      badge={
+        risks.length ? (
+          <Badge tone="danger">위험 {risks.length}</Badge>
+        ) : (
+          <Badge tone="brand">정상</Badge>
+        )
+      }
+    >
+      <HBar
+        label="다음 날 오전"
+        value={
+          onTime.total
+            ? {
+                percent: Math.round((onTime.ok / onTime.total) * 100),
+                text: `${onTime.ok}/${onTime.total}`,
+                color: "bg-ds-brand-500",
+              }
+            : undefined
+        }
+      />
+      <HBar
+        label="맞춤 연락 3영업일"
+        value={
+          custom
+            ? { percent: custom.percent, text: `${custom.percent}%`, color: "bg-ds-info-500" }
+            : undefined
+        }
+      />
+      {risks.slice(0, 2).map((r) => (
+        <Link
+          key={r.eventId}
+          href={`/drafts?event=${r.eventId}`}
+          className="flex items-center gap-2 border-b border-ds-line py-2.5 hover:bg-ds-neutral"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-sm font-medium text-ds-strong">{r.title}</span>
+            <span className="truncate text-xs text-ds-muted">{r.detail}</span>
+          </span>
+          <Badge tone={r.tone}>{r.tone === "danger" ? "누락 위험" : "지연"}</Badge>
+        </Link>
+      ))}
+      {healthy && (
+        <Link
+          href={`/drafts?event=${healthy.eventId}`}
+          className="flex items-center gap-2 border-b border-ds-line py-2.5 hover:bg-ds-neutral"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-sm font-medium text-ds-strong">{healthy.name}</span>
+            <span className="truncate text-xs text-ds-muted">{healthy.detail}</span>
+          </span>
+          <Badge tone="brand">정상</Badge>
+        </Link>
+      )}
+      {!risks.length && !healthy && (
+        <p className="border-b border-ds-line py-2.5 text-sm text-ds-muted">{EMPTY}</p>
+      )}
     </Card>
   );
 }

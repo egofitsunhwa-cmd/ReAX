@@ -217,6 +217,7 @@ export interface ThankYouMonitor {
   unsent: number;
   unapproved: number;
   overdue: number;
+  overdue_days?: number;
   delay: Record<string, number>;
   missing: number;
   missing_participants: string[];
@@ -274,6 +275,16 @@ export interface ContactHistory {
   }[];
   questions: { event_id: string; question: string; answer: string | null; answered_in_field_by: string | null }[];
   past_contacts: { source: string; event_id: string; contacted_at: string; method: string; memo: string | null }[];
+  /** FR-085 전달한(또는 전달 예정인) 글 */
+  deliveries?: {
+    article_id: string;
+    title: string | null;
+    kind: DraftKind;
+    event_id: string | null;
+    issue_date: string | null;
+    sent: boolean;
+    sent_at: string | null;
+  }[];
   individual_contacts_sent: number;
   repeat_blocked: boolean;
   repeat_reason: string | null;

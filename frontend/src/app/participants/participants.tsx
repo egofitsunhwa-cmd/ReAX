@@ -40,6 +40,17 @@ const ATTENDANCE_OPTIONS = [
   ["unknown", "미확정"],
 ] as const;
 
+const VISIT_OPTIONS = [
+  ["1", "1회 참석"],
+  ["2+", "2회 이상(재참석)"],
+  ["0", "참석 이력 없음"],
+] as const;
+
+const CONTACT_OPTIONS = [
+  ["yes", "연락 이력 있음"],
+  ["no", "연락 이력 없음"],
+] as const;
+
 const headings = [
   "참가자",
   "소속 · 직함",
@@ -158,7 +169,7 @@ export function Participants({
               disabled={count === null}
               onClick={() => {
                 setChecked([]);
-                update({ tab: id, consent: "", attendance: "" });
+                update({ tab: id, consent: "", attendance: "", topic: "", visits: "", contacted: "" });
               }}
               className={`flex flex-col items-center gap-2.5 px-3 pt-2 text-sm ${
                 active ? "font-medium text-ds-strong" : "text-ds-muted"
@@ -178,7 +189,7 @@ export function Participants({
           type="search"
           value={filters.query}
           onChange={(e) => update({ query: e.target.value }, 250)}
-          placeholder="이름, 회사, 이메일 검색"
+          placeholder="이름, 회사, 직함, 이메일 검색"
           aria-label="참가자 검색"
           className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
         />
@@ -190,10 +201,32 @@ export function Participants({
           shown={filters.eventId}
           onChange={(eventId) => update({ eventId })}
         />
-        {/* 관심사 데이터가 아직 없어 모양만 둡니다. */}
-        <button type="button" className={button.secondary}>
-          관심사 전체 <Caret />
-        </button>
+        <Filter
+          label="관심사"
+          placeholder="관심사 전체"
+          value={filters.topic}
+          options={data.topics.map((t) => [t, t])}
+          disabled={isSurvey || data.topics.length === 0}
+          onChange={(topic) => update({ topic })}
+        />
+        <Filter
+          label="참석 횟수"
+          placeholder="참석 횟수"
+          value={filters.visits}
+          options={VISIT_OPTIONS}
+          disabled={isSurvey}
+          onChange={(visits) => update({ visits: visits as Filters["visits"] })}
+        />
+        <Filter
+          label="연락 상태"
+          placeholder="연락 상태"
+          value={filters.contacted}
+          options={CONTACT_OPTIONS}
+          disabled={isSurvey}
+          onChange={(contacted) =>
+            update({ contacted: contacted as Filters["contacted"] })
+          }
+        />
         <Filter
           label="수신 동의"
           placeholder="수신 동의"
@@ -303,8 +336,8 @@ export function Participants({
                 ))
               )}
             </div>
-            <div role="cell" className={`text-ds-muted ${columns[3]}`}>
-              {EMPTY}
+            <div role="cell" className={`truncate text-ds-text ${columns[3]}`} title={row.topic ?? undefined}>
+              {row.topic ?? <span className="text-ds-muted">{EMPTY}</span>}
             </div>
             <div role="cell" className={`flex ${columns[4]}`}>
               <Badge tone={row.consent?.tone}>

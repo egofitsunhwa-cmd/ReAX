@@ -229,6 +229,24 @@ def generate_custom(db: Session, src: ParticipantView, event_id: str, actor: str
     return stats
 
 
+def deliveries(db: Session, participant_id: Optional[str] = None, article_id: Optional[str] = None) -> list[dict]:
+    """FR-085 콘텐츠 전달 이력: 참가자별(또는 글별)로 어떤 글을 어느 메일에 담아 언제 보냈는지. 보냈는지는 메일의 가상 발송 여부로 본다."""
+    stmt = select(ContentDelivery, Draft).join(Draft, Draft.id == ContentDelivery.draft_id)
+    if participant_id:
+        stmt = stmt.where(ContentDelivery.participant_id == participant_id)
+    if article_id:
+        stmt = stmt.where(ContentDelivery.article_id == article_id)
+    out = []
+    for cd, d in db.execute(stmt.order_by(ContentDelivery.id)):
+        a = db.get(Article, cd.article_id)
+        out.append({"article_id": cd.article_id, "title": a.title if a else None, "url": a.url if a else None,
+                    "kind": cd.kind, "event_id": d.event_id, "issue_date": cd.issue_date.isoformat() if cd.issue_date else None,
+                    "draft_id": d.id, "draft_status": d.status, "sent": d.sent_at is not None,
+                    "sent_at": d.sent_at.isoformat() if d.sent_at else None,
+                    "participant_id": cd.participant_id, "recipient_email": None})   # 이메일은 내보내지 않는다
+    return out
+
+
 def contact_history(db: Session, src: ParticipantView, participant_id: str) -> dict:
     """FR-075 참가자의 연락 이력: 보낸·준비한 메일, 남긴 질문과 승인된 답변, 과거 연락·현장 메모, 반복 연락 제한 여부.
     새 개별 연락을 만들기 전에 중복을 확인하는 데 쓴다."""
@@ -251,7 +269,7 @@ def contact_history(db: Session, src: ParticipantView, participant_id: str) -> d
                    "issue_date": d.issue_date.isoformat() if d.issue_date else None, "subject": d.subject, "status": d.status,
                    "scheduled_send_at": d.scheduled_send_at.isoformat() if d.scheduled_send_at else None,
                    "sent_at": d.sent_at.isoformat() if d.sent_at else None} for d in drafts],
-        "questions": questions, "past_contacts": contacts,
+        "questions": questions, "past_contacts": contacts, "deliveries": deliveries(db, str(participant_id)),
         "individual_contacts_sent": sum(1 for d in drafts if d.kind in ("custom", "answer") and d.sent_at),
         "repeat_blocked": bool(blocks), "repeat_reason": blocks[0] if blocks else None,
         "reply_tracking": False,        # 회신 기록은 아직 연결되지 않음 → 회신 없는 것으로 보고 반복 연락을 막는다
@@ -281,12 +299,23 @@ def _subscribers(src: ParticipantView) -> dict[str, W.Recipient]:
             for s in src.meta.get("newsletter_subscribers", [])}
 
 
+def _check_cadence(db: Session, issue: date) -> None:
+    """FR-077 2주에 한 번: 이미 만든 다른 회차와 14일 미만으로 가까우면 만들지 않는다 (같은 회차를 다시 만드는 것은 허용)."""
+    others = {d for d in db.scalars(select(Draft.issue_date).where(Draft.kind == "regular", Draft.issue_date.is_not(None)).distinct())
+              if d != issue}
+    near = sorted((o for o in others if abs((o - issue).days) < 14), key=lambda o: abs((o - issue).days))
+    if near:
+        raise ValueError(f"2주에 한 번만 보냅니다 (FR-077): 가까운 회차 {near[0]} 와 {abs((near[0] - issue).days)}일 차이입니다. "
+                         f"회차는 14일 이상 간격이어야 합니다")
+
+
 def generate_regular(db: Session, src: ParticipantView, issue: date, actor: str) -> Counter:
     """FR-076~084·203 격주 콘텐츠 레터. 회차 = 월요일, 직전 2주에 발행된 글만, 최대 3편, 이미 보낸 글 제외.
     받는 사람은 수신 동의 참가자 (이메일당 1통, FR-079·081). 기존 구독자는 뉴스레터만 받는다 (정책 §2).
     같은 날이 뉴스레터 날(첫째 월요일)이면 한 통으로 합친다 (정책 §3.6). 발송 예정은 회차 월요일 09:00."""
     if issue.weekday() != 0:
         raise ValueError("정기 콘텐츠 회차는 월요일이어야 합니다 (FR-203)")
+    _check_cadence(db, issue)
     start = issue - timedelta(days=14)
     window = _window_articles(db, start, issue)
     review_map = {k: v for k, v in src.meta.get("review_article_events", {}).items() if not k.startswith("_")}
