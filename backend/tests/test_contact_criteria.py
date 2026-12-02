@@ -187,11 +187,10 @@ def test_hook_recheck_matches_rules_and_has_same_shape(client, monkeypatch):
     with Session(_db()) as db:
         src, draft = ParticipantView(db.connection()), db.get(Draft, d["id"])
         assert hooks.recheck_ok(db, src, draft) is True and batch._recheck(db, src, draft) is True
-    with _db().begin() as c:
-        row = c.execute(text("SELECT consent_status FROM consent_records WHERE participant_id=:p AND event_id='E01'"),
-                        {"p": d["participant_id"]}).first()
-        c.execute(text("UPDATE consent_records SET consent_status='opted_out' WHERE participant_id=:p AND event_id='E01'"),
-                  {"p": d["participant_id"]})
+    with _db().begin() as c:                                                         # 최신 동의가 우선이라(FR-107) 그 사람의 모든 행사 동의를 거부로
+        rows = c.execute(text("SELECT event_id, consent_status FROM consent_records WHERE participant_id=:p"),
+                         {"p": d["participant_id"]}).fetchall()
+        c.execute(text("UPDATE consent_records SET consent_status='opted_out' WHERE participant_id=:p"), {"p": d["participant_id"]})
     try:
         with Session(_db()) as db:
             src, draft = ParticipantView(db.connection()), db.get(Draft, d["id"])
@@ -199,8 +198,9 @@ def test_hook_recheck_matches_rules_and_has_same_shape(client, monkeypatch):
             assert hooks.recheck_reason(db, src, draft).startswith("수신 미동의")
     finally:
         with _db().begin() as c:
-            c.execute(text("UPDATE consent_records SET consent_status=:s WHERE participant_id=:p AND event_id='E01'"),
-                      {"s": row[0], "p": d["participant_id"]})
+            for ev, st in rows:
+                c.execute(text("UPDATE consent_records SET consent_status=:s WHERE participant_id=:p AND event_id=:e"),
+                          {"s": st, "p": d["participant_id"], "e": ev})
 
 
 def test_hook_answer_switch_excluded_and_reason_text(client):

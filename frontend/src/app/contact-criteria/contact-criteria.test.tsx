@@ -43,7 +43,7 @@ const DATA = (over: Partial<CriteriaData> = {}): CriteriaData => ({
   page: PAGE,
   rules: [
     { kind: "thank_you", label: "감사 메일", who: "참석자 전원", attended: "참석", consent: "무관", note: "", reasons: ["불참", "이미 보냄"] },
-    { kind: "answer", label: "답변 메일", who: "참석 + 수신 미동의 + 질문 있음", attended: "참석", consent: "미동의", note: "", reasons: ["불참", "현장에서 이미 답함"] },
+    { kind: "answer", label: "답변 메일", who: "참석 + 수신 미동의 + 질문 있음", attended: "참석", consent: "미동의", note: "", reasons: ["불참", "현장에서 이미 답함"], holds: ["보류 · 영업팀에 넘어감"] },
   ],
   requests: null,
   ...over,
@@ -88,6 +88,7 @@ describe("연락 기준 화면", () => {
     expect(within(onSite).getByText("답변 메일")).toBeInTheDocument();
     expect(within(onSite).queryByText("감사 메일")).not.toBeInTheDocument();
     expect(within(box).getByRole("row", { name: /불참/ })).toHaveTextContent("감사 메일, 답변 메일");
+    expect(within(box).getByRole("row", { name: /영업팀에 넘어감/ })).toHaveTextContent("답변 메일 (보류)"); // 제외가 아니라 보류
   });
 
   it("값을 고치면 이유를 받고 저장한다 → 완료 창", async () => {

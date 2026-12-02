@@ -48,7 +48,18 @@ def recheck_event(db: Session, src: ParticipantView, event_id: str, actor: str =
     db.commit()
     return {"event_id": event_id, "stats": stats,
             "new_drafts": [{"id": d.id, "kind": d.kind, "status": d.status, "participant_id": d.participant_id,
-                            "reasons": d.reasons} for d in fresh]}
+                            "event_id": d.event_id, "reasons": d.reasons} for d in fresh]}
+
+
+def recheck_participant(db: Session, src: ParticipantView, participant_id: str, actor: str = "자동 재검사") -> dict:
+    """고객 한 명의 이메일·동의·참석을 고친 뒤 부른다 (FR-106 ③). 그 사람이 들어 있는 행사를 다시 검사하므로
+    사유가 풀린 그 사람의 초안만 새로 생기고 나머지는 그대로다."""
+    events = sorted({r.event_id for r in src.rows if r.participant_id == str(participant_id)})
+    if not events:
+        raise LookupError("참가자를 찾을 수 없습니다")
+    results = [recheck_event(db, src, ev, actor) for ev in events]
+    return {"participant_id": str(participant_id), "events": events,
+            "new_drafts": [d for r in results for d in r["new_drafts"] if d["participant_id"] == str(participant_id)]}
 
 
 def recheck_all(db: Session, src: ParticipantView, actor: str = "자동 재검사") -> list:

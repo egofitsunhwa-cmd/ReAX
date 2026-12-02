@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, Index, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -50,3 +50,15 @@ class ContactCriteriaRequest(Base):
     decision_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AnswerAssignment(Base):
+    """FR-199 답변 메일의 '답'을 누가 쓰는지. 기본은 운영 매니저가 먼저 쓰고, 못 쓰면 본부장이 담당(운영 매니저·영업팀장)을 지정한다.
+    답이 달려 초안이 '답변 필요'를 벗어나면 끝난 것으로 본다 (끝남은 초안 상태로 계산, 여기에는 저장하지 않는다)."""
+    __tablename__ = "answer_assignments"
+    draft_id: Mapped[int] = mapped_column(Integer, ForeignKey("drafts.id"), primary_key=True)
+    assignee_role: Mapped[str] = mapped_column(String(16))                 # ops | sales
+    assignee_name: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    assigned_by: Mapped[str] = mapped_column(String(64))
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)

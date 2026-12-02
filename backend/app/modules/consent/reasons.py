@@ -23,12 +23,26 @@ ALL_REASONS = (ABSENT, DECLINED, UNCONFIRMED, BAD_CONTACT, HANDED_OFF, ALREADY_S
 # 메일 종류 -> 쓸 수 있는 사유 (FR-106 ②). reply(회신 답장)는 받은 메일에 답하는 것이라 연락처 외에는 막지 않는다.
 REASONS_BY_KIND: dict[str, tuple[str, ...]] = {
     "thank_you": (ABSENT, BAD_CONTACT, ALREADY_SENT),
-    "custom": (ABSENT, DECLINED, UNCONFIRMED, BAD_CONTACT, HANDED_OFF, ALREADY_SENT, PAST_DEADLINE),
-    "answer": (ABSENT, DECLINED, BAD_CONTACT, HANDED_OFF, ALREADY_SENT, PAST_DEADLINE, ANSWERED_ON_SITE),
+    "custom": (ABSENT, DECLINED, UNCONFIRMED, BAD_CONTACT, ALREADY_SENT, PAST_DEADLINE),
+    "answer": (ABSENT, DECLINED, BAD_CONTACT, ALREADY_SENT, PAST_DEADLINE, ANSWERED_ON_SITE),
     "regular": (DECLINED, UNCONFIRMED, BAD_CONTACT, NO_ARTICLE, HANDED_OFF),
     "newsletter": (DECLINED, UNCONFIRMED, BAD_CONTACT),
     "reply": (BAD_CONTACT,),
 }
+
+
+# 제외가 아니라 '보류'로 다루는 사유. 초안은 평소처럼 만들고 승인 단계에서 잡히며, 본부장이 한 통씩 풀어 보낼 수 있다.
+# 영업팀에 넘어간 고객(사람 × 그 행사)의 맞춤·답변 메일. 감사·2주 글·뉴스레터는 계속 보낸다.
+HOLDS_BY_KIND: dict[str, tuple[str, ...]] = {
+    "custom": (HANDED_OFF,),
+    "answer": (HANDED_OFF,),
+}
+HOLD_PREFIX = "보류"
+
+
+def hold_label(reason: str) -> str:
+    """화면에 보이는 보류 문구. 승인 쪽과 같은 모양: '보류 · 영업팀에 넘어감'."""
+    return f"{HOLD_PREFIX} · {reason}"
 
 
 def label(reason: str, note: Optional[str] = None) -> str:

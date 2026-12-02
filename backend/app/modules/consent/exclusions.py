@@ -57,7 +57,7 @@ def exclusions(db: Session, src: ParticipantView, kind: str, *, event_id: Option
                   if any(str(x).startswith(R.NO_ARTICLE) for x in (d.reasons or []))} if kind == "regular" else set()
     past_deadline = bool(event_date and kind in ("custom", "answer") and schedule.now() > schedule.custom_deadline_at(event_date))
 
-    people, by_reason = [], Counter()
+    people, held, by_reason = [], [], Counter()
     for ctx in rows:
         q = (ctx.pre_event_question or "").strip()
         ans = service.approved_answer(db, q) if kind == "answer" and q else None
@@ -67,12 +67,20 @@ def exclusions(db: Session, src: ParticipantView, kind: str, *, event_id: Option
                       answered_on_site=bool(ans and ans.field_answer_by),
                       has_article=ctx.participant_id not in no_article)
         d = rules.decide(kind, Person(ctx.attended, ctx.marketing_consent, ctx.email, bool(q)), facts)
+        if d.allowed and facts.handed_off and R.HANDED_OFF in R.HOLDS_BY_KIND.get(kind, ()):
+            # 영업팀에 넘어간 고객은 제외가 아니라 '보류' — 초안은 만들어지고, 본부장이 승인 큐에서 풀어 보낼 수 있다
+            held.append({"participant_id": ctx.participant_id, "name": ctx.name, "company": ctx.company,
+                         "job_title": ctx.job_title, "hold": R.hold_label(R.HANDED_OFF)})
+            continue
         if d.allowed or d.reason is None:                    # 허용이거나, 다른 종류(맞춤↔답변)로 가는 동의자는 목록에 넣지 않는다
             continue
         by_reason[d.reason] += 1
         people.append({"participant_id": ctx.participant_id, "name": ctx.name, "company": ctx.company,
                        "job_title": ctx.job_title, "reason": d.reason, "note": d.note, "rerouted_to": d.reroute})
     people.sort(key=lambda p: (_ORDER[p["reason"]], p["name"] or ""))
+    held.sort(key=lambda p: p["name"] or "")
     return {"event_id": event_id, "issue_date": issue_date.isoformat() if issue_date else None, "kind": kind,
             "kind_label": KIND_LABEL[kind], "total": len(people),
-            "by_reason": dict(sorted(by_reason.items(), key=lambda kv: _ORDER[kv[0]])), "people": people}
+            "by_reason": dict(sorted(by_reason.items(), key=lambda kv: _ORDER[kv[0]])), "people": people,
+            # 보류: 제외가 아니라 승인 단계에서 잡히고 본부장이 풀 수 있는 사람 (영업팀에 넘어간 고객의 맞춤·답변 메일)
+            "held_total": len(held), "held": held}

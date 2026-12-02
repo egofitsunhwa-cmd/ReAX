@@ -67,6 +67,13 @@ APPLIED_KEYS: frozenset = frozenset({"exec_titles", "handoff_due_days"})   # 영
 GROUPS = tuple(dict.fromkeys(i.group for i in ITEMS))
 
 
+def _forget_cache(key: str) -> None:
+    """임원 직함을 기억해 둔 입구(titles)를 비워 바꾼 값이 바로 반영되게 한다."""
+    if key == "exec_titles":
+        from app.modules.consent import titles
+        titles.invalidate()
+
+
 class CriteriaError(ValueError):
     """값이 형식·범위에 맞지 않거나 항목끼리 어긋날 때."""
 
@@ -177,6 +184,7 @@ def change(db: Session, key: str, value: Any, reason: Optional[str], actor: str,
     db.add(ContactCriteriaHistory(key=key, old_value=old, new_value=new, action=action, reason=reason, actor=actor,
                                   actor_role=role, requested_by=requested_by))
     db.commit()
+    _forget_cache(key)
     return {"key": key, "old": old, "new": new}
 
 
@@ -197,6 +205,7 @@ def reset(db: Session, key: str, reason: Optional[str], actor: str, role: str) -
     db.add(ContactCriteriaHistory(key=key, old_value=old, new_value=new, action="reset", reason=reason, actor=actor,
                                   actor_role=role))
     db.commit()
+    _forget_cache(key)
     return {"key": key, "old": old, "new": new}
 
 

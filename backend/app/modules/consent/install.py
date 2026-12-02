@@ -11,6 +11,8 @@
   FR-101·105 '미동의자 질문 답변' 스위치 · 영업팀에 넘어간 고객 보류  communications.service._individual_content
   FR-106 ① 제외 사유를 공통 이름으로                    draft_writer.write_thank_you/custom/answer/regular/newsletter
   FR-106 ④ 감사 메일 누락 알림에서 제외자 빼기           communications.thank_you.monitor
+  FR-107 같은 사람의 동의가 다르면 최신 날짜 우선         participants.b_view.ParticipantView.__post_init__
+  FR-113 대표·임원 직함(연락 기준)으로 한 통씩 확인       communications.service.individual_reasons
 """
 from __future__ import annotations
 
@@ -23,9 +25,9 @@ from typing import Any, Callable, Optional
 from ai.agents import draft_writer as W
 from app.modules.communications import batch, service, thank_you
 from app.modules.communications.models import Draft
-from app.modules.consent import hooks, reasons as R
+from app.modules.consent import hooks, reasons as R, rules, titles
+from app.modules.participants import b_view
 from app.modules.participants.b_view import ParticipantView
-from app.modules.sales.models import SalesHandoff
 from sqlalchemy import select
 
 log = logging.getLogger(__name__)
@@ -90,16 +92,8 @@ def _wrap_individual_content(orig: Callable) -> Callable:
     def _individual_content(db, src, ctx):
         if ctx.marketing_consent is not True and not hooks.answer_enabled(db):
             return None                                # 꺼져 있으면 미동의자는 감사 메일만
-        if db.scalar(select(SalesHandoff.id).where(SalesHandoff.participant_id == ctx.participant_id,
-                                                   SalesHandoff.event_id == ctx.event_id)):
-            # FR-106 영업팀에 넘어간 고객에게는 맞춤·답변 메일을 보내지 않는다 (이미 만들어 둔 미발송 초안도 보류)
-            kind = "custom" if ctx.marketing_consent is True else ("answer" if ctx.pre_event_question else None)
-            for old in db.scalars(select(Draft).where(Draft.participant_id == ctx.participant_id, Draft.event_id == ctx.event_id,
-                                                      Draft.kind.in_(("custom", "answer")), Draft.sent_at.is_(None),
-                                                      Draft.status != "excluded")):
-                old.status, old.approved_by, old.approved_at = "excluded", None, None
-                old.reasons = [R.label(R.HANDED_OFF, "영업팀이 맡아 마케팅 메일을 보류함")]
-            return W.DraftContent(kind, "", "", "excluded", [R.label(R.HANDED_OFF, "영업팀이 맡아 마케팅 메일을 보류함")]) if kind else None
+        # 영업팀에 넘어간 고객의 맞춤·답변 메일은 '제외'가 아니라 '보류'다. 초안은 평소처럼 만들고,
+        # 보류와 본부장이 풀어서 보내기는 승인 쪽(approval.sales_hold)이 맡는다 (사용자 결정 12-02)
         return orig(db, src, ctx)
     return _individual_content
 
@@ -156,6 +150,36 @@ def _wrap_monitor(orig: Callable) -> Callable:
     return monitor
 
 
+# ---------------------------------------------------------------- FR-107 동의 값이 서로 다르면 최신 날짜 우선
+def _wrap_view_init(orig: Callable) -> Callable:
+    def __post_init__(self):
+        orig(self)
+        by_person: dict[str, list] = {}
+        for r in self.rows:
+            by_person.setdefault(r.participant_id, []).append(r)
+        for rows in by_person.values():
+            latest = rules.normalize_consent(
+                [("opted_in" if r.marketing_consent is True else "opted_out" if r.marketing_consent is False else None, r.event_date)
+                 for r in rows])
+            if latest is not None:                      # 같은 사람의 다른 행사 동의가 다르면 가장 최근 값을 모든 행사에 적용
+                for r in rows:
+                    r.marketing_consent = latest
+    return __post_init__
+
+
+# ---------------------------------------------------------------- FR-113 대표·임원은 한 통씩 확인 (직함은 연락 기준 값)
+def _wrap_individual_reasons(orig: Callable) -> Callable:
+    def individual_reasons(ctx, policy):
+        out = orig(ctx, policy)
+        prefix = service.INDIVIDUAL_PREFIX
+        why = out[0][len(prefix):].split(" · ") if out else []
+        why = [w for w in why if w != "대표·임원"]       # 김선화 쪽 고정 직함 판정은 빼고 연락 기준의 직함으로 다시 판정
+        if ctx is not None and (ctx.job_title or "").strip() in titles.exec_titles():
+            why.insert(0, "대표·임원")
+        return [prefix + " · ".join(why)] if why else []
+    return individual_reasons
+
+
 # ---------------------------------------------------------------- 설치 · 되돌리기
 def _targets() -> list[tuple[Any, str, Callable[[Callable], Callable]]]:
     return [
@@ -164,6 +188,8 @@ def _targets() -> list[tuple[Any, str, Callable[[Callable], Callable]]]:
         (thank_you, "approve_draft", _wrap_approve_draft),
         (service, "_individual_content", _wrap_individual_content),
         (thank_you, "monitor", _wrap_monitor),
+        (b_view.ParticipantView, "__post_init__", _wrap_view_init),
+        (service, "individual_reasons", _wrap_individual_reasons),
         *[(W, n, _wrap_writer) for n in ("write_thank_you", "write_custom", "write_answer", "write_regular", "write_newsletter")],
     ]
 

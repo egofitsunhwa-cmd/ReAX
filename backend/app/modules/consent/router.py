@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session
 from app.db.orm import get_db
 from datetime import date
 
-from app.modules.consent import criteria, exclusions as excl, recheck, rules
+from app.modules.consent import answers, criteria, exclusions as excl, recheck, rules
 from app.modules.participants.b_view import VIEW, ParticipantView
-from app.security.roles import Actor, require
+from app.security.roles import Actor, get_actor, require
 
 router = APIRouter(prefix="/api/contact-criteria", tags=["consent"])
 recheck_router = APIRouter(prefix="/api/consent", tags=["consent"])
@@ -99,11 +99,13 @@ def request_change(key: str, body: ChangeIn, db: Session = Depends(get_db), acto
 
 
 @recheck_router.post("/recheck")
-def run_recheck(event_id: Optional[str] = None, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
-                actor: Actor = Depends(require("head", "ops"))):
+def run_recheck(event_id: Optional[str] = None, participant_id: Optional[str] = None, db: Session = Depends(get_db),
+                src: ParticipantView = Depends(VIEW), actor: Actor = Depends(require("head", "ops"))):
     """FR-106 ③ 이메일·동의·참석을 고쳤거나 명단·설문을 다시 올린 뒤의 재검사. 사유가 풀린 사람의 초안만 새로 생기고
     (승인 큐 '새로 추가'), 이미 나간 메일·담당자가 고친 초안은 그대로다. 손으로 사람을 넣는 기능은 없다."""
     try:
+        if participant_id:                       # 고객 상세에서 이메일·동의·참석을 고친 직후: 그 사람만 다시 검사
+            return recheck.recheck_participant(db, src, participant_id, actor.name)
         if event_id:
             return recheck.recheck_event(db, src, event_id, actor.name)
         return {"events": recheck.recheck_all(db, src, actor.name)}
@@ -121,5 +123,41 @@ def get_exclusions(kind: str, event_id: Optional[str] = None, issue_date: Option
         return excl.exclusions(db, src, kind, event_id=event_id, issue_date=issue_date)
     except excl.ExclusionError as e:
         raise HTTPException(422, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+class AssignIn(BaseModel):
+    draft_id: int
+    assignee_role: str
+    assignee_name: Optional[str] = None
+    note: Optional[str] = None
+
+
+@recheck_router.get("/answer-needed")
+def get_answer_needed(event_id: Optional[str] = None, mine: bool = False, db: Session = Depends(get_db),
+                      src: ParticipantView = Depends(VIEW), actor: Actor = Depends(get_actor)):
+    """FR-199 답이 필요한 답변 메일과 담당. 지정이 없으면 운영 매니저가 먼저 쓴다.
+    영업팀장은 자기에게 지정된 것만 보이고, 질문만 보이며 누구인지는 가린다."""
+    return answers.needed(db, src, role=actor.role, event_id=event_id, only_mine=mine)
+
+
+@recheck_router.put("/answer-assignments")
+def put_answer_assignment(body: AssignIn, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                          actor: Actor = Depends(require("head"))):
+    """FR-199 매니저가 못 쓰는 답의 담당을 본부장이 지정한다 (운영 매니저·영업팀장). 다시 지정하면 바뀐다."""
+    try:
+        return answers.assign(db, src, body.draft_id, body.assignee_role, body.assignee_name, body.note, actor.name)
+    except answers.AssignmentError as e:
+        raise HTTPException(e.status, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@recheck_router.delete("/answer-assignments/{draft_id}", status_code=204)
+def delete_answer_assignment(draft_id: int, db: Session = Depends(get_db), _: Actor = Depends(require("head"))):
+    """지정을 풀면 다시 운영 매니저가 담당이다."""
+    try:
+        answers.unassign(db, draft_id)
     except LookupError as e:
         raise HTTPException(404, str(e))

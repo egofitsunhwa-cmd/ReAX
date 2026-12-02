@@ -134,8 +134,7 @@ def decide(kind: str, p: Person, f: Facts = Facts(), *, handed_off_blocks_regula
             return _no(kind, R.DECLINED, "미동의자 질문 답변이 꺼져 있음 → 감사 메일만")
         if f.answered_on_site:
             return _no(kind, R.ANSWERED_ON_SITE)
-    if f.handed_off:
-        return _no(kind, R.HANDED_OFF)
+    # 영업팀에 넘어간 고객은 여기서 제외하지 않는다 — '보류'라서 초안은 만들고 승인 단계에서 잡는다 (Facts.handed_off, R.HOLDS_BY_KIND)
     if f.already_sent:
         return _no(kind, R.ALREADY_SENT)
     if f.past_deadline:
@@ -163,7 +162,8 @@ def rule_table() -> list:
     """FR-099 화면(O-11 ④ 수신 동의 정책)에 보여 줄 메일 종류별 허용 규칙."""
     def row(kind, label, who, attended, consent, note):
         return {"kind": kind, "label": label, "who": who, "attended": attended, "consent": consent, "note": note,
-                "reasons": list(R.REASONS_BY_KIND[kind])}
+                "reasons": list(R.REASONS_BY_KIND[kind]),
+                "holds": [R.hold_label(h) for h in R.HOLDS_BY_KIND.get(kind, ())]}      # 제외가 아니라 보류로 다루는 사유
     return [
         row("thank_you", "감사 메일", "참석자 전원", "참석", "무관", "미동의자도 받음 (FR-100)"),
         row("custom", "맞춤 연락", "참석 + 수신 동의", "참석", "동의", "질문이 없어도 보냄"),

@@ -93,13 +93,16 @@ def test_reason_names_are_the_common_nine_and_scoped_by_kind():
     for used in R.REASONS_BY_KIND.values():
         assert set(used) <= set(R.ALL_REASONS)
     cases = [("thank_you", P(True), Facts(already_sent=True), R.ALREADY_SENT),
-             ("custom", P(True), Facts(handed_off=True), R.HANDED_OFF),
              ("custom", P(True), Facts(past_deadline=True), R.PAST_DEADLINE),
              ("answer", P(True, False, q=True), Facts(answered_on_site=True), R.ANSWERED_ON_SITE),
              ("regular", P(True), Facts(has_article=False), R.NO_ARTICLE)]
     for kind, person, facts, reason in cases:
         d = decide(kind, person, facts)
         assert not d.allowed and d.reason == reason and reason in R.REASONS_BY_KIND[kind]
+    assert decide("custom", P(True), Facts(handed_off=True)).allowed                 # 영업팀에 넘어간 고객은 제외가 아니라 보류 (승인 쪽이 잡는다)
+    assert decide("answer", P(True, False, q=True), Facts(handed_off=True)).allowed
+    assert R.HANDED_OFF not in R.REASONS_BY_KIND["custom"] and R.HOLDS_BY_KIND["custom"] == (R.HANDED_OFF,)
+    assert R.hold_label(R.HANDED_OFF) == "보류 · 영업팀에 넘어감"
     assert decide("regular", P(True), Facts(handed_off=True)).allowed                # 영업팀에 넘어간 고객 2주 글은 미정 → 기본은 계속 보냄
     assert not decide("regular", P(True), Facts(handed_off=True), handed_off_blocks_regular=True).allowed
     assert R.ANSWERED_ON_SITE not in R.REASONS_BY_KIND["custom"]                    # 현장 답변 사유는 답변 메일만

@@ -60,7 +60,7 @@ def _custom_ready(client):
 def test_install_swaps_in_and_uninstall_restores_the_original_functions():
     assert I.installed() == []
     done = I.install()
-    assert "app.modules.communications.batch._recheck" in done and len(done) == 10
+    assert "app.modules.communications.batch._recheck" in done and len(done) == 12
     assert batch._recheck is not ORIGINAL["batch._recheck"] and W.write_custom is not ORIGINAL["W.write_custom"]
     assert I.install() == []                                                        # 두 번 불러도 겹쳐 끼우지 않는다
     I.uninstall()
@@ -80,7 +80,7 @@ def test_missing_target_is_skipped_with_a_warning_not_a_crash(monkeypatch, caplo
     with caplog.at_level("WARNING"):
         done = I.install()
     try:
-        assert "app.modules.communications.batch._recheck" not in done and len(done) == 9
+        assert "app.modules.communications.batch._recheck" not in done and len(done) == 11
         assert any("_recheck" in r.message for r in caplog.records)
     finally:
         I.uninstall()

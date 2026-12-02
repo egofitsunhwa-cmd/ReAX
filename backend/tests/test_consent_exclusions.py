@@ -92,3 +92,31 @@ def test_past_deadline_is_listed_after_seven_days(client, monkeypatch):
     monkeypatch.setenv("REAX_AS_OF", "2026-07-20")                                     # 행사(7/9) 후 7일(7/16 18:00) 지남
     late = _get(client, kind="custom", event_id="E01").json()
     assert R.PAST_DEADLINE not in early and late["by_reason"].get(R.PAST_DEADLINE, 0) > 0
+
+
+def test_handed_off_customers_are_held_not_excluded(client, monkeypatch):
+    """영업팀에 넘어간 고객의 맞춤·답변 메일은 '제외'가 아니라 '보류': 제외 목록에는 없고 held 로 나오며 초안은 그대로 있다."""
+    from app.modules.consent import install as I
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-10")
+    was = I.installed()
+    I.install()
+    try:
+        c = _get(client, kind="custom", event_id="E01").json()
+        assert c["held_total"] == len(c["held"]) > 0
+        assert all(h["hold"] == "보류 · 영업팀에 넘어감" for h in c["held"])
+        assert "영업팀에 넘어감" not in c["by_reason"] and not ({h["participant_id"] for h in c["held"]} & {p["participant_id"] for p in c["people"]})
+        live = {d["participant_id"]: d for d in client.get("/api/drafts", params={"kind": "custom", "event_id": "E01"}, headers=H["ops"]).json()
+                if d["status"] != "excluded"}
+        assert all(h["participant_id"] in live for h in c["held"])                       # 보류인 사람의 초안은 평소처럼 있다(승인 쪽이 잡는다)
+        assert client.post("/api/drafts/generate", headers=H["head"], json={"kind": "custom", "event_id": "E01"}).status_code == 200
+        again = {d["participant_id"] for d in client.get("/api/drafts", params={"kind": "custom", "event_id": "E01"}, headers=H["ops"]).json()
+                 if d["status"] != "excluded"}
+        assert {h["participant_id"] for h in c["held"]} <= again                         # 다시 만들어도 제외로 바뀌지 않는다
+        assert _get(client, kind="thank_you", event_id="E01").json()["held_total"] == 0     # 감사 메일은 보류하지 않는다
+        rules = {r["kind"]: r for r in client.get("/api/contact-criteria/rules", headers=H["ops"]).json()["rules"]}
+        assert rules["custom"]["holds"] == ["보류 · 영업팀에 넘어감"] and "영업팀에 넘어감" not in rules["custom"]["reasons"]
+        assert rules["regular"]["holds"] == [] and rules["thank_you"]["holds"] == []
+    finally:
+        I.uninstall()
+        if was:
+            I.install()

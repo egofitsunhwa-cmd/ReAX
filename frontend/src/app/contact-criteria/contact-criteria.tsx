@@ -310,6 +310,13 @@ function TitlesCard({ item, value, dirty, head, onChange, onReset }: FieldProps<
   );
 }
 
+/** 이 사유를 쓰는 메일 종류. 보류로 다루는 사유(영업팀에 넘어감)는 '(보류)'를 붙인다 */
+function usedBy(rules: CriteriaData["rules"], reason: string): string {
+  const excluded = rules.filter((m) => m.reasons.includes(reason)).map((m) => m.label);
+  const held = rules.filter((m) => m.holds?.some((h) => h.endsWith(reason))).map((m) => `${m.label} (보류)`);
+  return [...excluded, ...held].join(", ");
+}
+
 /** FR-106 발송 제외 사유 9개: 뜻과 어느 메일 종류에서 쓰는지 */
 function ExclusionReasons({ rules }: { rules: CriteriaData["rules"] }) {
   return (
@@ -325,7 +332,7 @@ function ExclusionReasons({ rules }: { rules: CriteriaData["rules"] }) {
             <tr key={r.reason} className="border-t border-ds-line align-top">
               <td className="py-2 font-medium text-ds-strong">{r.reason}</td>
               <td className="pr-3 text-ds-text">{r.meaning}</td>
-              <td className="text-ds-muted">{rules.filter((m) => m.reasons.includes(r.reason)).map((m) => m.label).join(", ") || "—"}</td>
+              <td className="text-ds-muted">{usedBy(rules, r.reason) || "—"}</td>
             </tr>
           ))}
         </tbody>
