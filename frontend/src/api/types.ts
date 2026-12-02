@@ -49,6 +49,7 @@ export interface EventInfo {
 
 export interface Attendee {
   participant_id: string;
+  name?: string; // 내부 화면에서만 사용. 이메일은 받아도 화면에 저장·표시하지 않는다
 }
 
 export interface Article {

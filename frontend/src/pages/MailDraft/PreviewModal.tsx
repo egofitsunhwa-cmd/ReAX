@@ -1,8 +1,8 @@
 import type { DraftPreview } from '../../api/types';
-import { maskedTo } from '../../lib/drafts';
+import { maskedTo, type Names } from '../../lib/drafts';
 
 /** 미리보기: 이 화면에서만 이름·직함이 결합된 실제 문안을 보여 준다 (NFR-006). 이메일은 가린다. */
-export function PreviewModal({ p, participantId, onClose }: { p: DraftPreview; participantId: string | null; onClose: () => void }) {
+export function PreviewModal({ p, participantId, names, onClose }: { p: DraftPreview; participantId: string | null; names: Names; onClose: () => void }) {
   return (
     <>
       <div className="overlay" onClick={onClose} />
@@ -14,7 +14,7 @@ export function PreviewModal({ p, participantId, onClose }: { p: DraftPreview; p
         <div className="modal-body">
           <dl className="kv">
             <dt>보내는 사람</dt><dd>{p.from.replace(/<.*>/, '').trim()}</dd>
-            <dt>받는 사람</dt><dd>{maskedTo(p.to, participantId)}</dd>
+            <dt>받는 사람</dt><dd>{maskedTo(p.to, participantId, names)}</dd>
             <dt>제목</dt><dd>{p.subject}</dd>
           </dl>
           <pre className="mail-body">{p.body}</pre>

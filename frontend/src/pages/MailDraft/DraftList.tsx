@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ROW_LABEL, personLabel, type Row, type RowKind } from '../../lib/drafts';
+import { ROW_LABEL, personLabel, type Names, type Row, type RowKind } from '../../lib/drafts';
 
 export type Filter = 'all' | 'attention' | RowKind;
 const FILTERS: { value: Filter; label: string }[] = [
@@ -10,6 +10,7 @@ export const isAttention = (k: RowKind) => k === 'missing' || k === 'limited' ||
 
 interface Props {
   rows: Row[];
+  names: Names;
   summary: { target: number; send: number; excluded: number };
   selected: string | null;
   filter: Filter;
@@ -19,7 +20,7 @@ interface Props {
 
 const LIMIT = 200;
 
-export function DraftList({ rows, summary, selected, filter, onFilter, onSelect }: Props) {
+export function DraftList({ rows, names, summary, selected, filter, onFilter, onSelect }: Props) {
   const [showAll, setShowAll] = useState(false);
   const shown = rows.filter((r) => (filter === 'all' ? true : filter === 'attention' ? isAttention(r.kind) : r.kind === filter));
   const visible = showAll ? shown : shown.slice(0, LIMIT);
@@ -40,7 +41,7 @@ export function DraftList({ rows, summary, selected, filter, onFilter, onSelect 
           return (
             <button key={r.key} type="button" role="listitem" className={`person-row${r.key === selected ? ' sel' : ''}`} onClick={() => onSelect(r.key)}>
               <span>
-                <b>{personLabel(r.participantId)}</b>
+                <b>{personLabel(r.participantId, names)}</b>
                 <small>{r.sub}</small>
               </span>
               <span className={`pill ${b.cls}`}>{b.label}</span>

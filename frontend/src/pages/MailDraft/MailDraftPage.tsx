@@ -147,8 +147,8 @@ export function MailDraftPage({ onNavigate }: { onNavigate: (r: Route) => void }
             </div>
           ) : (
             <div className="grid3">
-              <DraftList rows={rows} summary={sum} selected={row?.key ?? null} filter={filter} onFilter={setFilter} onSelect={setSelectedKey} />
-              <DraftEditor row={row} preview={preview} onSaved={() => { void reload(); setToast('수정했습니다. 정책 검사를 다시 했고, 승인은 다시 받아야 합니다.'); }} onGenerate={generate} />
+              <DraftList rows={rows} names={data.names} summary={sum} selected={row?.key ?? null} filter={filter} onFilter={setFilter} onSelect={setSelectedKey} />
+              <DraftEditor row={row} preview={preview} names={data.names} onSaved={() => { void reload(); setToast('수정했습니다. 정책 검사를 다시 했고, 승인은 다시 받아야 합니다.'); }} onGenerate={generate} />
               <div className="side">
                 <PolicyCheckCard draft={draft} />
                 <JudgementCard draft={draft} preview={preview} interest={interest} />
@@ -158,7 +158,7 @@ export function MailDraftPage({ onNavigate }: { onNavigate: (r: Route) => void }
         </>
       )}
 
-      {showPreview && preview && <PreviewModal p={preview} participantId={draft?.participant_id ?? null} onClose={() => setShowPreview(false)} />}
+      {showPreview && preview && <PreviewModal p={preview} participantId={draft?.participant_id ?? null} names={data.names} onClose={() => setShowPreview(false)} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </Layout>
   );

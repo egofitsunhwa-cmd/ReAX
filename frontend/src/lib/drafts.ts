@@ -9,14 +9,19 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, 1)}***@${domain}`;
 }
 
-/** 미리보기 `to` ("홍길동 대표이사님 <a@b.com>") 에서 이메일만 가려서 돌려준다. 이름은 버린다. */
-export function maskedTo(to: string, participantId: string | null): string {
-  const m = to.match(/<([^>]+)>/);
-  const label = participantId ? `참가자 ${participantId.slice(0, 6)}` : '구독자';
-  return `${label} · ${m ? maskEmail(m[1]) : '이메일 없음'}`;
+export type Names = Map<string, string>;
+
+/** "홍길동 (a07bab)" — 이름을 앞에, 참가자 아이디(앞 6자리)를 괄호에. 이름을 모르면 "참가자 (a07bab)". */
+export function personLabel(id: string | null, names?: Names): string {
+  if (!id) return '구독자';
+  return `${names?.get(id) ?? '참가자'} (${id.slice(0, 6)})`;
 }
 
-export const personLabel = (id: string | null) => (id ? `참가자 ${id.slice(0, 6)}` : '구독자');
+/** 미리보기 `to` ("홍길동 대표이사님 <a@b.com>") 에서 이메일은 가리고, 이름은 목록과 같은 "이름 (아이디)" 형식으로 보여 준다. */
+export function maskedTo(to: string, participantId: string | null, names?: Names): string {
+  const m = to.match(/<([^>]+)>/);
+  return `${personLabel(participantId, names)} · ${m ? maskEmail(m[1]) : '이메일 없음'}`;
+}
 
 // ---- 목록 행 분류 -------------------------------------------------------------------------------------------
 export type RowKind = 'send' | 'individual' | 'limited' | 'missing' | 'sent' | 'excluded';
@@ -82,7 +87,7 @@ export interface BuildInput {
 }
 
 /** 대상 전체를 행으로 만든다. 초안이 없는 사람은 '제외'(불참 등) 또는 '누락'(참석했는데 초안 없음)으로 남긴다. */
-export function buildRows({ kind, drafts, people, attended }: BuildInput): Row[] {
+export function buildRows({ kind, drafts, people, attended }: BuildInput): Row[] {  // 이름은 화면에서 personLabel(id, names)로 붙인다
   const recs = new Map(people.map((r) => [r.participant_id, r]));
   const rows: Row[] = drafts.map((d) => ({
     key: `d${d.id}`, participantId: d.participant_id, kind: classify(d),

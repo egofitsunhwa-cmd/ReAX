@@ -38,7 +38,7 @@ function mockApi(role: () => string, posts: string[]) {
     if (path === '/api/thank-you/monitor') return { status: 200, body: MONITOR };
     if (path === '/api/interests') return { status: 200, body: ['p1aaaaaa', 'p2aaaaaa', 'p3aaaaaa', 'p4aaaaaa', 'p5aaaaaa', 'p6aaaaaa'].map(person) };
     if (path === '/api/events/E01') return { status: 200, body: { event_id: 'E01', name: '테스트 세미나', event_type: 't', event_date: '2026-07-09', applications: 6, attended: 5, absent: 1, unknown: 0 } };
-    if (path === '/api/events/E01/attendees') return { status: 200, body: ['p1aaaaaa', 'p2aaaaaa', 'p3aaaaaa', 'p4aaaaaa', 'p5aaaaaa'].map((participant_id) => ({ participant_id })) };
+    if (path === '/api/events/E01/attendees') return { status: 200, body: ['p1aaaaaa', 'p2aaaaaa', 'p3aaaaaa', 'p4aaaaaa', 'p5aaaaaa'].map((participant_id, i) => ({ participant_id, name: ['홍길동', '김대표', '이설문', '박보냄', '최누락'][i], email: `u${i}@a-corp.example` })) };
     if (path === '/api/drafts' && q.includes('kind=thank_you')) return { status: 200, body: THANK };
     if (path === '/api/drafts') return { status: 200, body: [] };
     const pv = path.match(/^\/api\/drafts\/(\d+)\/preview$/);
@@ -75,6 +75,9 @@ describe('메일 초안 화면', () => {
     expect(text.some((t) => t.includes('보냄(가상)'))).toBe(true);
     expect(text.some((t) => t.includes('제외') && t.includes('불참'))).toBe(true);
     expect(text[0]).toMatch(/누락/);                                                      // 담당자가 봐야 할 것이 앞에
+    expect(text[0]).toContain('최누락 (p5aaaa)');                                          // 이름 (아이디)
+    expect(text.some((t) => t.includes('참가자 (p6aaaa)'))).toBe(true);                    // 이름을 모르는 불참자는 아이디만
+    expect(text.join('')).not.toMatch(/@a-corp/);                                          // 이메일은 목록에 없다
     expect(screen.getByText('정책 검사')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '감사 메일 운영' })).toHaveTextContent('승인 지연');
     expect(screen.getByRole('list', { name: '담당자 확인 필요' })).toHaveTextContent('FR-063');
@@ -88,7 +91,8 @@ describe('메일 초안 화면', () => {
     await user.click(screen.getByText('대표·임원 · 개별 승인'));
     await waitFor(() => expect((screen.getByLabelText('받는 사람') as HTMLInputElement).value).toMatch(/\*\*\*@a-corp\.example/));
     const to = (screen.getByLabelText('받는 사람') as HTMLInputElement).value;
-    expect(to).not.toContain('홍길동');
+    expect(to).toContain('김대표 (p2aaaa)');                                              // 이름 (아이디) · 가린 이메일
+    expect(to).not.toContain('hong@');
     expect((screen.getByLabelText('본문') as HTMLTextAreaElement).value).toContain('{{호칭}}');
     expect(screen.getByRole('button', { name: '승인 요청' })).toBeDisabled();
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, InterestRecord, PolicyReport } from '../api/types';
-import { buildRows, classify, fmtSchedule, maskEmail, maskedTo, policyChecks, summary } from './drafts';
+import { buildRows, classify, fmtSchedule, maskEmail, maskedTo, personLabel, policyChecks, summary } from './drafts';
 
 const draft = (id: number, over: Partial<Draft> = {}): Draft => ({
   id, kind: 'thank_you', participant_id: `p${id}000000`, event_id: 'E01', issue_date: null, subject: 's', body: 'b', status: 'ready',
@@ -15,11 +15,15 @@ const person = (pid: string): InterestRecord => ({
 });
 
 describe('개인정보 표시', () => {
-  it('이메일은 가리고 이름은 버린다', () => {
+  it('이메일은 가리고, 이름은 "이름 (아이디)" 형식으로 보여 준다', () => {
+    const names = new Map([['abcdef123', '홍길동']]);
     expect(maskEmail('abc@a-corp.example')).toBe('a***@a-corp.example');
-    expect(maskedTo('홍길동 대표이사님 <hong@x.com>', 'abcdef123')).toBe('참가자 abcdef · h***@x.com');
-    expect(maskedTo('홍길동 <hong@x.com>', null)).toContain('구독자');
-    expect(maskedTo('홍길동 <hong@x.com>', 'abcdef123')).not.toContain('홍길동');
+    expect(personLabel('abcdef123', names)).toBe('홍길동 (abcdef)');
+    expect(personLabel('zzzzzz999', names)).toBe('참가자 (zzzzzz)');           // 이름을 모르면 아이디만
+    expect(personLabel(null, names)).toBe('구독자');
+    expect(maskedTo('홍길동 대표이사님 <hong@x.com>', 'abcdef123', names)).toBe('홍길동 (abcdef) · h***@x.com');
+    expect(maskedTo('홍길동 대표이사님 <hong@x.com>', 'abcdef123')).not.toContain('대표이사님');   // 직함·원문 호칭은 쓰지 않는다
+    expect(maskedTo('홍길동 <hong@x.com>', 'abcdef123', names)).not.toMatch(/hong@/);
   });
 });
 

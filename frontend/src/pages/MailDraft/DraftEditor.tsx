@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/endpoints';
 import type { Draft, DraftPreview } from '../../api/types';
 import { useRole } from '../../context/RoleContext';
-import { fmtSchedule, maskedTo, type Row } from '../../lib/drafts';
+import { fmtSchedule, maskedTo, type Names, type Row } from '../../lib/drafts';
 import { errorText } from '../InterestContent/useInterestData';
 
 /** "이음러닝 마케팅본부장 김본부 <a@b>" → "김본부 <a@b> (가상)" (직함은 칸 폭 때문에 줄이고, 실제 발송이 아님을 표시) */
@@ -15,11 +15,12 @@ function senderText(from: string): string {
 interface Props {
   row: Row | null;
   preview: DraftPreview | null;
+  names: Names;
   onSaved: (d: Draft) => void;
   onGenerate: () => void;
 }
 
-export function DraftEditor({ row, preview, onSaved, onGenerate }: Props) {
+export function DraftEditor({ row, preview, names, onSaved, onGenerate }: Props) {
   const { role, canEdit } = useRole();
   const d = row?.draft ?? null;
   const [subject, setSubject] = useState('');
@@ -69,7 +70,7 @@ export function DraftEditor({ row, preview, onSaved, onGenerate }: Props) {
       <label className="l first" htmlFor="f-from">발신자</label>
       <input id="f-from" className="field" readOnly value={preview ? senderText(preview.from) : ''} />
       <label className="l" htmlFor="f-to">받는 사람</label>
-      <input id="f-to" className="field" readOnly value={preview ? maskedTo(preview.to, d.participant_id) : ''} />
+      <input id="f-to" className="field" readOnly value={preview ? maskedTo(preview.to, d.participant_id, names) : ''} />
       <label className="l" htmlFor="f-subject">제목</label>
       <input id="f-subject" className="field" value={subject} readOnly={locked} onChange={(e) => setSubject(e.target.value)} />
       <label className="l" htmlFor="f-body">본문</label>
