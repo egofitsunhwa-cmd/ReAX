@@ -7,8 +7,13 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Badge, button } from "@/components/ds";
 import { getEvents } from "@/lib/api";
+import { getRole } from "@/lib/b/role-server";
 
 import { maskEmail } from "../data";
+import { InterestCard } from "./interest-card";
+import { loadProfileBundle } from "./profile-data";
+import { buildSummary } from "./summary";
+import { SummaryCard } from "./summary-card";
 import {
   ATTENDANCE,
   CONSENT,
@@ -45,8 +50,12 @@ export default function ParticipantPage({
 }
 
 async function LoadedScreen({ id }: { id: string }) {
-  const [person, events] = await Promise.all([getParticipant(id), getEvents()]);
+  const [person, events, role] = await Promise.all([getParticipant(id), getEvents(), getRole()]);
   if (person === null) notFound();
+  const bundle = await loadProfileBundle(person.participant_id);
+  const profile = bundle.profile.ok ? bundle.profile.data : null;
+  const history = bundle.history.ok ? bundle.history.data : null;
+  const notice = !bundle.profile.ok && !bundle.profile.missing ? bundle.profile.message : undefined;
 
   return (
     <AppShell
@@ -82,10 +91,14 @@ async function LoadedScreen({ id }: { id: string }) {
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <div className="flex items-start gap-4">
-            <Interest />
-            <Card title="참가자 요약">
-              <p className="text-sm text-ds-muted">{EMPTY}</p>
-            </Card>
+            <InterestCard
+              profile={profile}
+              message={bundle.profile.ok ? "" : bundle.profile.message}
+              records={bundle.records}
+              topics={bundle.topics}
+              canEdit={role !== "sales"}
+            />
+            <SummaryCard lines={buildSummary(person, profile, history)} notice={notice} />
           </div>
           <div className="flex items-start gap-4">
             <Timeline person={person} />
@@ -216,28 +229,6 @@ function History({ person }: { person: ParticipantDetail }) {
         })}
       </ul>
     </section>
-  );
-}
-
-/** 관심사 분석 결과가 아직 없어 틀만 보여줍니다. */
-function Interest() {
-  return (
-    <Card
-      title="관심사 추출 (Q-01)"
-      action={
-        <button type="button" className={button.text}>
-          수정
-        </button>
-      }
-    >
-      <div className="flex items-center gap-2">
-        <Badge>{EMPTY}</Badge>
-        <p className="text-xs text-ds-muted">근거: {EMPTY}</p>
-      </div>
-      <p className="text-xs text-ds-muted">
-        우선순위: 사전 질문 &gt; 설문 &gt; 직함 &gt; 행사
-      </p>
-    </Card>
   );
 }
 
