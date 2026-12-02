@@ -44,7 +44,7 @@
 | `POST /api/approvals/approve-group` `{event_id, kind, exclude_draft_ids, dry_run}` | 111·112 | 행사+종류 묶음 승인. 한 통씩 메일과 체크 푼 메일은 빠짐. `dry_run=true`면 확인 창 내용(`will_approve`, `left_out`, `can_approve`)만 |
 | `POST /api/approvals/{draft_id}/reject` `{reason}` | 117 | 반려 (이유 필수, 한 통씩) |
 | `POST /api/approvals/{draft_id}/cancel` `{reason}` | 116 | 본부장이 보내기 전 승인 취소 → 승인 대기 |
-| `GET /api/approvals/logs?limit=` | 120 | 최근 승인 이력 (O-08 ④) |
+| `GET /api/approvals/logs?limit=` | 120 | 최근 승인 이력 (H-08 ④) |
 | `GET /api/approvals/permissions` | 115 | 지금 사용자가 종류별로 묶음·한 통씩 승인 가능한지, 본부장 대신인지, 지금 유효한 맡긴 기간 (화면 버튼용, 서버는 승인할 때 다시 확인) |
 | `GET /api/approvals/{draft_id}/history` | 120 | 요청·승인·반려·취소 기록 (고칠 수 없음) |
 | `GET /api/approvals/delegations` | 115 | 맡긴 기록 (`active` = 지금 유효) |
@@ -55,11 +55,14 @@
 
 - **한 통씩 확인할 메일**(FR-113·114): 대표·임원, 설문 연락 희망, 글쓰기 기준 경고 — B의 `individual_reasons` 그대로 — 와 답변 메일. 묶음 승인에서 자동으로 빠진다.
 - **영업 진행 중 보류**(메일정책 §3.2·§7, 권한정책 v0.9 §5.2): 영업팀에 넘어간 고객(어느 행사로든 `sales_handoffs`에 있으면)의 맞춤 연락·답변 메일은 `sales_hold=true`, 이유 `보류(영업 진행 중) · 영업팀에 넘어감`. 묶음에서 빠지고, 매니저는 맡긴 기간이어도 승인 못 함. **본부장만 한 통씩** 승인하며 기록에 `영업 중이지만 보내기`가 남는다. 승인한 뒤 넘어가면 `can_send`가 막는다. 감사 메일·2주 글은 그대로.
+- **발송 조건 재검증**(FR-108): 승인 직전에 참석·이메일·수신 동의(맞춤 연락)를 다시 본다. 요청한 뒤 바뀐 메일은 `발송 조건 재검증: 불참으로 바뀜` 같은 이유로 승인하지 않는다.
+- **승인 화면 표시 정보**(FR-205): 목록 항목에 `personalization`(이렇게 맞춰 쓴 이유: 질문·관심 분야·지난 기록), 정책 검사 결과, 기한을 함께 준다.
+- **메일 종류**: B 코드가 만드는 `answer`(답변 메일)·`newsletter`(뉴스레터)도 그대로 받는다. 화면 탭은 `answer`를 맞춤 연락, `newsletter`를 정기 콘텐츠에 넣는다.
 - **문안이 바뀌면 다시 승인**: 요청·승인 때의 초안 버전과 지금 버전이 다르면 목록에서 빠지고 `needs_re_request`로 센다.
 - **보낼 수 있는가**(FR-119): `app.workflows.approval.can_send(db, draft)` — 승인됐고, 승인 뒤 안 바뀌었고, 아직 안 보냄. 가상 발송(FR-122)을 만들 때 이 함수로 막는다.
 - **기록**(FR-120): 묶음 승인도 메일마다 `묶음 승인 · 행사 · 종류 · N통`, 대리 승인은 `본부장 대신 승인`으로 남는다.
 
-## 화면: O-08 승인 큐
+## 화면: H-08 승인 큐
 
 - 주소 `/approvals` — `frontend/src/app/approvals/page.tsx`, 내용은 `frontend/src/features/approvals/`
 - ① 승인 권한 배너(맡긴 기간) ② 유형별 탭(전체·감사·맞춤·개별·정기·반려) ③ 행사별 묶음(펼치면 한 통씩·체크 풀기) + 한 통씩 확인 목록(유형·메일·대상·승인 방식 공통/일괄/개별·검사·요청자·기한 D-n·미리보기·승인/반려) ④ 최근 승인 이력

@@ -314,6 +314,28 @@ def test_handoff_after_approval_blocks_send(client):
         gen.close()
 
 
+def test_recheck_before_approval_and_reasons_shown(client):
+    """FR-108 승인 직전 재검증(불참으로 바뀌면 승인 안 됨) · FR-205 맞춰 쓴 이유가 목록에 보임."""
+    from sqlalchemy import text
+    from app.db.orm import get_db
+    from app.main import app
+    items = _pending(client, kind="thank_you")
+    assert all("personalization" in it for it in items)
+    target = next(it for it in items if not it["individual"])
+    d = client.get(f"/api/drafts/{target['draft_id']}", headers=H["ops"]).json()
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    sql = "UPDATE event_participations SET attendance_status=:s WHERE participant_id=:p AND event_id=:e"
+    try:
+        db.execute(text(sql), {"s": "absent", "p": d["participant_id"], "e": d["event_id"]}); db.commit()
+        r = client.post("/api/approvals/approve", json={"draft_ids": [target["draft_id"]]}, headers=H["head"])
+        assert r.status_code == 409
+        assert "발송 조건 재검증: 불참으로 바뀜" in r.json()["detail"]["problems"][0]["reason"]
+    finally:
+        db.execute(text(sql), {"s": "attended", "p": d["participant_id"], "e": d["event_id"]}); db.commit()
+        gen.close()
+
+
 def test_can_send_rule(client):
     """FR-119: 승인된 메일만, 승인 뒤 바뀌지 않았을 때만 보낼 수 있다."""
     from app.db.orm import get_db

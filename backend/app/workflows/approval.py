@@ -37,7 +37,8 @@ from app.workflows.models import (APPROVED, PENDING, REJECTED, STAGE_LABEL, Appr
 
 REQUEST_ROLES = ("head", "ops")
 VIEW_ROLES = ("head", "ops")
-KIND_LABEL = {"thank_you": "감사 메일", "custom": "맞춤 연락", "answer": "답변 메일", "regular": "2주 글"}
+KIND_LABEL = {"thank_you": "감사 메일", "custom": "맞춤 연락", "answer": "답변 메일", "regular": "2주 글",
+              "newsletter": "뉴스레터"}
 STATUS_LABEL = {"needs_answer": "답변 필요", "blocked": "막힘", "excluded": "제외"}
 
 
@@ -50,11 +51,7 @@ class RequestResult:
 
 
 def mail_kind(d: Draft, src: ParticipantView) -> str:
-    """화면에 보일 메일 종류. 미동의 참석자에게 가는 맞춤 초안은 답변 메일이다 (FR-199)."""
-    if d.kind == "custom" and d.participant_id and d.event_id:
-        ctx = src.get(d.participant_id, d.event_id)
-        if ctx is not None and ctx.marketing_consent is not True:
-            return "answer"
+    """화면에 보일 메일 종류. B 코드가 답변 메일(answer)·뉴스레터(newsletter)를 따로 만들므로 초안 종류를 그대로 쓴다."""
     return d.kind
 
 
@@ -156,6 +153,7 @@ def _item(db: Session, d: Draft, req: ApprovalRequest, src: ParticipantView) -> 
         "requested_by": req.requested_by, "requested_at": req.requested_at.isoformat(),
         "scheduled_send_at": d.scheduled_send_at.isoformat() if d.scheduled_send_at else None,
         "delay": delay, "policy_warnings": len((d.policy or {}).get("warnings") or []),
+        "personalization": list(d.personalization or []),      # FR-205 이렇게 맞춰 쓴 이유 (질문·관심 분야·지난 기록)
     }
 
 
@@ -183,7 +181,7 @@ def queue(db: Session, src: ParticipantView, kind: Optional[str] = None, event_i
         g["count"] += 1
         g["individual" if it["individual"] else "batch"] += 1
     by_kind = Counter(it["kind"] for it in items)
-    rejected = []                                       # O-08 '반려' 탭 (FR-118): 고쳐서 다시 요청할 메일
+    rejected = []                                       # H-08 '반려' 탭 (FR-118): 고쳐서 다시 요청할 메일
     for req, d in db.execute(select(ApprovalRequest, Draft).join(Draft, Draft.id == ApprovalRequest.draft_id)
                              .where(ApprovalRequest.stage == REJECTED).order_by(ApprovalRequest.decided_at.desc())):
         it = _item(db, d, req, src)
@@ -216,7 +214,7 @@ def history(db: Session, draft_id: int) -> list[dict]:
 
 
 def recent_logs(db: Session, src: ParticipantView, limit: int = 30) -> list[dict]:
-    """O-08 ④ 승인 이력: 최근 승인·반려·요청 기록 (메일 이름·시각·한 사람·결과)."""
+    """H-08 ④ 승인 이력: 최근 승인·반려·요청 기록 (메일 이름·시각·한 사람·결과)."""
     out = []
     rows = db.execute(select(ApprovalLog, Draft).join(Draft, Draft.id == ApprovalLog.draft_id)
                       .order_by(ApprovalLog.id.desc()).limit(min(max(limit, 1), 200)))
@@ -315,6 +313,23 @@ def authority(db: Session, actor: str, role: str, kind: str, individual: bool) -
 
 
 # ================================================================ 승인 (FR-111~114)
+def recheck(d: Draft, src: ParticipantView, kind: str) -> Optional[str]:
+    """FR-108 승인 직전에 발송 조건을 다시 본다: 참석 여부, 이메일, 수신 동의.
+    요청한 뒤 명단·동의가 바뀌었으면 승인하지 않고 이유를 돌려준다 (초안을 다시 만들거나 확인해야 함)."""
+    if not (d.participant_id and d.event_id):
+        return None                                   # 2주 글 등 행사에 묶이지 않은 메일은 B 발송 단계에서 확인
+    ctx = src.get(d.participant_id, d.event_id)
+    if ctx is None:
+        return "참가자 기록을 찾을 수 없음"
+    if ctx.attended is not True:
+        return "불참으로 바뀜"
+    if (ctx.email or "") != d.recipient_email:
+        return "이메일이 바뀜"
+    if kind == "custom" and ctx.marketing_consent is not True:
+        return "수신 동의가 바뀜 (맞춤 연락은 동의한 분에게만)"
+    return None
+
+
 def _check(db: Session, src: ParticipantView, draft_id: int, actor: str, role: str, batch: bool):
     """승인 전 검사. 문제가 있으면 (None, 이유), 없으면 ((req, d, kind, delegated), None)."""
     d = db.get(Draft, draft_id)
@@ -328,6 +343,9 @@ def _check(db: Session, src: ParticipantView, draft_id: int, actor: str, role: s
     if batch and req.individual:
         return None, "한 통씩 확인할 메일입니다: " + " / ".join(req.individual_reasons)
     kind = mail_kind(d, src)
+    changed = recheck(d, src, kind)
+    if changed:
+        return None, "발송 조건 재검증: " + changed
     if sales_hold(db, d, kind):
         if batch:
             return None, HOLD_REASON

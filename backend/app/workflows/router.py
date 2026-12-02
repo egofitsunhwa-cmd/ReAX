@@ -16,7 +16,7 @@ from app.workflows import approval
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
 staff = require(*approval.VIEW_ROLES)
-Kind = Literal["thank_you", "custom", "answer", "regular"]
+Kind = Literal["thank_you", "custom", "answer", "regular", "newsletter"]
 
 
 def _fail(e: Exception):
@@ -51,7 +51,7 @@ def approval_queue(kind: Optional[Kind] = None, event_id: Optional[str] = None, 
 @router.get("/logs")
 def approval_logs(limit: int = 30, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
                   _: Actor = Depends(staff)):
-    """O-08 ④ 최근 승인 이력 (FR-120)."""
+    """H-08 ④ 최근 승인 이력 (FR-120)."""
     return approval.recent_logs(db, src, limit)
 
 
