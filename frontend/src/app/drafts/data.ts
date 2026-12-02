@@ -1,0 +1,83 @@
+import { ApiError, bFetch, errorText } from "@/lib/b/api";
+import type {
+  Draft,
+  EventInfo,
+  InterestRecord,
+  ThankYouMonitor,
+} from "@/lib/b/types";
+
+export type DraftsData = {
+  eventId: string;
+  monitor: ThankYouMonitor[];
+  event: EventInfo | null;
+  /** 선택한 행사의 신청자(관심사 분석 대상) */
+  people: InterestRecord[];
+  /** 선택한 행사의 실제 참석자 아이디 */
+  attended: string[];
+  /** 참가자 아이디 → 이름. 이메일은 서버에서 걸러 클라이언트로 보내지 않습니다. */
+  names: Record<string, string>;
+  thankYou: Draft[];
+  custom: Draft[];
+  /** 모든 회차의 정기 콘텐츠 */
+  regular: Draft[];
+};
+
+export type DraftsResult =
+  | { ok: true; data: DraftsData }
+  | { ok: false; message: string };
+
+type Attendee = { participant_id: string; name?: string };
+
+/** 메일 초안 화면에 필요한 데이터. eventId 가 없으면 첫 행사. */
+export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
+  try {
+    const monitor = await bFetch<ThankYouMonitor[]>("/api/thank-you/monitor");
+    const ev =
+      eventId && monitor.some((m) => m.event_id === eventId)
+        ? eventId
+        : (monitor[0]?.event_id ?? "");
+    const [records, attendeeLists, event, thankYou, custom, regular] =
+      await Promise.all([
+        bFetch<InterestRecord[]>("/api/interests"),
+        Promise.all(
+          monitor.map((m) =>
+            bFetch<Attendee[]>(`/api/events/${m.event_id}/attendees`).catch(
+              () => [] as Attendee[],
+            ),
+          ),
+        ),
+        ev ? bFetch<EventInfo>(`/api/events/${ev}`) : Promise.resolve(null),
+        ev
+          ? bFetch<Draft[]>("/api/drafts", {
+              params: { kind: "thank_you", event_id: ev },
+            })
+          : Promise.resolve([] as Draft[]),
+        ev
+          ? bFetch<Draft[]>("/api/drafts", {
+              params: { kind: "custom", event_id: ev },
+            })
+          : Promise.resolve([] as Draft[]),
+        bFetch<Draft[]>("/api/drafts", { params: { kind: "regular" } }),
+      ]);
+    const names: Record<string, string> = {};
+    for (const a of attendeeLists.flat()) if (a.name) names[a.participant_id] = a.name;
+    const idx = monitor.findIndex((m) => m.event_id === ev);
+    return {
+      ok: true,
+      data: {
+        eventId: ev,
+        monitor,
+        event,
+        people: records.filter((r) => r.event_id === ev),
+        attended: (idx >= 0 ? attendeeLists[idx] : []).map((a) => a.participant_id),
+        names,
+        thankYou,
+        custom,
+        regular,
+      },
+    };
+  } catch (e) {
+    if (!(e instanceof ApiError)) console.error("메일 초안 데이터 오류", e);
+    return { ok: false, message: errorText(e) };
+  }
+}

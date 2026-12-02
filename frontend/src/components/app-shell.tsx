@@ -1,6 +1,11 @@
 // Figma 노드 12:233(Sidebar), 12:299(Topbar)
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
+
+import { RoleSwitch } from "@/components/role-switch";
+import { ROLE_LABEL, ROLE_USER } from "@/lib/b/role";
+import { getRole } from "@/lib/b/role-server";
 
 /** href가 없는 메뉴는 화면이 아직 구현되지 않았습니다. */
 const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
@@ -22,8 +27,8 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
   {
     section: "후속 연락",
     items: [
-      { label: "관심사·콘텐츠" },
-      { label: "메일 초안" },
+      { label: "관심사·콘텐츠", href: "/interests" },
+      { label: "메일 초안", href: "/drafts" },
       { label: "승인 큐" },
       { label: "발송 일정" },
     ],
@@ -140,10 +145,9 @@ function Sidebar({
 
       <div className="flex shrink-0 items-center gap-2.5 px-1.5 pt-2.5">
         <span className="size-8 rounded-full bg-ds-neutral" />
-        <div>
-          <p className="text-sm font-medium text-ds-strong">김본부 (가상)</p>
-          <p className="text-xs text-ds-muted">본부장</p>
-        </div>
+        <Suspense fallback={<div className="h-[31px]" />}>
+          <SidebarUser />
+        </Suspense>
       </div>
     </aside>
   );
@@ -174,9 +178,25 @@ function Topbar({ breadcrumb }: { breadcrumb: string }) {
       >
         + 현장 메모
       </Link>
-      <span className="rounded-full bg-ds-neutral px-2.5 py-1 text-xs font-medium text-ds-muted">
-        본부장
-      </span>
+      <Suspense fallback={<span className="h-6 w-[78px]" />}>
+        <TopbarRole />
+      </Suspense>
     </header>
   );
+}
+
+// 권한(쿠키)은 요청할 때만 알 수 있으므로 각각 Suspense 안에서 읽습니다. 정적 셸(로딩 화면)에는 쿠키를 읽는 코드가 없어야 합니다.
+async function SidebarUser() {
+  const role = await getRole();
+  return (
+    <div>
+      <p className="text-sm font-medium text-ds-strong">{ROLE_USER[role]}</p>
+      <p className="text-xs text-ds-muted">{ROLE_LABEL[role]}</p>
+    </div>
+  );
+}
+
+async function TopbarRole() {
+  const role = await getRole();
+  return <RoleSwitch role={role} />;
 }
