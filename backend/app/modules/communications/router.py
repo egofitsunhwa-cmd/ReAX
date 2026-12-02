@@ -330,3 +330,15 @@ def contact_history(participant_id: str, db: Session = Depends(get_db), src: Par
         return service.contact_history(db, src, participant_id)
     except LookupError as e:
         raise HTTPException(404, str(e))
+
+
+@router.get("/participants/{participant_id}/deliveries")
+def participant_deliveries(participant_id: str, db: Session = Depends(get_db), _: Actor = Depends(staff)):
+    """FR-085 참가자에게 전달한(또는 전달 예정인) 글 목록. sent=true 는 가상 발송까지 끝난 것."""
+    return service.deliveries(db, participant_id=participant_id)
+
+
+@router.get("/content/articles/{article_id}/deliveries")
+def article_deliveries(article_id: str, db: Session = Depends(get_db), _: Actor = Depends(staff)):
+    """FR-085 한 글이 누구에게 전달됐는지(참가자 아이디 기준, 이메일은 내보내지 않음)."""
+    return service.deliveries(db, article_id=article_id)

@@ -114,6 +114,20 @@ export function HistoryCard({ history }: { history: ContactHistory | null }) {
               ))}
             </ul>
           )}
+          {history.deliveries && history.deliveries.length > 0 && (
+            <div>
+              <p className="mb-1 text-ds-muted">전달한 글 {history.deliveries.length}편</p>
+              <ul className="grid gap-1">
+                {history.deliveries.map((d) => (
+                  <li key={`${d.article_id}-${d.kind}-${d.event_id ?? d.issue_date}`} className="flex flex-wrap items-center gap-1.5">
+                    <Chip tone={d.sent ? "teal" : "neutral"}>{d.sent ? "보냄(가상)" : "예정"}</Chip>
+                    <span>「{d.title ?? d.article_id}」</span>
+                    <span className="text-ds-muted">{KIND_LABEL[d.kind]} · {d.event_id ?? d.issue_date}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {history.questions.map((q) => (
             <p key={q.event_id + q.question} className="leading-normal">
               질문({q.event_id}) “{q.question}”
