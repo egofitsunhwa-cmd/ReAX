@@ -99,8 +99,8 @@ export function formatValue(type: Criterion["type"], v: CriterionValue | null, k
   if (typeof v === "boolean") return v ? "켜짐" : "꺼짐";
   if (Array.isArray(v)) return v.length ? v.join(", ") : "없음";
   if (type === "int") {
-    if (key.endsWith("_days") && key !== "handoff_due_days") return `${v}일`;
-    if (key === "handoff_due_days") return `${v}일`;
+    if (key === "handoff_due_days") return `영업일 ${v}일`;
+    if (key.endsWith("_days")) return `${v}일`;
   }
   return String(v);
 }

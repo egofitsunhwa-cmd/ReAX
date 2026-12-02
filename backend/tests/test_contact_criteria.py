@@ -20,7 +20,8 @@ def test_sales_cannot_see_and_everyone_sees_the_same_page(client):
     assert page["can_edit"] is False and page["can_request"] is True
     assert _items(client, "head")[1]["can_edit"] is True
     assert items["exec_titles"]["value"] == ["대표", "대표이사", "CEO", "부사장", "전무", "상무", "CTO"]
-    assert items["handoff_due_days"]["value"] == 7 and items["handoff_due_days"]["fr"] == "FR-137"
+    assert items["handoff_due_days"]["value"] == 2 and items["handoff_due_days"]["fr"] == "FR-137"
+    assert items["handoff_due_days"]["applied"] is True and items["exec_titles"]["applied"] is True      # 영업 인계 규칙이 읽는 값
     assert [g["group"] for g in page["groups"]] == ["수신 동의 규칙", "대표·임원 직함", "영업 인계"]   # 내 항목만
     assert all(i["owner"] == "한지원" for i in items.values())
     for other in ("thank_you_send_time", "approval_alert_time", "holidays", "reply_business_days"):     # 다른 사람 값은 없음
@@ -30,20 +31,20 @@ def test_sales_cannot_see_and_everyone_sees_the_same_page(client):
 
 def test_only_head_changes_with_reason_and_history_and_reset(client):
     url = f"{BASE}/handoff_due_days"
-    assert client.put(url, headers=H["ops"], json={"value": 5, "reason": "x"}).status_code == 403   # 매니저는 못 바꿈
-    assert client.put(url, headers=H["head"], json={"value": 5}).status_code == 422                 # 이유 필수
-    assert client.put(url, headers=H["head"], json={"value": 5, "reason": "  "}).status_code == 422
+    assert client.put(url, headers=H["ops"], json={"value": 4, "reason": "x"}).status_code == 403   # 매니저는 못 바꿈
+    assert client.put(url, headers=H["head"], json={"value": 4}).status_code == 422                 # 이유 필수
+    assert client.put(url, headers=H["head"], json={"value": 4, "reason": "  "}).status_code == 422
     assert client.put(url, headers=H["head"], json={"value": 99, "reason": "범위"}).status_code == 422
-    assert client.put(url, headers=H["head"], json={"value": "5", "reason": "형식"}).status_code == 422
-    ok = client.put(url, headers=H["head"], json={"value": 5, "reason": "영업팀 요청"})
-    assert ok.status_code == 200 and ok.json()["old"] == 7 and ok.json()["new"] == 5
+    assert client.put(url, headers=H["head"], json={"value": "4", "reason": "형식"}).status_code == 422
+    ok = client.put(url, headers=H["head"], json={"value": 4, "reason": "영업팀 요청"})
+    assert ok.status_code == 200 and ok.json()["old"] == 2 and ok.json()["new"] == 4
     items, _ = _items(client)
-    assert items["handoff_due_days"]["value"] == 5 and items["handoff_due_days"]["changed"] is True
+    assert items["handoff_due_days"]["value"] == 4 and items["handoff_due_days"]["changed"] is True
     h = client.get(f"{BASE}/history", params={"key": "handoff_due_days"}, headers=H["ops"]).json()
-    assert h[0]["old_value"] == 7 and h[0]["new_value"] == 5 and h[0]["actor"] == "head.kim" and h[0]["reason"] == "영업팀 요청"
+    assert h[0]["old_value"] == 2 and h[0]["new_value"] == 4 and h[0]["actor"] == "head.kim" and h[0]["reason"] == "영업팀 요청"
     assert client.post(f"{url}/reset", headers=H["head"], json={}).status_code == 422                # 되돌릴 때도 이유
     r = client.post(f"{url}/reset", headers=H["head"], json={"reason": "처음 값으로"})
-    assert r.status_code == 200 and r.json()["new"] == 7
+    assert r.status_code == 200 and r.json()["new"] == 2
     assert _items(client)[0]["handoff_due_days"]["changed"] is False
     assert client.post(f"{url}/reset", headers=H["head"], json={"reason": "또"}).status_code == 422   # 이미 처음 값
     assert [x["action"] for x in client.get(f"{BASE}/history", params={"key": "handoff_due_days"}, headers=H["head"]).json()] \
@@ -59,7 +60,7 @@ def test_value_checks(client):
     assert put("nope", 1) == 422
     assert put("thank_you_send_time", "10:00") == 422                               # 다른 사람 값은 여기서 못 바꿈
     assert put("decliner_answer_max_articles", 2) == 422                            # 답변 메일 관련 글은 최대 1편
-    assert put("handoff_due_days", 0) == 422 and put("handoff_due_days", 31) == 422
+    assert put("handoff_due_days", 0) == 422 and put("handoff_due_days", 6) == 422     # 영업일 1~5
     assert put("exec_titles", ["대표", "대표", " CEO "]) == 200
     assert _items(client)[0]["exec_titles"]["value"] == ["대표", "CEO"]               # 중복·공백 정리
     assert put("decliner_answer", False) == 200
@@ -169,7 +170,8 @@ def test_nothing_overrides_other_peoples_code(client):
     t = schedule.scheduled_send_at(date(2026, 7, 9))
     assert (t.hour, t.minute) == (9, 0)
     items, _ = _items(client)
-    assert all(i["applied"] is False for i in items.values())                        # 연결 전이라고 정직하게 보임
+    applied = {k for k, i in items.items() if i["applied"]}
+    assert applied == {"exec_titles", "handoff_due_days"}                            # 영업 인계 규칙이 읽는 값만 '연결됨', 나머지는 연결 전
 
 
 def test_hook_recheck_matches_rules_and_has_same_shape(client, monkeypatch):

@@ -34,7 +34,7 @@ const ITEMS: Criterion[] = [
   bool("hold_unconfirmed_consent", "동의 미확인 보류", { editable: false }),
   bool("recheck_before_send", "보내기 직전 재확인", { editable: false }),
   item("exec_titles", { label: "대표·임원 직함", type: "list", value: ["대표", "CEO"], default: ["대표", "CEO"], min: null, max: null }),
-  item("handoff_due_days", { label: "연락 희망자 영업 인계 기한(일)", value: 5, default: 7, changed: true }),
+  item("handoff_due_days", { label: "바로 인계 기한 (행사일 + 영업일)", value: 4, default: 2, changed: true, min: 1, max: 5, note: "연락 희망·직접 요청·결정권자 재참석은 바로 넘기고, 이 기한까지 연락을 시작하지 않으면 놓친 고객" }),
 ];
 const PAGE: CriteriaPage = {
   groups: [{ group: "전체", items: ITEMS }], applies_from: "", can_edit: true, can_request: false, pending_requests: 0,
@@ -55,13 +55,13 @@ afterEach(cleanup);
 describe("연락 기준 순수 함수", () => {
   it("고친 값 중 지금과 다른 것만 변경으로 센다", () => {
     const items = flatItems(PAGE);
-    expect(pendingChanges(items, { handoff_due_days: 5, exec_titles: ["대표", "이사"] }).map((c) => c.item.key)).toEqual(["exec_titles"]);
+    expect(pendingChanges(items, { handoff_due_days: 4, exec_titles: ["대표", "이사"] }).map((c) => c.item.key)).toEqual(["exec_titles"]);
     expect(pendingChanges(items, { exclude_absentees: false })).toEqual([]); // 고정 항목은 바뀌지 않는다
   });
   it("값을 사람이 읽는 말로", () => {
     expect(formatValue("bool", true)).toBe("켜짐");
     expect(formatValue("list", ["대표", "CEO"])).toBe("대표, CEO");
-    expect(formatValue("int", 7, "handoff_due_days")).toBe("7일");
+    expect(formatValue("int", 2, "handoff_due_days")).toBe("영업일 2일");
   });
 });
 
@@ -92,36 +92,36 @@ describe("연락 기준 화면", () => {
 
   it("값을 고치면 이유를 받고 저장한다 → 완료 창", async () => {
     const user = userEvent.setup();
-    actions.saveCriteria.mockResolvedValue({ ok: true, data: { mode: "applied", done: ["연락 희망자 영업 인계 기한(일)"], failed: [] } });
+    actions.saveCriteria.mockResolvedValue({ ok: true, data: { mode: "applied", done: ["바로 인계 기한 (행사일 + 영업일)"], failed: [] } });
     render(<ContactCriteria data={DATA()} role="head" />);
-    const days = screen.getByRole("spinbutton", { name: /연락 희망자 영업 인계 기한/ });
+    const days = screen.getByRole("spinbutton", { name: /바로 인계 기한/ });
     await user.clear(days);
-    await user.type(days, "9");
+    await user.type(days, "5");
     await user.click(screen.getByRole("button", { name: /^저장 \(1\)/ }));
     const dialog = screen.getByRole("dialog", { name: "연락 기준 저장" });
-    expect(within(dialog).getByText(/5일 → 9일/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/영업일 4일 → 영업일 5일/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "저장" })).toBeDisabled(); // 이유 필수
     await user.type(within(dialog).getByLabelText(/바꾸는 이유/), "영업팀 요청");
     await user.click(within(dialog).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(actions.saveCriteria).toHaveBeenCalledWith(
-      [{ key: "handoff_due_days", label: "연락 희망자 영업 인계 기한(일)", value: 9 }], "영업팀 요청"));
+      [{ key: "handoff_due_days", label: "바로 인계 기한 (행사일 + 영업일)", value: 5 }], "영업팀 요청"));
     expect(await screen.findByRole("dialog", { name: "저장되었습니다" })).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
   });
 
   it("일부만 실패하면 어떤 항목이 왜 안 됐는지 보여 주고 그 값은 화면에 남긴다", async () => {
     const user = userEvent.setup();
-    actions.saveCriteria.mockResolvedValue({ ok: true, data: { mode: "applied", done: [], failed: [{ key: "handoff_due_days", label: "연락 희망자 영업 인계 기한(일)", message: "1~30 사이여야 합니다" }] } });
+    actions.saveCriteria.mockResolvedValue({ ok: true, data: { mode: "applied", done: [], failed: [{ key: "handoff_due_days", label: "바로 인계 기한 (행사일 + 영업일)", message: "1~5 사이여야 합니다" }] } });
     render(<ContactCriteria data={DATA()} role="head" />);
-    const days = screen.getByRole("spinbutton", { name: /연락 희망자 영업 인계 기한/ });
+    const days = screen.getByRole("spinbutton", { name: /바로 인계 기한/ });
     await user.clear(days);
     await user.type(days, "99");
     await user.click(screen.getByRole("button", { name: /^저장/ }));
     await user.type(screen.getByLabelText(/바꾸는 이유/), "x");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "저장" }));
-    expect(await screen.findByText(/1~30 사이여야 합니다/)).toBeInTheDocument();
+    expect(await screen.findByText(/1~5 사이여야 합니다/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "확인" }));
-    expect(screen.getByRole("spinbutton", { name: /연락 희망자 영업 인계 기한/ })).toHaveValue(99);
+    expect(screen.getByRole("spinbutton", { name: /바로 인계 기한/ })).toHaveValue(99);
   });
 
   it("임원 직함을 추가·삭제하고 스위치를 켜고 끌 수 있다", async () => {
@@ -140,7 +140,7 @@ describe("연락 기준 화면", () => {
     const user = userEvent.setup();
     actions.resetCriterion.mockResolvedValue({ ok: true, data: {} });
     render(<ContactCriteria data={DATA()} role="head" />);
-    await user.click(screen.getByRole("button", { name: "연락 희망자 영업 인계 기한(일) 처음 값으로" }));
+    await user.click(screen.getByRole("button", { name: "바로 인계 기한 (행사일 + 영업일) 처음 값으로" }));
     const dialog = screen.getByRole("dialog", { name: "처음 값으로 되돌리기" });
     await user.type(within(dialog).getByLabelText(/바꾸는 이유/), "원복");
     await user.click(within(dialog).getByRole("button", { name: "되돌리기" }));
@@ -149,10 +149,10 @@ describe("연락 기준 화면", () => {
 
   it("운영 매니저: 보기 + 변경 요청 (저장 대신 요청)", async () => {
     const user = userEvent.setup();
-    actions.saveCriteria.mockResolvedValue({ ok: true, data: { mode: "requested", done: ["연락 희망자 영업 인계 기한(일)"], failed: [] } });
+    actions.saveCriteria.mockResolvedValue({ ok: true, data: { mode: "requested", done: ["바로 인계 기한 (행사일 + 영업일)"], failed: [] } });
     render(<ContactCriteria data={DATA()} role="ops" />);
-    expect(screen.queryByRole("button", { name: "연락 희망자 영업 인계 기한(일) 처음 값으로" })).not.toBeInTheDocument(); // 되돌리기는 본부장만
-    const v = screen.getByRole("spinbutton", { name: /연락 희망자 영업 인계 기한/ });
+    expect(screen.queryByRole("button", { name: "바로 인계 기한 (행사일 + 영업일) 처음 값으로" })).not.toBeInTheDocument(); // 되돌리기는 본부장만
+    const v = screen.getByRole("spinbutton", { name: /바로 인계 기한/ });
     await user.clear(v);
     await user.type(v, "2");
     await user.click(screen.getByRole("button", { name: /^변경 요청 \(1\)/ }));
@@ -175,12 +175,12 @@ describe("연락 기준 화면", () => {
   it("변경 이력 창에 이전·새 값, 누가, 이유가 나온다", async () => {
     const user = userEvent.setup();
     actions.fetchCriteriaHistory.mockResolvedValue({ ok: true, data: [
-      { id: 1, key: "handoff_due_days", label: "연락 희망자 영업 인계 기한(일)", action: "change", old_value: 7, new_value: 5, reason: "영업팀 요청", actor: "web.head", actor_role: "head", requested_by: null, changed_at: "2026-12-02T14:05:00+09:00" },
+      { id: 1, key: "handoff_due_days", label: "바로 인계 기한 (행사일 + 영업일)", action: "change", old_value: 2, new_value: 4, reason: "영업팀 요청", actor: "web.head", actor_role: "head", requested_by: null, changed_at: "2026-12-02T14:05:00+09:00" },
     ] });
     render(<ContactCriteria data={DATA()} role="head" />);
     await user.click(screen.getByRole("button", { name: "변경 이력" }));
     const dialog = await screen.findByRole("dialog", { name: "변경 이력" });
-    expect(within(dialog).getByText("7 → 5")).toBeInTheDocument();
+    expect(within(dialog).getByText("2 → 4")).toBeInTheDocument();
     expect(within(dialog).getByText("영업팀 요청")).toBeInTheDocument();
     expect(within(dialog).getByText("web.head")).toBeInTheDocument();
   });
