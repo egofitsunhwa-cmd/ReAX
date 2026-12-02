@@ -190,7 +190,7 @@ def test_sales_handoff_after_approval_blocks_send(client):
         gen.close()
     set_day(date.fromisoformat(d["scheduled_send_at"][:10]) + timedelta(days=1))
     r = client.post("/api/sending/simulate", json={"draft_ids": [one["draft_id"]]}, headers=H["ops"]).json()
-    assert r["sent"] == 0 and "보류(영업 진행 중)" in r["blocked"][0]["reason"]
+    assert r["sent"] == 0 and "보류 · 영업팀에 넘어감" in r["blocked"][0]["reason"]
     it = {x["draft_id"]: x for x in _items(client, kind="custom", event_id="E01")}[one["draft_id"]]
     assert it["state"] == "보류"
 

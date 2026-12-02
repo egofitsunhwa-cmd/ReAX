@@ -66,8 +66,22 @@ def individual_reasons(db: Session, d: Draft, src: ParticipantView) -> list[str]
     return why
 
 
-HOLD_REASON = "보류(영업 진행 중) · 영업팀에 넘어감"
+HOLD_REASON = "보류 · 영업팀에 넘어감"           # consent reasons.hold_label 과 같은 문구 (12-02 결정)
 HOLD_RELEASE = "영업 중이지만 보내기"
+_OLD_HOLD = ("보류(영업 진행 중)",)                # 예전 문구로 저장된 요청도 지금 기준으로 다시 본다
+
+
+def _is_hold_text(r: str) -> bool:
+    return r == HOLD_REASON or r.startswith(_OLD_HOLD)
+
+
+def current_reasons(db: Session, d: Draft, req: "ApprovalRequest", kind: str, hold: Optional[bool] = None) -> list[str]:
+    """한 통씩 확인할 이유를 지금 기준으로: 요청 때 저장한 이유에서 영업 보류 문구는 빼고,
+    지금도 그 행사로 영업팀에 넘어가 있으면 HOLD_REASON 을 붙인다 (인계가 바뀌거나 문구가 바뀌어도 맞게)."""
+    reasons = [r for r in (req.individual_reasons or []) if not _is_hold_text(r)]
+    if sales_hold(db, d, kind) if hold is None else hold:
+        reasons.append(HOLD_REASON)
+    return reasons
 
 
 def sales_hold(db: Session, d: Draft, kind: Optional[str] = None) -> bool:
@@ -139,10 +153,8 @@ def _item(db: Session, d: Draft, req: ApprovalRequest, src: ParticipantView) -> 
     ev = src.events.get(d.event_id) if d.event_id else None
     kind = mail_kind(d, src)
     delay = thank_you.delay_reason(d, as_of())
-    hold = sales_hold(db, d, kind)                    # 요청한 뒤 영업팀에 넘어갔을 수도 있으니 지금 기준으로 다시 본다
-    reasons = list(req.individual_reasons or [])
-    if hold and HOLD_REASON not in reasons:
-        reasons.append(HOLD_REASON)
+    hold = sales_hold(db, d, kind)
+    reasons = current_reasons(db, d, req, kind, hold)
     return {
         "draft_id": d.id, "kind": kind, "kind_label": KIND_LABEL.get(kind, kind),
         "event_id": d.event_id, "event_name": ev.name if ev else None,
@@ -150,7 +162,7 @@ def _item(db: Session, d: Draft, req: ApprovalRequest, src: ParticipantView) -> 
         "recipient": {"name": ctx.name if ctx else None, "company": ctx.company if ctx else None,
                       "job_title": ctx.job_title if ctx else None, "email": d.recipient_email},
         "subject": d.subject, "stage": req.stage, "stage_label": STAGE_LABEL[req.stage],
-        "individual": req.individual or hold, "individual_reasons": reasons, "sales_hold": hold,
+        "individual": bool(reasons), "individual_reasons": reasons, "sales_hold": hold,
         "requested_by": req.requested_by, "requested_at": req.requested_at.isoformat(),
         "scheduled_send_at": d.scheduled_send_at.isoformat() if d.scheduled_send_at else None,
         "delay": delay, "policy_warnings": len((d.policy or {}).get("warnings") or []),
@@ -341,9 +353,10 @@ def _check(db: Session, src: ParticipantView, draft_id: int, actor: str, role: s
         return None, f"승인 대기 중인 메일이 아닙니다 ({STAGE_LABEL.get(req.stage, '요청 전') if req else '요청 전'})"
     if is_stale(req, d):
         return None, "요청한 뒤 문안이 바뀌었거나 승인할 수 없는 상태입니다. 다시 요청해 주세요"
-    if batch and req.individual:
-        return None, "한 통씩 확인할 메일입니다: " + " / ".join(req.individual_reasons)
     kind = mail_kind(d, src)
+    reasons = current_reasons(db, d, req, kind)
+    if batch and reasons:
+        return None, "한 통씩 확인할 메일입니다: " + " / ".join(reasons)
     changed = recheck(d, src, kind)
     if changed:
         return None, "발송 조건 재검증: " + changed
@@ -351,8 +364,8 @@ def _check(db: Session, src: ParticipantView, draft_id: int, actor: str, role: s
         if batch:
             return None, HOLD_REASON
         if role != "head":
-            return None, "영업 진행 중인 고객의 메일은 본부장만 한 통씩 보낼 수 있습니다 (본부장 승인 대기)"
-    ok, delegated, why = authority(db, actor, role, kind, req.individual)
+            return None, "보류 · 영업팀에 넘어감: 본부장만 한 통씩 보낼 수 있습니다 (본부장 승인 대기)"
+    ok, delegated, why = authority(db, actor, role, kind, bool(reasons))
     if not ok:
         return None, why
     return (req, d, kind, delegated), None
@@ -458,5 +471,5 @@ def can_send(db: Session, d: Draft) -> tuple[bool, str]:
     if req.draft_version != d.version or d.status != "ready":
         return False, "승인한 뒤 문안이 바뀌어 다시 승인이 필요합니다"
     if sales_hold(db, d) and HOLD_RELEASE not in (req.note or ""):
-        return False, "보류(영업 진행 중): 승인 뒤 영업팀에 넘어간 고객입니다. 본부장이 '영업 중이지만 보내기'로 다시 승인해야 합니다"
+        return False, "보류 · 영업팀에 넘어감: 승인 뒤 이 행사로 영업팀에 넘어간 고객입니다. 본부장이 '영업 중이지만 보내기'로 다시 승인해야 합니다"
     return True, ""

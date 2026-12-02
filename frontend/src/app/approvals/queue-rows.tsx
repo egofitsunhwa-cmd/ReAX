@@ -66,7 +66,7 @@ export function MailRow({
       <td className="py-3 pr-3">
         <div className="flex flex-col items-start gap-1">
           <MethodChip item={item} />
-          {item.sales_hold && <Chip tone="danger">보류(영업 진행 중)</Chip>}
+          {item.sales_hold && <Chip tone="danger">보류 · 영업팀에 넘어감</Chip>}
         </div>
       </td>
       <td className="py-3 pr-3"><CheckChip warnings={item.policy_warnings} /></td>

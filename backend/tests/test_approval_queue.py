@@ -276,7 +276,7 @@ def test_customer_with_sales_handoff_is_one_by_one(client):
     # 요청한 뒤에 넘어가도 승인 큐는 지금 기준으로 보류를 보여 준다
     item = next(it for it in _pending(client) if it["draft_id"] == d["id"])
     assert item["individual"] is True and item["sales_hold"] is True
-    assert any("영업 진행 중" in x for x in item["individual_reasons"])
+    assert "보류 · 영업팀에 넘어감" in item["individual_reasons"]
 
     # 매니저는 맡긴 기간(한 통씩 포함)이어도 풀 수 없다. 본부장만 한 통씩 '영업 중이지만 보내기'
     dl = client.post("/api/approvals/delegations", json={"kinds": [item["kind"]], "start_date": "2026-09-30",
@@ -319,6 +319,28 @@ def test_handoff_for_other_event_does_not_hold(client):
         gen.close()
     item = next(it for it in _pending(client) if it["draft_id"] == d.id)
     assert item["sales_hold"] is False
+    assert not any("영업" in r for r in item["individual_reasons"])
+
+
+def test_old_hold_text_is_recomputed(client):
+    """예전 문구('보류(영업 진행 중) …')로 저장된 요청도 지금 기준으로: 옛 문구는 빼고, 보류면 새 문구 하나만."""
+    from app.db.orm import get_db
+    from app.main import app
+    from app.workflows.models import ApprovalRequest
+    item = next((it for it in _pending(client) if it["kind"] in ("custom", "answer") and not it["sales_hold"]), None)
+    if item is None:
+        pytest.skip("승인 대기 중인 맞춤 연락이 없음")
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    try:
+        req = db.get(ApprovalRequest, item["draft_id"])
+        req.individual_reasons = list(req.individual_reasons or []) + ["보류(영업 진행 중) · 영업팀에 넘어감"]
+        req.individual = True
+        db.commit()
+    finally:
+        gen.close()
+    again = next(it for it in _pending(client) if it["draft_id"] == item["draft_id"])
+    assert again["individual_reasons"] == item["individual_reasons"] and again["individual"] == item["individual"]
 
 
 def test_handoff_after_approval_blocks_send(client):
@@ -340,7 +362,7 @@ def test_handoff_after_approval_blocks_send(client):
                             priority="high", status="인계 대기", packet={}, rules_version="test"))
         db.commit()
         ok, why = can_send(db, db.get(Draft, target["id"]))
-        assert ok is False and "보류(영업 진행 중)" in why
+        assert ok is False and "보류 · 영업팀에 넘어감" in why
     finally:
         gen.close()
 

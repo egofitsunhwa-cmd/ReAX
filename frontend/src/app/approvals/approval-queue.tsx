@@ -223,7 +223,7 @@ export function ApprovalQueue({ data }: { data: QueueData }) {
           {view.singles.length > 0 && (
             <section className="flex flex-col gap-2">
               <h2 className="text-sm font-bold text-ds-strong">
-                한 통씩 확인 <span className="font-normal text-ds-muted">대표·임원 · 연락 희망 · 답변 메일 · 검사 경고 · 영업 진행 중</span>
+                한 통씩 확인 <span className="font-normal text-ds-muted">대표·임원 · 연락 희망 · 답변 메일 · 검사 경고 · 영업팀에 넘어감</span>
               </h2>
               <div className="rounded-xl border border-ds-line bg-ds-surface">
                 <MailTable>

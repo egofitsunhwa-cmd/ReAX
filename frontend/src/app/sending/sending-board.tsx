@@ -118,7 +118,7 @@ export function SendingBoard({ data }: { data: SendingData }) {
             <Stat label="실제 발송" value={sim.real_sent} />
           </dl>
           {sim.due_blocked > 0 && (
-            <p className="text-xs text-ds-danger-500">예정 시각이 됐지만 보내지 못할 메일 {sim.due_blocked}통 (기한 지남·조건 변경·영업 진행 중)</p>
+            <p className="text-xs text-ds-danger-500">예정 시각이 됐지만 보내지 못할 메일 {sim.due_blocked}통 (기한 지남·조건 변경·영업팀에 넘어감)</p>
           )}
           <p className="text-xs text-ds-muted">예정 시각이 된 <b>승인된</b> 메일만 보내요. 승인 안 된 메일은 기한이 지나도 보내지 않아요. 보내기 직전에 참석·이메일·수신 동의를 다시 확인해요.</p>
           {canRun ? (

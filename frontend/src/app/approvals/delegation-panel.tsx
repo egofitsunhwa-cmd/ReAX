@@ -88,7 +88,7 @@ export function DelegationPanel({ delegations, asOf, onChanged }: {
               onChange={(e) => setWithIndividual(e.target.checked)} />
             한 통씩 확인할 메일(대표·임원·연락 희망 등)도 맡기기
           </label>
-          <p className="text-xs text-ds-muted">영업 진행 중인 고객의 메일은 맡겨도 본부장만 보낼 수 있어요. 종료일이 지나면 저절로 닫히고, 아래에서 언제든 취소할 수 있어요.</p>
+          <p className="text-xs text-ds-muted">영업팀에 넘어간 고객의 그 행사 메일은 맡겨도 본부장만 보낼 수 있어요. 종료일이 지나면 저절로 닫히고, 아래에서 언제든 취소할 수 있어요.</p>
           {error && <p role="alert" className="text-xs text-ds-danger-500">{error}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className={button.secondary} onClick={() => setOpen(false)}>취소</button>
