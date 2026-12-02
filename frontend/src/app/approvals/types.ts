@@ -122,6 +122,25 @@ export interface MailPreview {
   links: string[];
 }
 
+/** FR-106 발송 제외 목록 (수신 동의 브랜치 GET /api/consent/exclusions) */
+export interface Exclusions {
+  event_id: string | null;
+  issue_date: string | null;
+  kind: MailKind;
+  kind_label: string;
+  total: number;
+  by_reason: Record<string, number>;
+  people: {
+    participant_id: string;
+    name: string | null;
+    company: string | null;
+    job_title: string | null;
+    reason: string;
+    note: string | null;
+    rerouted_to: MailKind | null;
+  }[];
+}
+
 export interface Problem {
   draft_id: number;
   reason: string;

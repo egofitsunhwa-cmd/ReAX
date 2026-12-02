@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Chip } from "@/components/chip";
 import { button } from "@/components/ds";
 
+import { ExclusionsToggle } from "./exclusions";
 import { dueLabel, methodLabel, recipientLine } from "./format";
 import type { KindPermission, QueueGroup, QueueItem } from "./types";
 
@@ -121,6 +122,8 @@ export function GroupBlock({
   const picked = batch.filter((i) => !excluded.has(i.draft_id)).length;
   const late = items.some((i) => dueLabel(i, asOf)?.late);
   const method = group.kind === "thank_you" ? "공통" : "일괄";
+  const issueDates = new Set(items.map((i) => i.issue_date).filter(Boolean));
+  const issueDate = ["regular", "newsletter"].includes(group.kind) && issueDates.size === 1 ? [...issueDates][0]! : undefined;
   return (
     <div className="rounded-xl border border-ds-line bg-ds-surface">
       <div className="flex flex-wrap items-center gap-2.5 px-4 py-3.5">
@@ -155,6 +158,12 @@ export function GroupBlock({
           </MailTable>
         </div>
       )}
+      {/* FR-106 제외 N명 → 사람별 사유: 행사 메일은 행사로, 2주 글·뉴스레터는 회차(발행일 하나일 때)로 */}
+      {group.event_id && ["thank_you", "custom", "answer"].includes(group.kind) ? (
+        <ExclusionsToggle eventId={group.event_id} kind={group.kind} />
+      ) : issueDate ? (
+        <ExclusionsToggle issueDate={issueDate} kind={group.kind} />
+      ) : null}
     </div>
   );
 }

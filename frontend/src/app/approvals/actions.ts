@@ -5,7 +5,7 @@ import { ApiError, bFetch, errorText } from "@/lib/b/api";
 import { getRole } from "@/lib/b/role-server";
 import type { DraftPreview } from "@/lib/b/types";
 
-import type { GroupPreview, MailKind, Problem } from "./types";
+import type { Exclusions, GroupPreview, MailKind, Problem } from "./types";
 
 type Result<T> = { ok: true; data: T } | { ok: false; message: string; problems?: Problem[] };
 
@@ -75,6 +75,21 @@ export async function approveDrafts(draftIds: number[]): Promise<Result<{ approv
 export async function rejectDraft(draftId: number, reason: string): Promise<Result<unknown>> {
   if (!(await isStaff())) return DENIED;
   return run(() => bFetch(`/api/approvals/${draftId}/reject`, { method: "POST", body: { reason } }));
+}
+
+// ---- 발송 제외 사유 (FR-106): API 는 수신 동의 브랜치(/api/consent/exclusions). 아직 합쳐지지 않았으면 404
+// 행사 메일은 event_id, 2주 글·뉴스레터는 issue_date(YYYY-MM-DD)로 묻는다.
+export async function fetchExclusions(target: { eventId?: string; issueDate?: string }, kind: MailKind): Promise<
+  { ok: true; data: Exclusions } | { ok: false; message: string; missing?: boolean }
+> {
+  if (!(await isStaff())) return DENIED;
+  const params = target.eventId ? { event_id: target.eventId, kind } : { issue_date: target.issueDate ?? "", kind };
+  try {
+    return { ok: true, data: await bFetch<Exclusions>("/api/consent/exclusions", { params }) };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return { ok: false, message: "", missing: true };
+    return { ok: false, message: errorText(e) };
+  }
 }
 
 // ---- 승인 맡기기 (FR-115·116): 본부장만 정하고 취소한다
