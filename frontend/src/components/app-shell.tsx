@@ -3,9 +3,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { RoleSwitch } from "@/components/role-switch";
-import { ROLE_LABEL, ROLE_USER } from "@/lib/b/role";
-import { getRole } from "@/lib/b/role-server";
+import { logout } from "@/app/login/actions";
+import { ROLE_LABEL } from "@/lib/b/role";
+import { getRole, getUserName } from "@/lib/b/role-server";
 
 /** href가 없는 메뉴는 화면이 아직 구현되지 않았습니다. */
 const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
@@ -187,16 +187,26 @@ function Topbar({ breadcrumb }: { breadcrumb: string }) {
 
 // 권한(쿠키)은 요청할 때만 알 수 있으므로 각각 Suspense 안에서 읽습니다. 정적 셸(로딩 화면)에는 쿠키를 읽는 코드가 없어야 합니다.
 async function SidebarUser() {
-  const role = await getRole();
+  const [role, name] = await Promise.all([getRole(), getUserName()]);
   return (
     <div>
-      <p className="text-sm font-medium text-ds-strong">{ROLE_USER[role]}</p>
+      <p className="text-sm font-medium text-ds-strong">{name}</p>
       <p className="text-xs text-ds-muted">{ROLE_LABEL[role]}</p>
     </div>
   );
 }
 
+/** 상단바 우측: 현재 역할과 로그아웃 */
 async function TopbarRole() {
   const role = await getRole();
-  return <RoleSwitch role={role} />;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="rounded-full bg-ds-neutral px-2.5 py-1 text-xs font-medium text-ds-muted">{ROLE_LABEL[role]}</span>
+      <form action={logout}>
+        <button type="submit" className="text-xs font-medium text-ds-muted hover:text-ds-strong">
+          로그아웃
+        </button>
+      </form>
+    </div>
+  );
 }

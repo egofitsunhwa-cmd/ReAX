@@ -1,6 +1,7 @@
 "use server";
 
 import { postJson } from "@/lib/api";
+import { getToken } from "@/lib/b/role-server";
 
 export type NoteInput = {
   eventId: string;
@@ -41,7 +42,8 @@ export async function saveFieldNote(input: NoteInput): Promise<SaveResult> {
     return { ok: false, message: "기한은 12.03처럼 월.일로 입력해 주세요." };
   }
 
-  const token = process.env.REAX_LOCAL_NOTE_TOKEN;
+  // 로그인한 사용자의 토큰으로 작성자가 기록됩니다. 로그인 전 방식(로컬 토큰)도 계속 인정.
+  const token = (await getToken()) ?? process.env.REAX_LOCAL_NOTE_TOKEN;
   if (!token) {
     return { ok: false, message: "현장 메모 작성 권한이 설정되지 않았습니다." };
   }
