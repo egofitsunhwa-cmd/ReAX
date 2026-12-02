@@ -72,6 +72,7 @@ class ResultIn(BaseModel):
     promise_owner: Optional[str] = None
     promise_due: Optional[date] = None
     status_after: Optional[str] = None
+    follow_up_date: Optional[date] = None      # C: 보류일 때 다시 연락할 날 (FR-141)
 
 
 @router.post("/handoffs/{handoff_id}/results", status_code=201)
@@ -98,13 +99,15 @@ def results(handoff_id: int, db: Session = Depends(get_db), _: Actor = Depends(g
 class StatusIn(BaseModel):
     status: str
     note: Optional[str] = None
+    follow_up_date: Optional[date] = None      # C: 보류일 때 다시 연락할 날 (FR-141)
 
 
 @router.patch("/handoffs/{handoff_id}/status")
 def set_status(handoff_id: int, body: StatusIn, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     """FR-141 상태 변경 · FR-214 운영 매니저의 '영업팀 요청'."""
     try:
-        return _h(service.set_status(db, _get(db, handoff_id), body.status, body.note, actor.role), detail=True)
+        return _h(service.set_status(db, _get(db, handoff_id), body.status, body.note, actor.role,
+                                     actor=actor.name, follow_up_date=body.follow_up_date), detail=True)
     except PermissionError as e:
         raise HTTPException(403, str(e))
     except ValueError as e:

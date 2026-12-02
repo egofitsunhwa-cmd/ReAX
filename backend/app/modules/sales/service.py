@@ -13,6 +13,8 @@ from app.modules.communications.service import approved_answer
 from app.modules.content.models import Article, InterestRecord
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import HANDOFF_STATUSES, OUTCOMES, SalesHandoff, SalesResult
+from app.core.config import as_of
+from app.modules.sales import status_rules
 from app.rules import lead_rules as sales_rules  # C 확정 규칙 (FR-126~138). B 임시 규칙 sales_rules.py 는 그대로 둠
 
 OUTCOME_TO_STATUS = {"연락 완료": "연락 완료", "회신 없음": "연락 완료", "소개서 발송": "연락 완료",
@@ -95,7 +97,7 @@ def list_handoffs(db: Session, *, status=None, priority=None, event_id=None, ove
 
 def add_result(db: Session, h: SalesHandoff, *, outcome: str, contacted_at: date, method: str, memo: Optional[str],
                promise_text: Optional[str], promise_owner: Optional[str], promise_due: Optional[date],
-               recorded_by: str, status_after: Optional[str] = None) -> SalesResult:
+               recorded_by: str, status_after: Optional[str] = None, follow_up_date: Optional[date] = None) -> SalesResult:
     if outcome not in OUTCOMES:
         raise ValueError(f"결과는 {OUTCOMES} 중 하나")
     status = status_after or OUTCOME_TO_STATUS[outcome]
@@ -106,18 +108,24 @@ def add_result(db: Session, h: SalesHandoff, *, outcome: str, contacted_at: date
     r = SalesResult(handoff_id=h.id, outcome=outcome, status_after=status, contacted_at=contacted_at, method=method,
                     memo=memo, promise_text=promise_text, promise_owner=promise_owner, promise_due=promise_due,
                     recorded_by=recorded_by)
+    status_rules.check(status, memo, follow_up_date, "sales", contacted_at)          # C: 종료 이유·보류 날짜 (FR-141)
+    status_rules.record(db, h, h.status, status, note=memo, follow_up_date=follow_up_date, actor=recorded_by,
+                        role="sales", on=contacted_at)                                 # C: 이력·문의 실적 (FR-141·145)
     h.status = status
     db.add(r)
     db.commit()
     return r
 
 
-def set_status(db: Session, h: SalesHandoff, status: str, note: Optional[str], role: str) -> SalesHandoff:
+def set_status(db: Session, h: SalesHandoff, status: str, note: Optional[str], role: str,
+               actor: str = "unknown", follow_up_date: Optional[date] = None) -> SalesHandoff:
     """FR-214: 운영 매니저는 영업팀이 놓친 건을 '영업팀 요청'으로 바꿀 수 있다."""
     if status == "영업팀 요청" and role not in ("ops", "head"):
         raise PermissionError("'영업팀 요청'은 운영 매니저·본부장만 설정할 수 있습니다")
     if status not in HANDOFF_STATUSES:
         raise ValueError(f"상태는 {HANDOFF_STATUSES} 중 하나")
+    status_rules.check(status, note, follow_up_date, role, as_of())                    # C: 역할·종료 이유·보류 날짜 (FR-141)
+    status_rules.record(db, h, h.status, status, note=note, follow_up_date=follow_up_date, actor=actor, role=role, on=as_of())
     h.status, h.status_note = status, note
     db.commit()
     return h

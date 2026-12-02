@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.db.orm import get_db
 from app.modules.participants.b_view import VIEW, ParticipantView
-from app.modules.sales import leads
+from app.core.config import as_of
+from app.modules.sales import leads, status_rules
 from app.modules.sales.router import _h
 from app.security.roles import Actor, get_actor, require
 
@@ -56,3 +57,15 @@ def take(body: TakeIn, db: Session = Depends(get_db), src: ParticipantView = Dep
         raise HTTPException(404, str(e))
     except ValueError as e:
         raise HTTPException(409, str(e))
+
+
+@router.get("/handoffs/{handoff_id}/status-history")
+def status_history(handoff_id: int, db: Session = Depends(get_db), _: Actor = Depends(get_actor)):
+    """FR-141 상태 변경 이력 (누가·언제·이전→새, 종료 이유·보류 날짜)."""
+    return status_rules.history(db, handoff_id)
+
+
+@router.get("/follow-ups")
+def follow_ups(db: Session = Depends(get_db), _: Actor = Depends(get_actor)):
+    """보류했다가 다시 연락할 날이 된 건 — 영업팀 할 일 (FR-141 ④)."""
+    return [{**_h(h), "follow_up_date": d.isoformat()} for h, d in status_rules.follow_ups_due(db, as_of())]

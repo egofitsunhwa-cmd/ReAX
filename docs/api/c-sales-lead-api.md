@@ -39,3 +39,20 @@ B의 임시 규칙 `backend/app/rules/sales_rules.py` 는 지우지 않았고, `
   "lead_types": ["임원 첫 참석"], "priority": "5순위", "rank": 5,
   "basis": ["CEO · 첫 참석 (FR-132, 요구사항 밖 추가)"]}]
 ```
+
+## 영업 상태 규칙 (FR-141·143·214, 권한정책 v0.9 5.3)
+
+상태 이름은 B의 `HANDOFF_STATUSES` 그대로: `인계 대기` → `연락 완료` → `견적 요청` / `미팅 확정`, 그 밖에 `보류` · `종료` · `영업팀 요청`.
+규칙 코드는 `backend/app/modules/sales/status_rules.py`, 테이블은 마이그레이션 `0009` (`sales_status_changes`, `sales_inquiries`).
+
+| 규칙 | 적용 |
+|---|---|
+| 상태는 영업팀이 바꾼다. 매니저·본부장은 `영업팀 요청`만 | `PATCH .../status` 에서 매니저·본부장이 다른 상태로 바꾸면 403 |
+| `종료`는 이유 필수 | 상태 변경은 `note`, 결과 입력(`진행 안 함`)은 `memo` 가 비면 422 |
+| `보류`는 다시 연락할 날 필수 (오늘 이후) | `follow_up_date` 가 없거나 지난 날이면 422. 그날이 되면 `GET /api/sales/follow-ups` 에 나온다 |
+| `견적 요청`·`미팅 확정`이 되면 문의 실적에 자동으로 한 번 | 고객(참가자)당 1건. 견적 요청 뒤 미팅 확정이 돼도 처음 것만 (문의일 = 결과 입력의 연락일 또는 상태 바꾼 날) |
+| 모든 변경을 이력으로 | `GET /api/sales/handoffs/{id}/status-history` (누가·역할·언제·이전→새·메모·보류 날짜) |
+
+B 코드 연결: `sales/service.py` 의 `add_result`·`set_status` 에 규칙 검사·기록 호출, `router.py` 의 `ResultIn`·`StatusIn` 에 `follow_up_date` 추가.
+
+> 마이그레이션 번호: `0008` 은 B의 `feature/workflow-auto-send` 가 쓰고 있어 `0009` 로 만들고 `down_revision = '0007'` 로 두었다. 그 브랜치가 develop 에 합쳐지면 `down_revision` 을 `'0008'` 로 바꾼다 (안 바꾸면 Alembic head 가 둘이 된다).

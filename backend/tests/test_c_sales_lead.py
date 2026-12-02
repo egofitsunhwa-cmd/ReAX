@@ -197,3 +197,49 @@ def test_manager_can_hand_over_person_without_conditions(client):
     h = r.json()                                   # 불참자도 넘길 수 있다 (조건 판정은 참고로만 붙음)
     assert r.status_code == 201 and h["lead_types"][0] == "매니저 판단" and h["status"] == "영업팀 요청"
     assert h["priority"] == "5순위" if len(h["lead_types"]) == 1 else h["priority"].endswith("순위")
+
+
+# ---------------------------------------------------------------- 영업 상태 규칙 (FR-141·214)
+def _handoffs(client):
+    return client.get("/api/sales/handoffs", headers=H["ops"]).json()
+
+
+def _patch(client, hid, role, **body):
+    return client.patch(f"/api/sales/handoffs/{hid}/status", headers=H[role], json=body)
+
+
+def test_only_sales_changes_status_and_history_is_kept(client):
+    h = _handoffs(client)[0]
+    assert _patch(client, h["id"], "ops", status="연락 완료").status_code == 403            # 매니저는 '영업팀 요청'만
+    assert _patch(client, h["id"], "ops", status="영업팀 요청", note="연락 늦음").status_code == 200
+    assert _patch(client, h["id"], "sales", status="연락 완료", note="전화함").status_code == 200
+    hist = client.get(f"/api/sales/handoffs/{h['id']}/status-history", headers=H["head"]).json()
+    assert [(x["from"], x["to"], x["changed_by"]) for x in hist][-2:] == [
+        (h["status"], "영업팀 요청", "ops.lee"), ("영업팀 요청", "연락 완료", "sales.park")]
+
+
+def test_close_needs_reason_and_hold_needs_date(client):
+    h = _handoffs(client)[1]
+    assert _patch(client, h["id"], "sales", status="종료").status_code == 422
+    assert _patch(client, h["id"], "sales", status="보류").status_code == 422
+    assert _patch(client, h["id"], "sales", status="보류", follow_up_date="2026-09-01").status_code == 422  # 지난 날
+    assert _patch(client, h["id"], "sales", status="보류", note="예산 확정 뒤", follow_up_date="2026-10-01").status_code == 200
+    due = client.get("/api/sales/follow-ups", headers=H["sales"]).json()                     # 기준일 2026-10-01
+    assert [x["id"] for x in due] == [h["id"]] and due[0]["follow_up_date"] == "2026-10-01"
+    assert _patch(client, h["id"], "sales", status="종료", note="올해 도입 계획 없음").status_code == 200
+    assert client.get("/api/sales/follow-ups", headers=H["sales"]).json() == []
+
+
+def test_quote_then_meeting_counts_one_inquiry(client):
+    from app.modules.sales.c_models import SalesInquiry
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+    h = _handoffs(client)[2]
+    url = f"/api/sales/handoffs/{h['id']}/results"
+    assert client.post(url, headers=H["sales"], json={"outcome": "견적 요청", "contacted_at": "2026-10-02"}).status_code == 201
+    assert _patch(client, h["id"], "sales", status="미팅 확정").status_code == 200
+    eng = create_engine(TEST_URL)
+    with Session(eng) as db:
+        rows = list(db.scalars(select(SalesInquiry).where(SalesInquiry.participant_id == h["participant_id"])))
+    eng.dispose()
+    assert len(rows) == 1 and (rows[0].inquiry_type, rows[0].inquiry_date.isoformat()) == ("견적 요청", "2026-10-02")
