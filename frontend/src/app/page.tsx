@@ -1,11 +1,13 @@
 // Figma 노드 12:2 "H-01 대시보드"
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Badge, button, Caret } from "@/components/ds";
 
 import { type Dashboard, loadDashboard } from "./dashboard-data";
+import { type InterestInsightResult, loadInterestInsight } from "./interest-insight";
 
 export const metadata: Metadata = { title: "대시보드" };
 
@@ -20,7 +22,11 @@ export default function DashboardPage() {
 }
 
 async function LoadedScreen() {
-  const data = await loadDashboard();
+  // 관심사 분석은 별도 API 라 실패해도 나머지 대시보드는 그대로 보입니다.
+  const [data, insight] = await Promise.all([
+    loadDashboard(),
+    loadInterestInsight(),
+  ]);
   return (
     <Screen eventCount={data.events.length} today={data.today}>
       <Kpis data={data} />
@@ -31,7 +37,7 @@ async function LoadedScreen() {
       <div className="flex items-start gap-4">
         <EventChart data={data} />
         <div className="flex w-[520px] shrink-0 flex-col gap-4">
-          <Interests />
+          <Interests insight={insight} />
           <Consent data={data} />
         </div>
       </div>
@@ -149,7 +155,7 @@ function HBar({
 }) {
   return (
     <div className="flex items-center gap-2.5">
-      <p className="w-24 shrink-0 text-xs text-ds-text">{label}</p>
+      <p title={label} className="w-36 shrink-0 truncate text-xs text-ds-text">{label}</p>
       <div className="h-2 w-[220px] shrink-0 overflow-hidden rounded bg-ds-neutral">
         {value && (
           <div
@@ -231,11 +237,46 @@ function EventChart({ data }: { data: Dashboard }) {
   );
 }
 
-/** 관심사 분석 결과가 없어 분포와 기획 제안은 비어 있습니다. */
-function Interests() {
+const BAR_COLORS = ["bg-ds-brand-500", "bg-ds-info-500", "bg-ds-warn-600"];
+
+/** 관심사 분포(상위 3개)와 콘텐츠 기획 제안. 참가자별 관심사 분석 결과(B 파트 API)를 집계합니다. */
+function Interests({ insight }: { insight: InterestInsightResult }) {
   return (
-    <Card title="관심사 분포 · 콘텐츠 인사이트" className="flex-none">
-      <p className="text-sm text-ds-muted">{EMPTY}</p>
+    <Card title="관심사 분포 · 콘텐츠 인사이트" className="flex-none" gap="gap-3">
+      {!insight.ok ? (
+        <p className="text-sm text-ds-muted">{insight.message}</p>
+      ) : insight.data.topics.length === 0 ? (
+        <p className="text-sm text-ds-muted">
+          아직 분석된 관심사가 없습니다. 관심사·콘텐츠 화면에서 분석을 실행해 주세요.
+        </p>
+      ) : (
+        <>
+          {insight.data.topics.map((t, i) => (
+            <HBar
+              key={t.topic}
+              label={t.topic}
+              value={{
+                percent: t.percent,
+                text: `${t.percent}%`,
+                color: BAR_COLORS[i % BAR_COLORS.length],
+              }}
+            />
+          ))}
+          {insight.data.gap && (
+            <Link
+              href="/interests"
+              className="text-xs font-medium text-ds-warn-600 hover:underline"
+            >
+              {insight.data.gap.reason === "no_article"
+                ? `${insight.data.gap.topic} 관련 발행 글 없음 → 콘텐츠 기획 제안`
+                : `${insight.data.gap.topic} 질문에 답하는 글 부족 → 콘텐츠 기획 제안`}
+            </Link>
+          )}
+          <p className="text-xs text-ds-muted">
+            분류된 참가자 기록 {insight.data.total}건 기준
+          </p>
+        </>
+      )}
     </Card>
   );
 }
