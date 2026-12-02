@@ -70,6 +70,7 @@ def main(argv=None) -> dict:
             raise SystemExit("행사 데이터가 없습니다. 먼저 python scripts/seed_demo_data.py 를 실행하세요.")
         out["발행 글 적재"] = content.seed_articles(db)
         out["관심사 분석"] = content.run_interests(db, src)
+        out["누적 프로필"] = content.run_profiles(db, src)        # 참가자 상세의 관심사 추출·요약이 읽는 프로필
         for ev in sorted(src.events):
             out[f"감사 메일 {ev}"] = dict(comm.generate_thank_you(db, src, ev, "seed"))
             out[f"맞춤 연락 {ev}"] = dict(comm.generate_custom(db, src, ev, "seed"))
