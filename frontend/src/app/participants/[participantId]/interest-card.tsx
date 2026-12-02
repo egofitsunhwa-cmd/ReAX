@@ -8,8 +8,6 @@ import type { InterestProfile, InterestRecord } from "@/lib/b/types";
 
 import { editInterest } from "../../interests/actions";
 
-const TYPE_LABEL = { explicit: "명시", inferred: "추정", unconfirmed: "미확인" } as const;
-
 /** 참가자 상세 "관심사 추출 (Q-01)": 대표·보조 관심사, 판단 근거, 담당자 수정 (FR-041~043) */
 export function InterestCard({
   profile,
@@ -45,6 +43,9 @@ export function InterestCard({
 
   const main = profile?.interests.find((i) => i.role === "primary") ?? profile?.interests[0];
   const others = profile?.interests.filter((i) => i !== main) ?? [];
+  // 담당자가 대표 관심사를 직접 정한 경우에도, AI 가 질문·설문에서 찾은 결과는 따로 보여 준다
+  const aiFound = main?.manually_set ? profile?.interests.find((i) => i.evidence.length > 0) : undefined;
+  const shown = aiFound ?? main;
   return (
     <section aria-label="관심사 추출" className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-xl border border-ds-line bg-ds-surface p-5">
       <div className="flex items-center gap-2">
@@ -56,43 +57,61 @@ export function InterestCard({
         )}
       </div>
 
-      {!profile || !main ? (
+      {!profile || !main || !shown ? (
         <p className="text-sm text-ds-muted">{message}</p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="brand">{main.topic}</Badge>
-            <Badge tone={main.evidence_type === "explicit" ? "info" : "neutral"}>{TYPE_LABEL[main.evidence_type]}</Badge>
-            {main.manually_set && <Badge tone="info">담당자 지정</Badge>}
-            {main.requires_review && <Badge tone="warn">담당자 확인 필요</Badge>}
-            {others.map((o) => (
-              <Badge key={o.interest_id}>{o.topic}</Badge>
-            ))}
+          <div className="flex flex-col gap-1.5">
+            <p className="text-xs text-ds-muted">대표 관심사</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="brand">{main.topic}</Badge>
+              <span className="text-xs text-ds-text">
+                {main.manually_set
+                  ? `담당자가 직접 정함${main.edited_by ? ` (${main.edited_by})` : ""}`
+                  : main.evidence_type === "explicit"
+                    ? "질문·설문에서 확인됨"
+                    : "직함·참석 행사로 추정"}
+              </span>
+              {main.requires_review && <Badge tone="warn">담당자 확인 필요</Badge>}
+            </div>
+            {main.manually_set && main.edit_note && <p className="text-xs text-ds-muted">정한 이유: {main.edit_note}</p>}
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-medium text-ds-text">판단 근거</p>
-            {main.evidence.length ? (
+          {others.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <p className="text-xs text-ds-muted">그 밖의 관심사</p>
+              <div className="flex flex-wrap gap-2">
+                {others.map((o) => (
+                  <Badge key={o.interest_id}>{o.topic}</Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5 rounded-lg bg-ds-neutral p-3">
+            <p className="text-xs font-medium text-ds-text">
+              {aiFound ? `AI 가 질문·설문에서 찾은 관심사: ${aiFound.topic}` : "이렇게 판단한 근거"}
+            </p>
+            {shown.evidence.length ? (
               <ul className="flex flex-col gap-1.5">
-                {main.evidence.slice(0, 4).map((e) => (
+                {shown.evidence.slice(0, 4).map((e) => (
                   <li key={e.record_id} className="text-xs leading-normal text-ds-text">
-                    <span className="mr-1.5 rounded bg-ds-neutral px-1.5 py-px text-[11px] text-ds-muted">
-                      {e.kind === "question" ? "사전 질문" : "설문"} · {e.event_id}
-                    </span>
+                    <span className="mr-1.5 text-ds-muted">{e.kind === "question" ? "사전 질문" : "설문"} · {e.event_id}</span>
                     <q className="text-ds-strong">{e.quote}</q>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-ds-muted">{main.inferred_basis.length ? `추정 근거: ${main.inferred_basis.join(" · ")}` : "근거 기록 없음"}</p>
+              <p className="text-xs text-ds-text">
+                남긴 질문이나 설문 답이 없어, {shown.inferred_basis.length ? `${shown.inferred_basis.join(" · ")} 을(를) 보고 추정했습니다.` : "근거 기록이 없습니다."}
+              </p>
             )}
             <p className="text-xs text-ds-muted">
-              질문 {main.question_record_count}건 · 설문 {main.survey_count}건 · 서로 다른 행사 {main.distinct_question_events}곳
-              {main.repeated_records ? " (반복)" : ""}
+              질문 {shown.question_record_count}건 · 설문 {shown.survey_count}건 · 서로 다른 행사 {shown.distinct_question_events}곳
+              {shown.repeated_records ? " (반복해서 물음)" : ""}
             </p>
-            {main.edit_note && <p className="text-xs text-ds-muted">수정 사유: {main.edit_note} ({main.edited_by})</p>}
           </div>
-          {main.review_reasons.map((r) => (
+          {[...new Set([...main.review_reasons, ...(profile.review_reasons ?? [])])].map((r) => (
             <p key={r} className="text-xs text-ds-warn-600">• {r}</p>
           ))}
         </>
@@ -116,7 +135,7 @@ export function InterestCard({
       )}
       {editing && target && <p className="text-xs text-ds-muted">{target.event_id} 분석 결과를 수정합니다. 수정 이력이 남습니다.</p>}
       {msg && <p role="alert" className="rounded-lg bg-ds-danger-50 px-3 py-2 text-xs text-red-700">{msg}</p>}
-      <p className="text-xs text-ds-muted">우선순위: 사전 질문 &gt; 설문 &gt; 직함 &gt; 행사</p>
+      <p className="text-xs text-ds-muted">판단 순서: 사전 질문 → 설문 → 직함 → 참석 행사</p>
     </section>
   );
 }
