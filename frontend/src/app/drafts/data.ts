@@ -18,8 +18,12 @@ export type DraftsData = {
   names: Record<string, string>;
   thankYou: Draft[];
   custom: Draft[];
+  /** 선택한 행사의 답변 메일(수신 미동의 질문자) */
+  answer: Draft[];
   /** 모든 회차의 정기 콘텐츠 */
   regular: Draft[];
+  /** 모든 회차의 뉴스레터 */
+  newsletter: Draft[];
 };
 
 export type DraftsResult =
@@ -36,7 +40,7 @@ export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
       eventId && monitor.some((m) => m.event_id === eventId)
         ? eventId
         : (monitor[0]?.event_id ?? "");
-    const [records, attendeeLists, event, thankYou, custom, regular] =
+    const [records, attendeeLists, event, thankYou, custom, answer, regular, newsletter] =
       await Promise.all([
         bFetch<InterestRecord[]>("/api/interests"),
         Promise.all(
@@ -57,7 +61,13 @@ export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
               params: { kind: "custom", event_id: ev },
             })
           : Promise.resolve([] as Draft[]),
+        ev
+          ? bFetch<Draft[]>("/api/drafts", {
+              params: { kind: "answer", event_id: ev },
+            })
+          : Promise.resolve([] as Draft[]),
         bFetch<Draft[]>("/api/drafts", { params: { kind: "regular" } }),
+        bFetch<Draft[]>("/api/drafts", { params: { kind: "newsletter" } }),
       ]);
     const names: Record<string, string> = {};
     for (const a of attendeeLists.flat()) if (a.name) names[a.participant_id] = a.name;
@@ -73,7 +83,9 @@ export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
         names,
         thankYou,
         custom,
+        answer,
         regular,
+        newsletter,
       },
     };
   } catch (e) {

@@ -4,6 +4,10 @@ import { ApiError, bFetch, errorText } from "@/lib/b/api";
 import { getRole } from "@/lib/b/role-server";
 import type {
   AutoSend,
+  BatchKind,
+  BatchResult,
+  BatchStatus,
+  ContactHistory,
   Draft,
   DraftKind,
   DraftPreview,
@@ -60,6 +64,10 @@ export async function regenerateDraft(id: number): Promise<Result<Draft>> {
 export async function approveDraft(id: number): Promise<Result<Draft>> {
   if (!(await isHead())) return DENIED;
   return run(() => bFetch<Draft>(`/api/drafts/${id}/approve`, { method: "POST" }));
+}
+
+export async function fetchContactHistory(participantId: string): Promise<Result<ContactHistory>> {
+  return run(() => bFetch<ContactHistory>(`/api/participants/${participantId}/contact-history`));
 }
 
 export async function generateDrafts(input: {
@@ -134,6 +142,37 @@ export async function runAutoSend(): Promise<Result<Record<string, number | stri
   return run(() =>
     bFetch<Record<string, number | string>[]>("/api/thank-you/auto-send/run", {
       method: "POST",
+    }),
+  );
+}
+
+// ---- 맞춤 연락·답변 메일·2주 글·뉴스레터 운영 ---------------------------------------------------------------
+type Scope = { kind: BatchKind; eventId?: string; issueDate?: string };
+
+export async function fetchBatchStatus(scope: Scope): Promise<Result<BatchStatus>> {
+  return run(() =>
+    bFetch<BatchStatus>("/api/drafts/batch/status", {
+      params: { kind: scope.kind, event_id: scope.eventId, issue_date: scope.issueDate },
+    }),
+  );
+}
+
+export async function approveBatch(scope: Scope, draftIds?: number[]): Promise<Result<BatchResult>> {
+  if (!(await isHead())) return DENIED;
+  return run(() =>
+    bFetch<BatchResult>("/api/drafts/approve-batch", {
+      method: "POST",
+      body: { kind: scope.kind, event_id: scope.eventId, issue_date: scope.issueDate, draft_ids: draftIds },
+    }),
+  );
+}
+
+export async function virtualSendBatch(scope: Scope, draftIds?: number[]): Promise<Result<BatchResult>> {
+  if (!(await isHead())) return DENIED;
+  return run(() =>
+    bFetch<BatchResult>("/api/drafts/virtual-send-batch", {
+      method: "POST",
+      body: { kind: scope.kind, event_id: scope.eventId, issue_date: scope.issueDate, draft_ids: draftIds },
     }),
   );
 }
