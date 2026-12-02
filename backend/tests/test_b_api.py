@@ -579,3 +579,25 @@ def test_auto_send_only_approved_and_never_approves(client):
     client.post(f"/api/drafts/{other}/approve", headers=H["head"])
     assert client.post("/api/thank-you/auto-send/run", headers=H["head"]).json() == []
     assert not next(d for d in _thank(client, "E02") if d["id"] == other)["sent_at"]
+
+
+def test_manual_edit_applies_even_when_reanalysis_fails(client, monkeypatch):
+    """FR-043: LLM 재분석이 실패해 이전 결과를 유지할 때도 담당자의 수정은 프로필에 반영된다 (재분석 필요 표시는 남김)."""
+    from app.modules.content import service as content
+    client.post("/api/interest-profiles/run", headers=H["ops"])
+    row = next(r for r in client.get("/api/interests", params={"event_id": "E01"}, headers=H["ops"]).json()
+               if r["primary_topic"] != "교육 효과 측정" and not r["edited_by"])
+    pid = row["participant_id"]
+    assert client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).status_code == 200
+    real = content.build_profile
+
+    def failing(recs, agent):
+        p = real(recs, agent)
+        p.llm_failed = True
+        return p
+    monkeypatch.setattr(content, "build_profile", failing)
+    assert client.patch(f"/api/interests/{pid}/E01", headers=H["ops"], json={"primary_topic": "교육 효과 측정", "note": "전화 확인"}).status_code == 200
+    p = client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).json()
+    top = p["interests"][0]
+    assert (top["topic"], top["role"], top["manually_set"], top["edit_note"]) == ("교육 효과 측정", "primary", True, "전화 확인")
+    assert any("재분석 필요" in r for r in p["review_reasons"]) and p["requires_review"] is True      # 담당자 필요 항목으로 남는다

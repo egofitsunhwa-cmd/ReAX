@@ -24,6 +24,7 @@ import hashlib
 import json
 
 from ai.agents.profile_builder import apply_manual_edit, build_profile, input_fingerprint
+from ai.schemas.profile import InterestProfile
 from app.modules.content.models import (Article, InterestEdit, InterestProfileRecord, InterestRecord,
                                         LLMAnalysisCache)
 
@@ -300,6 +301,13 @@ def run_profiles(db: Session, src: ParticipantView, participant_id: Optional[str
         if row and prof.llm_failed and not row.llm_failed:
             # 실패한 분석으로 정상 결과를 덮어쓰지는 않되, 최신 이력이 반영되지 않았음을 담당자 필요 항목으로 남긴다
             stale = dict(row.profile or {})
+            if edits and stale:                     # 담당자 수정은 LLM 과 무관하게 이전 결과 위에 반영한다 (FR-043)
+                last = edits[-1]
+                note_ = next((x.note for x in db.scalars(select(InterestEdit).where(InterestEdit.record_id == last.id)
+                                                         .order_by(InterestEdit.edited_at.desc()))), None)
+                stale = apply_manual_edit(InterestProfile.model_validate(stale), agent.ref, last.primary_topic,
+                                          last.edited_by, note_).model_dump(mode="json")
+                row.primary_interest_id = next((e["interest_id"] for e in stale["interests"] if e["role"] == "primary"), None)
             note = "최신 이력 분석에 실패(LLM)해 이전 결과를 유지함 → 재분석 필요"
             stale["review_reasons"] = [r for r in stale.get("review_reasons", []) if r != note] + [note]
             stale["requires_review"] = True
