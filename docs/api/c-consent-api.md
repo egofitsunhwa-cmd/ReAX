@@ -46,6 +46,7 @@
 | `PUT /api/consent/answer-assignments` `{draft_id, assignee_role, assignee_name?, note?}` | 본부장 | 매니저가 못 쓰는 답의 담당을 운영 매니저(`ops`)·영업팀장(`sales`) 중에서 지정. 다시 지정하면 바뀜. '답변 필요'가 아니면 409, 잘못된 역할 422 |
 | `DELETE /api/consent/answer-assignments/{draft_id}` | 본부장 | 지정 풀기 (다시 운영 매니저가 담당) |
 
+화면은 `/answer-assignments`(답변 담당): 본부장은 담당 지정·변경·풀기, 운영 매니저는 '내 담당만' 보기와 답 쓰러 가기(`/interests`), 영업팀장은 지정받은 질문만(보낸 사람 가림).
 쓴 답은 기존 답변 모음(`/api/answers`)에 저장되고, 승인된 답이 달리면 초안이 '답변 필요'를 벗어나 지정이 끝난다 (끝남은 초안 상태로 계산).
 
 ## 갈아 끼우기 `consent/install.py`
@@ -69,4 +70,4 @@
 
 ## 테스트
 
-`backend/tests/test_consent_rules.py`(판단표, DB 없음), `test_contact_criteria.py`, `test_consent_install.py`, `test_consent_exclusions.py`, `test_consent_gaps.py`. 화면은 `frontend/src/app/contact-criteria/contact-criteria.test.tsx`.
+`backend/tests/test_consent_rules.py`(판단표, DB 없음), `test_contact_criteria.py`, `test_consent_install.py`, `test_consent_exclusions.py`, `test_consent_gaps.py`. 화면은 `frontend/src/app/contact-criteria/contact-criteria.test.tsx`, `frontend/src/app/answer-assignments/answer-assignments.test.tsx`.
