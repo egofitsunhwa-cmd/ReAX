@@ -185,3 +185,13 @@ textarea.field.body { min-height: 190px; resize: vertical; line-height: 1.55; }
 .kv dt { color: var(--text-3); }
 .kv dd { margin: 0; }
 .mail-body { white-space: pre-wrap; font: inherit; line-height: 1.6; background: var(--head-bg); border-radius: 8px; padding: 14px 16px; }
+
+/* 일괄 선택 · 예약 자동 발송 */
+.person-row { padding: 0; align-items: stretch; }
+.person-main { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 6px; border: 0; background: none; text-align: left; min-width: 0; }
+.row-check { margin: 0 4px 0 6px; align-self: center; }
+.check-all { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--text-2); }
+.list-filter { display: flex; align-items: center; }
+.bulk { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 12px; background: #fff; border: 1px solid var(--green); border-radius: 10px; }
+.bulk .btn { height: 30px; padding: 0 12px; font-size: 13px; }
+.auto { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }

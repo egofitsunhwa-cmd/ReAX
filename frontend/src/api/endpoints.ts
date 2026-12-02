@@ -1,6 +1,6 @@
 import { request } from './client';
 import type {
-  Answer, Article, Attendee, Draft, DraftKind, DraftPreview, EventInfo, InterestProfile, InterestRecord,
+  Answer, Article, Attendee, AutoSend, Draft, DraftKind, DraftPreview, EventInfo, InterestProfile, InterestRecord,
   MaterialsApprovalResult, PendingProfile, Role, ThankYouMonitor, Unmet,
 } from './types';
 
@@ -56,9 +56,15 @@ export const api = {
   thankYouMonitor: (role: Role) => request<ThankYouMonitor[]>(role, '/api/thank-you/monitor'),
   setMaterialsApproval: (role: Role, eventId: string, approved: boolean, note?: string) =>
     request<MaterialsApprovalResult>(role, `/api/thank-you/${eventId}/materials-approval`, { method: 'PUT', body: { approved, note } }),
-  approveThankYou: (role: Role, eventId: string) =>
-    request<{ approved?: number; needs_individual?: number; not_ready?: number }>(role, `/api/thank-you/${eventId}/approve`, { method: 'POST' }),
-  virtualSend: (role: Role, eventId: string) =>
-    request<{ sent?: number; not_approved?: number; not_due?: number; blocked?: number; recheck_failed?: number }>(
-      role, `/api/thank-you/${eventId}/virtual-send`, { method: 'POST' }),
+  /** draftIds 를 주면 선택한 초안만, 없으면 행사 전체 */
+  approveThankYou: (role: Role, eventId: string, draftIds?: number[]) =>
+    request<{ approved?: number; needs_individual?: number; not_ready?: number; ignored?: number }>(
+      role, `/api/thank-you/${eventId}/approve`, { method: 'POST', body: draftIds ? { draft_ids: draftIds } : undefined }),
+  virtualSend: (role: Role, eventId: string, draftIds?: number[]) =>
+    request<{ sent?: number; not_approved?: number; not_due?: number; blocked?: number; recheck_failed?: number; already_sent?: number }>(
+      role, `/api/thank-you/${eventId}/virtual-send`, { method: 'POST', body: draftIds ? { draft_ids: draftIds } : undefined }),
+  // 예약 자동 발송 (승인된 초안만, 예정 시각이 지난 것만)
+  setAutoSend: (role: Role, eventId: string, enabled: boolean) =>
+    request<AutoSend>(role, `/api/thank-you/${eventId}/auto-send`, { method: 'PUT', body: { enabled } }),
+  runAutoSend: (role: Role) => request<Record<string, number | string>[]>(role, '/api/thank-you/auto-send/run', { method: 'POST' }),
 };

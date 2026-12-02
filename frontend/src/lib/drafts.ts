@@ -110,6 +110,9 @@ export function buildRows({ kind, drafts, people, attended }: BuildInput): Row[]
   return rows.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 }
 
+/** 일괄 선택할 수 있는 행: 초안이 있고, 아직 보내지 않았고, 발송 제외가 아닌 것 */
+export const isSelectable = (r: Row): boolean => !!r.draft && !r.draft.sent_at && r.draft.status !== 'excluded';
+
 export function summary(rows: Row[], targetCount: number) {
   const send = rows.filter((r) => r.draft && r.kind !== 'excluded').length;
   return { target: Math.max(targetCount, rows.length), send, excluded: Math.max(targetCount, rows.length) - send };

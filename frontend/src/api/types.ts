@@ -219,6 +219,15 @@ export interface ThankYouMonitor {
   missing_participants: string[];
   materials_approved: boolean;
   issues: string[];
+  auto_send: AutoSend;
+}
+
+export interface AutoSend {
+  event_id: string;
+  enabled: boolean;
+  updated_by: string | null;
+  last_run_at: string | null;
+  last_result: Record<string, number> | null;
 }
 
 export interface MaterialsApprovalResult {

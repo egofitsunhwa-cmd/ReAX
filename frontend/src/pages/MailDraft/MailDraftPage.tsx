@@ -28,9 +28,11 @@ export function MailDraftPage({ onNavigate }: { onNavigate: (r: Route) => void }
   const [interest, setInterest] = useState<InterestRecord | null>(null);
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checked, setChecked] = useState<Set<number>>(new Set());
   const { data, status, error, reload, firstEvent } = useDraftData(role, eventId);
 
   useEffect(() => { if (!eventId && firstEvent) setEventId(firstEvent); }, [firstEvent, eventId]);
+  useEffect(() => { setChecked(new Set()); }, [eventId, tab, role]);                    // 행사·탭·권한이 바뀌면 선택을 비운다
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 6000);
@@ -139,7 +141,10 @@ export function MailDraftPage({ onNavigate }: { onNavigate: (r: Route) => void }
 
       {status === 'ready' && (
         <>
-          {tab === 'thank_you' && <ThankYouOps m={monitor} approvedCount={approvedCount} onDone={(msg) => { void reload(); setToast(msg); }} />}
+          {tab === 'thank_you' && (
+            <ThankYouOps m={monitor} approvedCount={approvedCount} selected={[...checked]} onClearSelection={() => setChecked(new Set())}
+              onDone={(msg) => { void reload(); setToast(msg); }} />
+          )}
           {rows.length === 0 ? (
             <div className="card empty" style={{ marginTop: 20 }}>
               {tab === 'regular' ? '정기 콘텐츠 회차가 없습니다.' : '이 행사에는 아직 초안이 없습니다.'}
@@ -147,7 +152,10 @@ export function MailDraftPage({ onNavigate }: { onNavigate: (r: Route) => void }
             </div>
           ) : (
             <div className="grid3">
-              <DraftList rows={rows} names={data.names} summary={sum} selected={row?.key ?? null} filter={filter} onFilter={setFilter} onSelect={setSelectedKey} />
+              <DraftList rows={rows} names={data.names} summary={sum} selected={row?.key ?? null} filter={filter} onFilter={setFilter} onSelect={setSelectedKey}
+                checkable={tab === 'thank_you' && !!monitor?.auto_send} checked={checked}
+                onCheck={(id) => setChecked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
+                onCheckAll={(ids, on) => setChecked((s) => { const n = new Set(s); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; })} />
               <DraftEditor row={row} preview={preview} names={data.names} onSaved={() => { void reload(); setToast('수정했습니다. 정책 검사를 다시 했고, 승인은 다시 받아야 합니다.'); }} onGenerate={generate} />
               <div className="side">
                 <PolicyCheckCard draft={draft} />
