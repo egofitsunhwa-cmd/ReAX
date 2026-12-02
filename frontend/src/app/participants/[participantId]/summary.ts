@@ -1,5 +1,5 @@
 // 참가자 요약(FR-183): 이미 저장된 사실만 모아 줄로 만듭니다. 새로운 내용을 지어내지 않고, 줄마다 출처를 붙입니다.
-import type { ContactHistory, InterestProfile } from "@/lib/b/types";
+import type { ContactHistory, InterestProfile, InterestRecord } from "@/lib/b/types";
 
 import type { ParticipantDetail } from "./detail";
 
@@ -21,6 +21,8 @@ export function buildSummary(
   person: ParticipantDetail,
   profile: InterestProfile | null,
   history: ContactHistory | null,
+  /** 행사별 분석 결과 (최근 행사 순). 누적 프로필이 없을 때 직함·행사 추정 관심사를 보여 준다 */
+  records: InterestRecord[] = [],
 ): SummaryLine[] {
   const lines: SummaryLine[] = [];
   const attended = person.participations.filter((p) => p.attendance_status === "attended");
@@ -42,6 +44,17 @@ export function buildSummary(
       text: `${main.topic}${main.manually_set ? " (담당자 지정)" : ""}${others.length ? ` · 보조 ${others.join(", ")}` : ""}`,
       source: "관심사 분석",
       attention: main.requires_review,
+    });
+  }
+
+  if (!profile?.interests.length && records.length) {
+    const r = records[0];
+    lines.push({
+      key: "interest",
+      label: "관심 분야",
+      text: `${r.primary_topic}${r.edited_by ? " (담당자 지정)" : r.tags.every((t) => t.inferred) ? " (직함·참석 행사로 추정)" : ""}`,
+      source: "관심사 분석",
+      attention: r.needs_review,
     });
   }
 
