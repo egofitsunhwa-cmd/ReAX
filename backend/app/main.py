@@ -33,6 +33,7 @@ from app.modules.participants.queries import (
     event_summary,
     participant_detail,
 )
+from app.modules.reporting.router import router as reports_router
 from app.modules.sales.leads_router import router as sales_leads_router
 from app.modules.sales.router import router as sales_router
 from app.modules.surveys.queries import contact_check_queue
@@ -78,6 +79,7 @@ app.include_router(content_router)
 app.include_router(comm_router)
 app.include_router(sales_router)
 app.include_router(sales_leads_router)
+app.include_router(reports_router)
 Database = Annotated[Connection, Depends(get_connection)]
 
 

@@ -243,3 +243,23 @@ def test_quote_then_meeting_counts_one_inquiry(client):
         rows = list(db.scalars(select(SalesInquiry).where(SalesInquiry.participant_id == h["participant_id"])))
     eng.dispose()
     assert len(rows) == 1 and (rows[0].inquiry_type, rows[0].inquiry_date.isoformat()) == ("견적 요청", "2026-10-02")
+
+
+# ---------------------------------------------------------------- 문의 실적 (FR-145~147)
+def test_attribution_is_latest_attended_event_on_or_before_inquiry():
+    from app.modules.reporting.inquiries import attribute
+    attended = [("E01", date(2026, 9, 10)), ("E03", date(2026, 10, 15)), ("E02", date(2026, 9, 30))]
+    assert attribute(attended, date(2026, 10, 2)) == "E02"          # 문의일 이후 E03 은 제외
+    assert attribute(attended, date(2026, 9, 30)) == "E02"          # 당일 포함
+    assert attribute(attended, date(2026, 9, 1)) is None            # 그 전에 참석한 행사가 없음
+    assert attribute([], date(2026, 10, 2)) is None                 # 불참 행사는 애초에 목록에 없음
+
+
+def test_inquiry_report_by_role(client):
+    full = client.get("/api/reports/inquiries", headers=H["head"]).json()
+    assert full["total"] >= 1 and full["total"] == sum(e["inquiries"] for e in full["by_event"])
+    assert {"participant_id", "name", "company"} <= set(full["items"][0])
+    assert all(i["inquiry_type"] in ("견적 요청", "미팅 확정") for i in full["items"])     # FR-146
+    assert full["by_event"][0]["event_id"] == "E01"                                       # E01 참석 뒤 문의
+    num = client.get("/api/reports/inquiries", headers=H["sales"]).json()
+    assert num["total"] == full["total"] and "name" not in num["items"][0]               # 영업팀은 숫자만

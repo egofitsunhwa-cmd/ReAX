@@ -56,3 +56,19 @@ B의 임시 규칙 `backend/app/rules/sales_rules.py` 는 지우지 않았고, `
 B 코드 연결: `sales/service.py` 의 `add_result`·`set_status` 에 규칙 검사·기록 호출, `router.py` 의 `ResultIn`·`StatusIn` 에 `follow_up_date` 추가.
 
 > 마이그레이션 번호: `0008` 은 B의 `feature/workflow-auto-send` 가 쓰고 있어 `0009` 로 만들고 `down_revision = '0007'` 로 두었다. 그 브랜치가 develop 에 합쳐지면 `down_revision` 을 `'0008'` 로 바꾼다 (안 바꾸면 Alembic head 가 둘이 된다).
+
+## 문의 실적 (FR-145~147)
+
+`GET /api/reports/inquiries` — 세 역할. 코드 `backend/app/modules/reporting/inquiries.py`.
+
+- FR-145 `견적 요청`·`미팅 확정`만 문의. 고객당 1건 (상태 규칙이 `sales_inquiries` 에 자동 기록).
+- FR-146 소개서 요청·일반 질문은 세지 않는다.
+- FR-147 문의일 이전(당일 포함)에 **실제로 참석한** 행사 중 가장 최근 행사의 성과. 불참·문의일 이후 행사는 제외, 없으면 `귀속 행사 없음`.
+- 영업팀에는 이름 없는 숫자만, 매니저·본부장에는 사람별 목록도 (권한정책 v0.9 5.4).
+
+```json
+{"total": 1, "companies": 1,
+ "by_event": [{"event_id": "E01", "event_name": "…", "event_date": "2026-09-10", "inquiries": 1, "companies": 1}],
+ "items": [{"inquiry_type": "견적 요청", "inquiry_date": "2026-10-02", "event_id": "E01",
+            "participant_id": "…", "name": "…", "company": "…"}]}
+```
