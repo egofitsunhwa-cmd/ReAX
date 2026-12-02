@@ -211,12 +211,21 @@ def put_materials_approval(event_id: str, body: MaterialsIn, db: Session = Depen
         raise HTTPException(404, str(e))
 
 
+class SelectIn(BaseModel):
+    draft_ids: Optional[list[int]] = None      # 주면 선택한 초안만 (일괄 선택), 없으면 행사 전체
+
+
+class AutoSendIn(BaseModel):
+    enabled: bool
+
+
 @router.post("/thank-you/{event_id}/approve")
-def thank_you_approve(event_id: str, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
-                      actor: Actor = Depends(require("head"))):
-    """행사의 감사 메일 문안을 한 번에 승인 (정책 §3.1). 대표·임원 등은 제외되어 한 통씩 승인해야 한다 (§6)."""
+def thank_you_approve(event_id: str, body: Optional[SelectIn] = None, db: Session = Depends(get_db),
+                      src: ParticipantView = Depends(VIEW), actor: Actor = Depends(require("head"))):
+    """행사의 감사 메일 문안을 한 번에 승인 (정책 §3.1). draft_ids 로 선택한 초안만 승인할 수도 있다.
+    대표·임원 등은 제외되어 한 통씩 승인해야 한다 (§6)."""
     try:
-        return thank_you.approve_event(db, src, event_id, actor.name)
+        return thank_you.approve_event(db, src, event_id, actor.name, body.draft_ids if body else None)
     except LookupError as e:
         raise HTTPException(404, str(e))
 
@@ -231,9 +240,33 @@ def approve_one(draft_id: int, db: Session = Depends(get_db), actor: Actor = Dep
 
 
 @router.post("/thank-you/{event_id}/virtual-send")
-def thank_you_virtual_send(event_id: str, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
-                           actor: Actor = Depends(require("head"))):
-    """가상 발송(NFR-013): 예정일이 된 준비 완료 초안에 발송 처리 시각만 기록한다. 실제 메일은 보내지 않는다."""
+def thank_you_virtual_send(event_id: str, body: Optional[SelectIn] = None, db: Session = Depends(get_db),
+                           src: ParticipantView = Depends(VIEW), actor: Actor = Depends(require("head"))):
+    """가상 발송(NFR-013): **승인된** 초안 중 예정 시각이 지난 것에 발송 처리 시각만 기록한다. 실제 메일은 보내지 않는다.
+    draft_ids 로 선택한 초안만 보낼 수도 있다 (일괄 선택 발송)."""
     if event_id not in src.events:
         raise HTTPException(404, f"등록되지 않은 행사입니다: {event_id}")
-    return thank_you.virtual_send(db, src, event_id, actor.name)
+    return thank_you.virtual_send(db, src, event_id, actor.name, body.draft_ids if body else None)
+
+
+@router.get("/thank-you/{event_id}/auto-send")
+def get_auto_send(event_id: str, db: Session = Depends(get_db), _: Actor = Depends(staff)):
+    """예약 자동 발송 설정과 마지막 실행 결과."""
+    return thank_you.get_auto_send(db, event_id)
+
+
+@router.put("/thank-you/{event_id}/auto-send")
+def put_auto_send(event_id: str, body: AutoSendIn, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                  actor: Actor = Depends(require("head"))):
+    """예약 자동 발송 켜기·끄기(본부장). 켜져 있으면 서버가 정기적으로 승인된 초안 중 예정 시각이 지난 것을 가상 발송한다.
+    승인되지 않은 초안은 나가지 않는다 (정책 §1)."""
+    try:
+        return thank_you.set_auto_send(db, src, event_id, body.enabled, actor.name)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/thank-you/auto-send/run")
+def run_auto_send(db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW), _: Actor = Depends(require("head"))):
+    """자동 발송 점검을 지금 한 번 실행 (스케줄러가 하는 일과 같다). 시연·확인용."""
+    return thank_you.run_auto_send(db, src)

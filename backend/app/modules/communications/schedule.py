@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from app.core.config import ROOT
+from app.core.config import ROOT, as_of
 
 _FILE = json.loads((ROOT / "data" / "reference" / "send_schedule.json").read_text(encoding="utf-8"))
 _POLICY = _FILE["thank_you"]
@@ -35,6 +35,16 @@ def scheduled_send_at(event_date: date) -> datetime:
     """FR-059 감사 메일은 행사 다음 날 09:00에 한 번. 그날이 휴일이면 다음 영업일 (메일 정책 §3.1)."""
     d = next_business_day(event_date + timedelta(days=_POLICY["days_after_event"]))
     return datetime.combine(d, time(_POLICY["hour"], _POLICY["minute"]), tzinfo=TZ)
+
+
+def now() -> datetime:
+    """현재 시각(KST). 시연 기준일(REAX_AS_OF)의 날짜에 지금의 시각을 붙인다 — 그래야 '예정 시각(09:00)이 됐는가'를 시각까지 판단할 수 있다."""
+    return datetime.combine(as_of(), datetime.now(TZ).timetz())
+
+
+def is_due(scheduled: Optional[datetime]) -> bool:
+    """예정 시각이 지났는가 (예정이 없으면 바로 보낼 수 있다)."""
+    return scheduled is None or scheduled <= now()
 
 
 def approval_alert_at(scheduled: datetime) -> datetime:

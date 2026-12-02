@@ -96,3 +96,15 @@ class MaterialsApproval(Base):
     approved_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     note: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)      # 예: 강사 확인 방법·일시
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ThankYouAutoSend(Base):
+    """감사 메일 예약 자동 발송 설정(행사별). 켜져 있으면 서버가 정기적으로 **승인된 초안 중 예정 시각이 지난 것**만 가상 발송한다.
+    자동으로 승인하지는 않는다 (메일 정책 §1)."""
+    __tablename__ = "thank_you_auto_send"
+    event_id: Mapped[str] = mapped_column(Text, ForeignKey("events.event_id"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    last_run_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_result: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)

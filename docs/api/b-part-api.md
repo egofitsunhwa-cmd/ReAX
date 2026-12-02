@@ -170,6 +170,18 @@ python -m evaluation.evaluators.eval_interest
 | `POST /api/thank-you/{event}/virtual-send` | 본부장 | **가상 발송**: 승인된 초안 중 예정일이 된 것에 발송 처리 시각(`sent_at`)만 기록. 실제 메일은 보내지 않음(NFR-013) |
 | `GET /api/drafts?kind=thank_you&overdue=true` | 본부장·운영 | 일정 초과 초안만. 초안 응답에 `scheduled_send_at` `sent_at` `approved_at` `delay_reason` `overdue` 추가 |
 
+**일괄 선택 · 예약 자동 발송** (감사 메일, 메일 정책 §1: 승인된 것만, 자동 승인 없음)
+
+| 메서드 · 경로 | 권한 | 역할 |
+|---|---|---|
+| `POST /api/thank-you/{event}/approve` `{draft_ids?}` | 본부장 | `draft_ids` 를 주면 **선택한 초안만** 승인. 대표·임원 등은 제외(`needs_individual`), 다른 행사 초안은 무시(`ignored`) |
+| `POST /api/thank-you/{event}/virtual-send` `{draft_ids?}` | 본부장 | `draft_ids` 를 주면 선택한 초안만 가상 발송. 승인된 것 중 **예정 시각이 지난 것**만 나간다(`not_approved`·`not_due` 로 건수 안내) |
+| `GET/PUT /api/thank-you/{event}/auto-send` | 조회 본부장·운영 / 변경 본부장 | 행사별 **예약 자동 발송** 켜기·끄기, 마지막 실행 시각·결과 |
+| `POST /api/thank-you/auto-send/run` | 본부장 | 자동 발송 점검을 지금 한 번 실행 (스케줄러가 하는 일과 같음) |
+
+- 서버가 `REAX_AUTO_SEND_INTERVAL`(초, 기본 60)마다 점검하고, 자동 발송이 켜진 행사에서 **승인된 초안 중 예정 시각이 지난 것**만 가상 발송한다. 승인하지 않으며, 승인 안 된 초안은 `승인 지연`으로 남는다. 서버가 꺼져 있던 동안 지난 예정은 다음 점검에서 처리된다. `REAX_AUTO_SEND=0` 이면 스케줄러를 켜지 않는다. 실제 메일은 보내지 않는다(NFR-013).
+- 감사 메일 현황(`GET /api/thank-you/monitor`)에 `auto_send`(설정·마지막 실행) 가 포함된다.
+
 - 설문 링크(FR-061)는 항상 넣고, 비어 있으면 승인할 수 없다(`blocked`). 발표 자료는 승인 전에는 문단 자체가 없고, 승인했는데 링크가 비면 막힌다.
 - 이메일이 없거나 형식이 틀리면 어떤 초안이든 `blocked`(연락처 확인 필요). 재참석자에게는 "지난 ○○에 이어 이번 행사에도…" 한 문장이 들어간다.
 - 보낸(가상) 초안은 수정·재생성할 수 없고, 다시 생성해도 덮어쓰지 않는다. 승인 없이 기한이 지나도 자동 승인·발송되지 않는다(정책 §1-1).
