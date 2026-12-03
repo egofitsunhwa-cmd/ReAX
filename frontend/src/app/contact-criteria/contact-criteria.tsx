@@ -120,13 +120,6 @@ export function ContactCriteria({ data, role }: { data: CriteriaData; role: Role
         </div>
       </div>
 
-      {/* FR-105 ① 누가 바꾸나: 본부장만. 매니저는 보기 + 변경 요청 */}
-      <p className="rounded-[10px] bg-ds-neutral px-3.5 py-2.5 text-[13px] text-ds-muted">
-        {head
-          ? "본부장만 바꿀 수 있습니다. 바꾼 뒤 새로 만드는 초안부터 적용되고, 이미 승인 요청·승인된 메일은 그대로이며 수신 동의는 보내기 직전에 다시 확인합니다."
-          : "운영 매니저는 볼 수 있고, 바꾸려면 값을 고친 뒤 변경 요청을 보내세요. 본부장에게 알림이 가고 본부장이 적용합니다."}
-      </p>
-
       {notice && (
         <p
           role={notice.ok ? "status" : "alert"}
@@ -138,10 +131,7 @@ export function ContactCriteria({ data, role }: { data: CriteriaData; role: Role
 
       {head && requests && requests.pending_count > 0 && <Requests requests={requests.requests} busy={busy} onDecide={decide} />}
 
-      {/* 발송 시각·기한·업무 시간은 김선화 요구사항(FR-059·063·069·070·076)이라 이 화면에서 바꾸지 않는다 */}
-      <p className="text-[13px] text-ds-muted">
-        감사 메일 발송 시각, 맞춤 연락 기한, 업무 시간·쉬는 날, 정기 콘텐츠 요일은 김선화 요구사항이라 이 화면에서 바꾸지 않고 각 규칙이 그대로 갖고 있습니다.
-      </p>
+      {/* 발송 시각·기한·업무 시간은 김선화 요구사항(FR-059·063·069·070·076)이라 이 화면에서 바꾸지 않는다. 화면 안내 문구는 사용자 결정(12-03)으로 뺐다 */}
 
       <div className="grid grid-cols-[2fr_1fr] gap-5">
         {/* 수신 동의 정책 FR-099~104·107·108·199 */}
