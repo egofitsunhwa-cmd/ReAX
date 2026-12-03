@@ -34,3 +34,34 @@ export const ACTION_LABEL: Record<string, string> = {
   reject: "반려",
   cancel: "승인 취소",
 };
+
+/** 기한 아래 한 줄: "07.10 09:00 예정 · 3일 지남" / "07.10 09:00 예정". 예정 시각이 없으면 null. */
+export function dueDetail(item: QueueItem, asOf: string): string | null {
+  if (!item.scheduled_send_at) return null;
+  const when = `${shortTime(item.scheduled_send_at)} 예정`;
+  const day = (x: string) => Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10));
+  const late = Math.round((day(asOf) - day(item.scheduled_send_at)) / 86_400_000);
+  return late >= 1 ? `${when} · ${late}일 지남` : when;
+}
+
+/** "5분 전" · "3시간 전" · "2일 전" (기준 시각 asOf) */
+export function ago(iso: string, asOf: string): string {
+  const min = Math.max(0, Math.floor((Date.parse(asOf) - Date.parse(iso)) / 60_000));
+  if (min < 60) return `${min}분 전`;
+  if (min < 60 * 24) return `${Math.floor(min / 60)}시간 전`;
+  return `${Math.floor(min / 60 / 24)}일 전`;
+}
+
+/** 승인 이력 묶기: 같은 사람이 같은 분에 같은 메일(제목·종류)로 같은 일을 하면 한 줄로 (묶음 승인 6통 → 1줄). */
+export function groupLogs<T extends { action: string; actor: string; kind_label: string; subject: string; note: string | null; created_at: string }>(
+  logs: T[],
+): { first: T; items: T[] }[] {
+  const out: { key: string; first: T; items: T[] }[] = [];
+  for (const l of logs) {
+    const key = [l.action, l.actor, l.kind_label, l.subject, l.note ?? "", l.created_at.slice(0, 16)].join("|");
+    const last = out[out.length - 1];
+    if (last && last.key === key) last.items.push(l);
+    else out.push({ key, first: l, items: [l] });
+  }
+  return out.map(({ first, items }) => ({ first, items }));
+}
