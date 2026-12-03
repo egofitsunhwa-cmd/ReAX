@@ -33,7 +33,9 @@ from app.modules.communications import thank_you
 from app.modules.communications.models import Draft
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import SalesHandoff
-from app.workflows.screen_text import clean_all
+from app.workflows.screen_text import clean, clean_all
+from app.security.models import UserAccount
+from app.security.roles import ROLE_LABEL
 from app.workflows.models import (APPROVED, PENDING, REJECTED, STAGE_LABEL, ApprovalDelegation, ApprovalLog,
                                   ApprovalRequest)
 
@@ -228,19 +230,30 @@ def queue(db: Session, src: ParticipantView, kind: Optional[str] = None, event_i
     }
 
 
+def _names(db: Session) -> dict[str, str]:
+    """로그인 아이디 → 화면에 보일 이름. 계정에 없는 아이디(예: 예전 web.head)는 역할 이름으로 보인다."""
+    return {u.login_id: u.display_name for u in db.scalars(select(UserAccount))}
+
+
+def actor_name(names: dict[str, str], actor: str, role: Optional[str]) -> str:
+    return names.get(actor) or ROLE_LABEL.get(role or "", actor)
+
+
 def history(db: Session, draft_id: int) -> list[dict]:
     """FR-120 메일 한 통의 승인 기록 (오래된 것부터)."""
+    names = _names(db)
     return [{"id": x.id, "action": x.action, "from_stage": x.from_stage,
              "from_label": STAGE_LABEL.get(x.from_stage) if x.from_stage else None,
              "to_stage": x.to_stage, "to_label": STAGE_LABEL.get(x.to_stage, x.to_stage), "actor": x.actor,
-             "actor_role": x.actor_role, "draft_version": x.draft_version, "note": x.note,
+             "actor_name": actor_name(names, x.actor, x.actor_role),
+             "actor_role": x.actor_role, "draft_version": x.draft_version, "note": clean(x.note),
              "created_at": x.created_at.isoformat()}
             for x in db.scalars(select(ApprovalLog).where(ApprovalLog.draft_id == draft_id).order_by(ApprovalLog.id))]
 
 
 def recent_logs(db: Session, src: ParticipantView, limit: int = 30) -> list[dict]:
     """H-08 ④ 승인 이력: 최근 승인·반려·요청 기록 (메일 이름·시각·한 사람·결과)."""
-    out = []
+    out, names = [], _names(db)
     rows = db.execute(select(ApprovalLog, Draft).join(Draft, Draft.id == ApprovalLog.draft_id)
                       .order_by(ApprovalLog.id.desc()).limit(min(max(limit, 1), 200)))
     for x, d in rows:
@@ -249,7 +262,8 @@ def recent_logs(db: Session, src: ParticipantView, limit: int = 30) -> list[dict
         out.append({"id": x.id, "draft_id": d.id, "kind": kind, "kind_label": KIND_LABEL.get(kind, kind),
                     "event_name": ev.name if ev else None, "subject": d.subject, "action": x.action,
                     "to_label": STAGE_LABEL.get(x.to_stage, x.to_stage), "actor": x.actor, "actor_role": x.actor_role,
-                    "note": x.note, "created_at": x.created_at.isoformat()})
+                    "actor_name": actor_name(names, x.actor, x.actor_role),
+                    "note": clean(x.note), "created_at": x.created_at.isoformat()})
     return out
 
 

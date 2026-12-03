@@ -357,12 +357,12 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
                 <li key={l.id} className="px-4 py-2.5">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="w-24 text-ds-muted tabular-nums">{shortTime(l.created_at)}</span>
-                    <Chip tone={l.action === "reject" ? "danger" : l.action === "approve" ? "teal" : "neutral"}>
+                    <Chip tone={l.action === "reject" || l.action === "send_blocked" ? "danger" : l.action === "approve" ? "teal" : "neutral"}>
                       {ACTION_LABEL[l.action] ?? l.action}
                     </Chip>
                     <span className="min-w-0 flex-1 truncate">{l.kind_label} · {l.subject}</span>
                     {items.length > 1 && <Chip tone="brand">{items.length}통</Chip>}
-                    <span className="text-ds-muted">{l.actor}</span>
+                    <span className="text-ds-muted">{l.actor_name ?? l.actor}</span>
                   </div>
                   {l.note && <p className="pl-27 text-xs text-ds-muted">{l.note}</p>}
                 </li>

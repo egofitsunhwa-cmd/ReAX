@@ -78,7 +78,7 @@ class Snapshot:
 
     def block_reason(self, d: Draft) -> Optional[str]:
         x = self.last.get(d.id)
-        return x.note if x and x.action == "send_blocked" else None
+        return clean(x.note) if x and x.action == "send_blocked" else None
 
     def consented(self) -> set[str]:
         if self._consented is None:

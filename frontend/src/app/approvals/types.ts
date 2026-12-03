@@ -96,9 +96,11 @@ export interface ApprovalLog {
   kind_label: string;
   event_name: string | null;
   subject: string;
-  action: "request" | "approve" | "reject" | "cancel";
+  action: "request" | "approve" | "reject" | "cancel" | "send" | "send_blocked";
   to_label: string;
   actor: string;
+  /** 화면에 보일 이름 (계정 이름, 없으면 역할 이름). 옛 서버에는 없다 */
+  actor_name?: string;
   actor_role: string;
   note: string | null;
   created_at: string;
