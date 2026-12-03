@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ds";
+import { getRole } from "@/lib/b/role-server";
 
 import { type Dashboard, loadDashboard } from "./dashboard-data";
 import { type InterestInsightResult, loadInterestInsight } from "./interest-insight";
@@ -23,6 +24,21 @@ export default function DashboardPage() {
 }
 
 async function LoadedScreen() {
+  // C(한지원) FR-168: 영업팀장은 승인·감사 메일·관심사 카드를 쓸 수 없어(권한정책 v0.9 5.4) 그 카드들을 뺀다. 영업 숫자는 Kpis 의 영업 리드 퍼널(feat/sales-lead-funnel)이 보여 준다.
+  if ((await getRole()) === "sales") {
+    const [data, thankYou] = await Promise.all([loadDashboard(), loadThankYouSummary()]);
+    return (
+      <Screen eventCount={data.events.length} today={data.today}>
+        <Kpis data={data} thankYou={thankYou} />
+        <div className="flex items-start gap-4">
+          <EventChart data={data} />
+          <div className="flex w-[520px] shrink-0 flex-col gap-4">
+            <Consent data={data} />
+          </div>
+        </div>
+      </Screen>
+    );
+  }
   // 관심사 분석은 별도 API 라 실패해도 나머지 대시보드는 그대로 보입니다.
   const [data, insight, thankYou] = await Promise.all([
     loadDashboard(),

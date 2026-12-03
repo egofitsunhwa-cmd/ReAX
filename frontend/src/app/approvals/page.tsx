@@ -6,18 +6,22 @@ import { AppShell } from "@/components/app-shell";
 
 import { ApprovalQueue } from "./approval-queue";
 import { loadQueue } from "./data";
+import { isTab } from "./tabs";
 
 export const metadata: Metadata = { title: "승인 현황" };
 
-export default function ApprovalsPage() {
+// ?tab=rejected (알림에서 '반려된 메일'로 올 때) · ?mine=1 (운영 매니저: 내가 요청한 것만)
+export default function ApprovalsPage({ searchParams }: PageProps<"/approvals">) {
   return (
     <Suspense fallback={<Screen />}>
-      <LoadedScreen />
+      <LoadedScreen searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function LoadedScreen() {
+async function LoadedScreen({ searchParams }: { searchParams: PageProps<"/approvals">["searchParams"] }) {
+  const query = await searchParams;
+  const tab = typeof query.tab === "string" && isTab(query.tab) ? query.tab : "all";
   const result = await loadQueue();
   if (!result.ok) {
     return (
@@ -30,7 +34,7 @@ async function LoadedScreen() {
   }
   return (
     <Screen>
-      <ApprovalQueue data={result.data} />
+      <ApprovalQueue key={`${tab}|${query.mine ?? ""}`} data={result.data} initialTab={tab} initialMine={query.mine === "1"} />
     </Screen>
   );
 }
