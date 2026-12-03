@@ -23,6 +23,7 @@ from app.modules.communications import schedule, service
 from app.modules.communications.models import Draft
 from app.modules.consent import reasons as R
 from app.modules.participants.b_view import ParticipantView
+from app.workflows.screen_text import clean_all
 
 log = logging.getLogger(__name__)
 KINDS = ("thank_you", "custom", "answer")
@@ -48,7 +49,7 @@ def recheck_event(db: Session, src: ParticipantView, event_id: str, actor: str =
     db.commit()
     return {"event_id": event_id, "stats": stats,
             "new_drafts": [{"id": d.id, "kind": d.kind, "status": d.status, "participant_id": d.participant_id,
-                            "event_id": d.event_id, "reasons": d.reasons} for d in fresh]}
+                            "event_id": d.event_id, "reasons": clean_all(d.reasons)} for d in fresh]}
 
 
 def recheck_participant(db: Session, src: ParticipantView, participant_id: str, actor: str = "자동 재검사") -> dict:

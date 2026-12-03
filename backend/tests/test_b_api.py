@@ -344,7 +344,7 @@ def test_materials_link_only_after_instructor_approval(client):
     ds = _thank(client, "E01")
     sample = [d for d in ds if d["status"] != "excluded"]
     assert sample and all("m.example" not in d["body"] and "s.example/e01" in d["body"] for d in sample)
-    assert all(any("FR-060" in r for r in d["reasons"]) for d in sample)             # 이유가 초안에 남는다
+    assert all(any("강사의 공유 승인 전" in r for r in d["reasons"]) for d in sample)             # 이유가 초안에 남는다
     assert client.put("/api/thank-you/E01/materials-approval", headers=H["sales"], json={"approved": True}).status_code == 403
     r = client.put("/api/thank-you/E01/materials-approval", headers=H["ops"], json={"approved": True, "note": "강사 이메일 회신 확인"}).json()
     assert r["approved"] and r["drafts"]                                              # 이미 만든 초안에 반영

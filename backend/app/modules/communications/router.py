@@ -18,6 +18,7 @@ from app.modules.communications import batch, schedule, service, thank_you
 from app.modules.communications.models import AnswerEntry, Draft, DraftRevision
 from app.modules.participants.b_view import VIEW, ParticipantView
 from app.security.roles import Actor, get_actor, require
+from app.workflows.screen_text import clean_all  # 화면에 요구사항 번호를 내보내지 않음 — C 한지원 (김선화 확인 필요)
 
 router = APIRouter(prefix="/api", tags=["communications"])
 staff = require("head", "ops")
@@ -26,7 +27,7 @@ staff = require("head", "ops")
 def _draft(d: Draft) -> dict:
     return {"id": d.id, "kind": d.kind, "participant_id": d.participant_id, "event_id": d.event_id,
             "issue_date": d.issue_date.isoformat() if d.issue_date else None, "subject": d.subject, "body": d.body,
-            "status": d.status, "reasons": d.reasons, "article_ids": d.article_ids,
+            "status": d.status, "reasons": clean_all(d.reasons), "article_ids": d.article_ids,
             "personalization": d.personalization, "policy": d.policy, "version": d.version, "edited_by": d.edited_by,
             "scheduled_send_at": d.scheduled_send_at.isoformat() if d.scheduled_send_at else None,
             "deadline_at": d.deadline_at.isoformat() if d.deadline_at else None,

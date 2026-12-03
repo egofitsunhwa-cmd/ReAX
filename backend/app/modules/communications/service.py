@@ -24,6 +24,7 @@ from app.modules.communications import history, schedule
 from app.modules.communications.models import AnswerEntry, ContentDelivery, Draft, DraftRevision, MaterialsApproval
 from app.modules.content.models import Article, InterestRecord
 from app.modules.participants.b_view import ParticipantView
+from app.workflows.screen_text import clean_all  # 화면에 요구사항 번호를 내보내지 않음 — C 한지원 (김선화 확인 필요)
 
 FROM = {"thank_you": "marketing@ieumlearning.example", "custom": "marketing@ieumlearning.example",
         "answer": "marketing@ieumlearning.example", "regular": "news@ieumlearning.example",
@@ -409,7 +410,7 @@ def preview(db: Session, src: ParticipantView, d: Draft) -> dict:
     subject, body = W.render(d.subject, r, sender), W.render(d.body, r, sender)
     arts = [db.get(Article, a) for a in d.article_ids]
     return {
-        "draft_id": d.id, "kind": d.kind, "status": d.status, "reasons": d.reasons, "version": d.version,
+        "draft_id": d.id, "kind": d.kind, "status": d.status, "reasons": clean_all(d.reasons), "version": d.version,
         "from": f"{W.SENDER_TITLE} {sender} <{FROM[d.kind]}>" if d.kind in PERSONAL else f"이음러닝 <{FROM[d.kind]}>",
         "to": f"{W.salutation(r)} <{d.recipient_email}>", "subject": subject, "body": body,
         "links": re.findall(r"https?://\S+", body),

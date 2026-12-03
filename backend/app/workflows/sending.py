@@ -31,6 +31,7 @@ from app.modules.communications.models import Draft
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import SalesHandoff
 from app.workflows import approval as A
+from app.workflows.screen_text import clean
 from app.workflows.models import (APPROVED, PENDING, REJECTED, SENT, AlertMail, ApprovalAlert, ApprovalLog,
                                   ApprovalRequest)
 
@@ -131,7 +132,7 @@ def chips(d: Draft, snap: Snapshot, today: date) -> list[str]:
     if block:
         out.append("발송 막힘: " + block)
     if d.status == "blocked":
-        out.append("승인 불가: " + ((d.reasons or ["확인 필요"])[0]))
+        out.append("승인 불가: " + clean((d.reasons or ["확인 필요"])[0]))
     return out
 
 
@@ -249,7 +250,7 @@ def send_recheck(d: Draft, snap: Snapshot) -> Optional[str]:
 def why_not_send(db: Session, snap: Snapshot, d: Draft) -> Optional[str]:
     """보내면 안 되는 이유. 없으면 None. 승인 자체가 없는 메일은 여기 오기 전에 걸러진다."""
     if d.status != "ready":
-        return "초안 상태가 바뀜 (" + ((d.reasons or ["확인 필요"])[0]) + ")"
+        return "초안 상태가 바뀜 (" + clean((d.reasons or ["확인 필요"])[0]) + ")"
     req = snap.reqs.get(d.id)
     if req is not None:
         ok, why = A.can_send(db, d)                      # FR-119: 승인됐고, 승인 뒤 안 바뀌었고, 영업 진행 중이면 '영업 중이지만 보내기'

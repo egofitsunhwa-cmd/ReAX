@@ -33,6 +33,7 @@ from app.modules.communications import thank_you
 from app.modules.communications.models import Draft
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import SalesHandoff
+from app.workflows.screen_text import clean_all
 from app.workflows.models import (APPROVED, PENDING, REJECTED, STAGE_LABEL, ApprovalDelegation, ApprovalLog,
                                   ApprovalRequest)
 
@@ -80,7 +81,7 @@ def _is_hold_text(r: str) -> bool:
 def current_reasons(db: Session, d: Draft, req: "ApprovalRequest", kind: str, hold: Optional[bool] = None) -> list[str]:
     """한 통씩 확인할 이유를 지금 기준으로: 요청 때 저장한 이유에서 영업 보류 문구는 빼고,
     지금도 그 행사로 영업팀에 넘어가 있으면 HOLD_REASON 을 붙인다 (인계가 바뀌거나 문구가 바뀌어도 맞게)."""
-    reasons = [r for r in (req.individual_reasons or []) if not _is_hold_text(r)]
+    reasons = [r for r in clean_all(req.individual_reasons) if not _is_hold_text(r)]
     if sales_hold(db, d, kind) if hold is None else hold:
         reasons.append(HOLD_REASON)
     return reasons
@@ -114,7 +115,7 @@ def request_one(db: Session, src: ParticipantView, d: Draft, actor: str, role: s
         return RequestResult(d.id, False, "이미 발송 처리된 메일입니다")
     if d.status != "ready":
         return RequestResult(d.id, False, f"'{STATUS_LABEL.get(d.status, d.status)}' 상태라 승인을 요청할 수 없습니다",
-                             list(d.reasons or []))
+                             clean_all(d.reasons))
     req = db.get(ApprovalRequest, d.id)
     if req and req.stage == REJECTED and req.draft_version == d.version:
         return RequestResult(d.id, False, "반려된 메일입니다. 문안을 고친 뒤 다시 요청해 주십시오",
