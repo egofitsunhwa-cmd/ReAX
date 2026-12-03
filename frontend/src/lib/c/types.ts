@@ -31,6 +31,8 @@ export interface Handoff {
   rules_version: string;
   status_changed_at: string | null;
   status_note?: string | null;
+  /** 최근 7일 안에 연락 결과가 입력됨 — 매니저 '영업 결과 도착' 알림 (12-03 마무리) */
+  result_new?: boolean;
 }
 
 /** 영업 후보·인계 누락 한 줄 (GET /api/sales/candidates, /api/sales/missing) */

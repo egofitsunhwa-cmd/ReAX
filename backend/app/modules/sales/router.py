@@ -28,10 +28,12 @@ def _h(h: SalesHandoff, detail: bool = False) -> dict:
            "name": p.get("참가자", {}).get("이름"), "company": p.get("참가자", {}).get("회사"),
            "job_title": p.get("참가자", {}).get("직함"), "event_name": p.get("행사", {}).get("행사명"),
            "question": p.get("질문"), "interest": (p.get("관심사") or {}).get("대표"),
-           "basis": p.get("인계 근거"), "rules_version": h.rules_version,
+           "basis": status_rules.shown_basis(object_session(h), p.get("인계 근거")),  # C: 요구사항 번호 빼고 아이디→이름 (김선화 확인 필요)
+           "rules_version": h.rules_version,
+           "result_new": status_rules.result_new(object_session(h), h.id),  # C: 최근 7일 안 결과 입력 — '영업 결과 도착' (김선화 확인 필요)
            "status_changed_at": status_rules.last_changed(object_session(h), h.id)}  # C: 마지막으로 바꾼 날 (FR-144)
     if detail:
-        out["packet"] = p
+        out["packet"] = {**p, "인계 근거": out["basis"]} if "인계 근거" in p else p  # C: 상세 창도 같은 글 (김선화 확인 필요)
         out["status_note"] = h.status_note
     return out
 
@@ -93,7 +95,8 @@ def results(handoff_id: int, db: Session = Depends(get_db), actor: Actor = Depen
     _get(db, handoff_id)
     rows = [{"id": r.id, "outcome": r.outcome, "status_after": r.status_after, "contacted_at": r.contacted_at.isoformat(),
              "method": r.method, "memo": r.memo, "promise_text": r.promise_text, "promise_owner": r.promise_owner,
-             "promise_due": r.promise_due.isoformat() if r.promise_due else None, "recorded_by": r.recorded_by,
+             "promise_due": r.promise_due.isoformat() if r.promise_due else None,
+             "recorded_by": status_rules.who(db, r.recorded_by),  # C: 아이디 대신 이름 (김선화 확인 필요)
              "recorded_at": r.recorded_at.isoformat()}
             for r in db.scalars(select(SalesResult).where(SalesResult.handoff_id == handoff_id).order_by(SalesResult.id))]
     return rows if actor.role == "sales" else [status_rules.event_team_view(r) for r in rows]

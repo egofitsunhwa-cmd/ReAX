@@ -306,3 +306,31 @@ describe("영업 인계 화면", () => {
     expect(names()).toHaveLength(3);                                         // 검색칸 '가상'은 그대로
   });
 });
+
+describe("상단 알림에서 ?view= 로 들어오기 (12-03 마무리)", () => {
+  const rows = () =>
+    data({
+      handoffs: [
+        handoff(1),
+        handoff(2, { status: "영업팀 요청" }),
+        handoff(3, { status: "연락 완료", result_new: true }),
+      ],
+    });
+  const names = () => screen.getAllByRole("row").slice(1).map((r) => r.textContent ?? "");
+
+  it("영업팀장: '영업팀 요청' 알림을 누르면 그 건만 보인다", () => {
+    render(<SalesHandoffs data={rows()} role="sales" initialView="영업팀 요청" />);
+    const shown = names();
+    expect(shown.some((t) => t.includes("참가자2"))).toBe(true);
+    expect(shown.some((t) => t.includes("참가자1") || t.includes("참가자3"))).toBe(false);
+  });
+
+  it("매니저: '영업 결과 도착' 알림을 누르면 최근 결과가 들어온 건만 보이고, 화면에 있는 중에 바뀌어도 따라간다", () => {
+    const { rerender } = render(<SalesHandoffs data={rows()} role="ops" />);
+    expect(names().length).toBe(3);
+    rerender(<SalesHandoffs data={rows()} role="ops" initialView="결과 도착" />);
+    const shown = names();
+    expect(shown.length).toBe(1);
+    expect(shown[0]).toContain("참가자3");
+  });
+});

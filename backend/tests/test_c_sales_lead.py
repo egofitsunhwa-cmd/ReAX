@@ -431,3 +431,39 @@ def test_funnel_counts_handed_responded_entered(client):                       #
     client.patch(f"/api/sales/handoffs/{h['id']}/status", headers=H["sales"], json={"status": "연락 완료"})
     after = client.get("/api/sales/funnel", headers=H["sales"]).json()
     assert after["responded"] == before + 1 and after["entered"] == f["entered"]
+
+
+def test_finish_alerts_request_to_sales_and_result_to_manager(client):        # 12-03 마무리 ①②
+    h = [x for x in _handoffs(client) if x["status"] == "인계 대기"][0]
+    req0, new0 = _alert(client, "sales", "sales_requested"), _alert(client, "ops", "sales_result_new")
+    assert _patch(client, h["id"], "ops", status="영업팀 요청", note="빨리 연락").status_code == 200
+    assert _alert(client, "sales", "sales_requested") == req0 + 1                      # 영업팀장에게 '영업팀 요청'
+    items = {i["key"]: i for i in client.get("/api/notifications", headers=H["sales"]).json()["items"]}
+    assert items["sales_requested"]["label"] == "영업팀 요청" and "view=" in items["sales_requested"]["href"]
+    body = {"outcome": "연락 완료", "contacted_at": "2026-10-01", "method": "전화"}
+    assert client.post(f"/api/sales/handoffs/{h['id']}/results", headers=H["sales"], json=body).status_code == 201
+    assert _alert(client, "sales", "sales_requested") == req0                          # 결과를 넣으면 요청에서 빠짐
+    assert _alert(client, "ops", "sales_result_new") == new0 + 1                       # 매니저에게 '영업 결과 도착'
+    listed = next(x for x in _handoffs(client) if x["id"] == h["id"])
+    assert listed["result_new"] is True
+
+
+def test_finish_basis_without_fr_numbers_and_names_instead_of_ids(client):    # 12-03 마무리 ③④
+    from sqlalchemy import create_engine, text
+    eng = create_engine(TEST_URL)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO user_accounts (login_id, display_name, role, password_hash, active, created_at) "
+                       "VALUES ('sales.park', '박영업', 'sales', 'x', true, now()), ('ops.lee', '이운영', 'ops', 'x', true, now()) "
+                       "ON CONFLICT (login_id) DO NOTHING"))
+    eng.dispose()
+    hs = _handoffs(client)
+    assert all("FR-" not in b and "()" not in b and "요구사항" not in b for h in hs for b in (h["basis"] or []))
+    cs = client.get("/api/sales/candidates", headers=H["sales"]).json()
+    assert all("FR-" not in b for c in cs for b in c["basis"])
+    h = next(x for x in hs if x.get("result_new"))
+    d = client.get(f"/api/sales/handoffs/{h['id']}", headers=H["ops"]).json()
+    assert all("FR-" not in b for b in d["packet"].get("인계 근거", []))
+    hist = client.get(f"/api/sales/handoffs/{h['id']}/status-history", headers=H["ops"]).json()
+    assert {c["changed_by"] for c in hist} <= {"박영업", "이운영"}
+    res = client.get(f"/api/sales/handoffs/{h['id']}/results", headers=H["ops"]).json()
+    assert {r["recorded_by"] for r in res} == {"박영업"}

@@ -8,14 +8,16 @@
 """
 from __future__ import annotations
 
-from datetime import date
+import re
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.sales.c_models import INQUIRY_STATUSES, SalesInquiry, SalesStatusChange
-from app.modules.sales.models import SalesHandoff
+from app.modules.sales.models import SalesHandoff, SalesResult
+from app.security.models import UserAccount
 
 TEAM_ROLES = ("ops", "head")
 
@@ -28,10 +30,10 @@ def check(new_status: str, note: Optional[str], follow_up_date: Optional[date], 
     if role != "sales":
         raise PermissionError("영업 상태는 영업팀이 바꿉니다. 매니저·본부장은 '영업팀 요청'만 붙일 수 있습니다")
     if new_status == "종료" and not (note or "").strip():
-        raise ValueError("종료하는 이유를 적어 주세요")
+        raise ValueError("종료하는 이유를 적어 주십시오")
     if new_status == "보류":
         if not follow_up_date:
-            raise ValueError("보류할 때는 다시 연락할 날을 적어 주세요")
+            raise ValueError("보류할 때는 다시 연락할 날을 적어 주십시오")
         if follow_up_date < today:
             raise ValueError("다시 연락할 날은 오늘이나 그 뒤여야 합니다")
 
@@ -51,9 +53,10 @@ def record(db: Session, h: SalesHandoff, old_status: str, new_status: str, *, no
 
 
 def history(db: Session, handoff_id: int) -> list[dict]:
+    people = names(db)
     return [{"from": c.from_status, "to": c.to_status, "note": c.note,
              "follow_up_date": c.follow_up_date.isoformat() if c.follow_up_date else None,
-             "changed_by": c.changed_by, "changed_role": c.changed_role, "changed_at": c.changed_at.isoformat()}
+             "changed_by": people.get(c.changed_by, c.changed_by), "changed_role": c.changed_role, "changed_at": c.changed_at.isoformat()}
             for c in db.scalars(select(SalesStatusChange).where(SalesStatusChange.handoff_id == handoff_id)
                                 .order_by(SalesStatusChange.id))]
 
@@ -85,3 +88,50 @@ def last_changed(db: Optional[Session], handoff_id: int) -> Optional[str]:
     at = db.scalar(select(SalesStatusChange.changed_at).where(SalesStatusChange.handoff_id == handoff_id)
                    .order_by(SalesStatusChange.id.desc()))
     return at.isoformat() if at else None
+
+
+# ---------------------------------------------------------------- 화면에 보이는 글 (화면 점검 12-03 마무리)
+FR_TAG = re.compile(r"\s*\(FR-[^)]*\)")   # "(FR-127)", "(FR-132, 요구사항 밖 추가)" 같은 요구사항 번호 괄호
+RESULT_NEW_DAYS = 7                                        # 영업 결과 도착 = 결과가 입력된 지 7일 안
+
+
+def names(db: Optional[Session]) -> dict[str, str]:
+    """로그인 아이디 → 이름 (sales.park → 박영업). 계정이 없으면 아이디 그대로."""
+    if db is None:
+        return {}
+    return dict(db.execute(select(UserAccount.login_id, UserAccount.display_name)).all())
+
+
+def who(db: Optional[Session], login_id: Optional[str]) -> Optional[str]:
+    return names(db).get(login_id, login_id) if login_id else login_id
+
+
+def shown_basis(db: Optional[Session], basis: Optional[list]) -> Optional[list]:
+    """인계 근거를 화면에 낼 때: 요구사항 번호를 빼고, 괄호 안 로그인 아이디를 이름으로 바꾼다.
+    저장된 전달 묶음(packet)은 그대로 두고 내보낼 때만 바꾼다 — 이미 만들어진 인계 건에도 똑같이 적용된다."""
+    if not basis:
+        return basis
+    people = names(db)
+    out = []
+    for b in basis:
+        b = FR_TAG.sub("", str(b))
+        for login, name in people.items():
+            b = b.replace(f"({login})", f"({name})")
+        out.append(b)
+    return out
+
+
+def _since() -> datetime:
+    return datetime.now(timezone.utc) - timedelta(days=RESULT_NEW_DAYS)
+
+
+def result_new(db: Optional[Session], handoff_id: int) -> bool:
+    """최근 RESULT_NEW_DAYS 일 안에 연락 결과가 입력된 건 — 매니저 '영업 결과 도착' 알림."""
+    if db is None:
+        return False
+    return db.scalar(select(SalesResult.id).where(SalesResult.handoff_id == handoff_id,
+                                                  SalesResult.recorded_at >= _since()).limit(1)) is not None
+
+
+def results_new_count(db: Session) -> int:
+    return len(set(db.scalars(select(SalesResult.handoff_id).where(SalesResult.recorded_at >= _since()))))

@@ -53,7 +53,7 @@ export async function takeCandidate(participantId: string, eventId: string): Pro
 /** 매니저 판단으로 넘기기 (요구사항 밖 추가) — 이유 필수 */
 export async function handOver(participantId: string, eventId: string, reason: string): Promise<Result<Handoff>> {
   if (!(await isTeam())) return DENIED;
-  if (!reason.trim()) return { ok: false, message: "넘기는 이유를 적어 주세요." };
+  if (!reason.trim()) return { ok: false, message: "넘기는 이유를 적어 주십시오." };
   return run(() =>
     bFetch<Handoff>("/api/sales/handoffs/manual", {
       method: "POST",

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.config import as_of
 from app.modules.content.models import InterestRecord
 from app.modules.participants.b_view import ParticipantView
+from app.modules.sales import status_rules
 from app.modules.sales.models import SalesHandoff
 from app.modules.sales.service import build_handoffs, build_packet
 from app.rules import lead_rules
@@ -63,7 +64,7 @@ def candidates(db: Session, src: ParticipantView, event_id: Optional[str] = None
         out.append({"participant_id": ctx.participant_id, "event_id": ctx.event_id, "event_name": ctx.event_name,
                     "event_date": ctx.event_date.isoformat(), "name": ctx.name, "company": ctx.company,
                     "job_title": ctx.job_title, "lead_types": dec.lead_types, "priority": dec.priority,
-                    "rank": dec.rank, "basis": dec.reasons})
+                    "rank": dec.rank, "basis": status_rules.shown_basis(db, dec.reasons)})
     return sorted(out, key=lambda c: (c["rank"], c["event_date"], c["name"]))
 
 
@@ -77,7 +78,7 @@ def missing(db: Session, src: ParticipantView, event_id: Optional[str] = None) -
         if dec.stage == "handed":
             out.append({"participant_id": ctx.participant_id, "event_id": ctx.event_id, "event_name": ctx.event_name,
                         "name": ctx.name, "company": ctx.company, "lead_types": dec.lead_types,
-                        "priority": dec.priority, "basis": dec.reasons})
+                        "priority": dec.priority, "basis": status_rules.shown_basis(db, dec.reasons)})
     return sorted(out, key=lambda m: (lead_rules.rank_of(m["priority"]), m["name"]))
 
 
@@ -89,7 +90,7 @@ def hand_over(db: Session, src: ParticipantView, participant_id: str, event_id: 
     """
     reason = (reason or "").strip()
     if not reason:
-        raise ValueError("넘기는 이유를 적어 주세요")
+        raise ValueError("넘기는 이유를 적어 주십시오")
     ctx = src.get(participant_id, event_id)
     if ctx is None:
         raise LookupError("이 행사의 참가자가 아닙니다")

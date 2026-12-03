@@ -58,6 +58,7 @@ export function SalesHandoffs({
   initialHandOver = null,
   focus = null,
   initialTab,
+  initialView,
 }: {
   data: SalesData;
   role: Role;
@@ -67,6 +68,8 @@ export function SalesHandoffs({
   focus?: { participantId: string; name: string } | null;
   /** ?tab= 으로 들어오면 그 탭을 연다 (상단 알림 '다시 연락할 날' 등) */
   initialTab?: Tab;
+  /** ?view= 으로 들어오면 인계 목록을 그 상태만 걸러 연다 (상단 알림 '영업팀 요청'·'영업 결과 도착') */
+  initialView?: View;
 }) {
   const router = useRouter();
   useAutoRefresh(); // 다른 사람이 맡기·결과 입력한 것이 30초 안에 보이게 (화면 점검 12-03)
@@ -94,7 +97,16 @@ export function SalesHandoffs({
   const [detail, setDetail] = useState<HandoffDetail | null>(null);
   const [resultTarget, setResultTarget] = useState<Handoff | null>(null);
   // 거르기 (화면 점검 12-03): 행사 · 상태, 숫자 카드를 누르면 그 상태만 (이름·회사 검색은 main 검색칸)
-  const [filter, setFilter] = useState<Filter>({ event: "", view: "" });
+  const [filter, setFilter] = useState<Filter>({ event: "", view: initialView ?? "" });
+  // 이미 이 화면에 있을 때 알림으로 ?view= 만 바뀌면, 인계 목록 탭으로 옮기고 그 상태로 거른다
+  const [seenView, setSeenView] = useState(initialView);
+  if (initialView !== seenView) {
+    setSeenView(initialView);
+    if (initialView) {
+      setFilter((f) => ({ ...f, view: initialView }));
+      setTab("handoffs");
+    }
+  }
   const team = role !== "sales";
   /** 영업팀장만 연락 결과를 적는다 (FR-140·176). 매니저·본부장에게는 버튼을 주지 않는다 */
   const onResult = team ? undefined : setResultTarget;
@@ -965,8 +977,8 @@ function SelectCell({ sel, k, label }: { sel: Selection; k: string; label: strin
   );
 }
 
-/** 거르기 (화면 점검 12-03) */
-type View = "" | "인계 대기" | "진행 중" | "종료" | "기한 초과";
+/** 거르기 (화면 점검 12-03). '영업팀 요청'·'결과 도착'은 상단 알림에서 ?view= 로 들어온다 (12-03 마무리) */
+export type View = "" | "인계 대기" | "진행 중" | "종료" | "기한 초과" | "영업팀 요청" | "결과 도착";
 type Filter = { event: string; view: View };
 
 function inEvent(r: { event_name: string | null }, f: Filter): boolean {
@@ -974,7 +986,8 @@ function inEvent(r: { event_name: string | null }, f: Filter): boolean {
 }
 
 function matchesView(h: Handoff, v: View): boolean {
-  if (v === "인계 대기" || v === "종료") return h.status === v;
+  if (v === "인계 대기" || v === "종료" || v === "영업팀 요청") return h.status === v;
+  if (v === "결과 도착") return !!h.result_new;
   if (v === "진행 중") return IN_PROGRESS.includes(h.status);
   if (v === "기한 초과") return h.overdue;
   return true;
@@ -986,6 +999,8 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "진행 중", label: "영업 진행 중" },
   { value: "종료", label: "완료(종료)" },
   { value: "기한 초과", label: "기한 초과" },
+  { value: "영업팀 요청", label: "영업팀 요청" },
+  { value: "결과 도착", label: "결과 도착(최근 7일)" },
 ];
 
 function FilterBar({
