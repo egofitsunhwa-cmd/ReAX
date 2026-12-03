@@ -52,13 +52,16 @@ export type CriteriaHistory = {
   id: number;
   key: string;
   label: string;
-  action: "change" | "reset" | "request_applied";
+  action: "change" | "reset" | "request_applied" | "request_rejected";
   old_value: CriterionValue | null;
   new_value: CriterionValue | null;
   reason: string;
   actor: string;
+  /** 화면에 보일 이름 (없으면 아이디) */
+  actor_name?: string;
   actor_role: string;
   requested_by: string | null;
+  requested_by_name?: string | null;
   changed_at: string;
 };
 
@@ -66,11 +69,17 @@ export type ChangeRequest = {
   id: number;
   key: string;
   label: string;
+  /** 지금 값 (본부장이 '지금 값 → 새 값'으로 판단) */
+  current_value: CriterionValue | null;
   proposed_value: CriterionValue;
   reason: string;
   requested_by: string;
+  /** 화면에 보일 요청자 이름 */
+  requested_by_name: string;
   status: "pending" | "applied" | "rejected";
   decided_by: string | null;
+  decided_by_name: string | null;
+  /** 반려 이유 (적용할 때는 메모) */
   decision_note: string | null;
   created_at: string;
   decided_at: string | null;
@@ -82,7 +91,20 @@ export const ACTION_LABEL: Record<CriteriaHistory["action"], string> = {
   change: "변경",
   reset: "처음 값으로",
   request_applied: "변경 요청 적용",
+  request_rejected: "변경 요청 반려",
 };
+
+export const REQUEST_STATUS: Record<ChangeRequest["status"], string> = { pending: "대기", applied: "적용", rejected: "반려" };
+
+/** 화면 시각 표시: 2026-12-03T09:05:00+00:00 → 12월 3일 18:05 (한국 시각) */
+export function formatWhen(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const k = new Date(d.getTime() + 9 * 3600_000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 ${p(k.getUTCHours())}:${p(k.getUTCMinutes())}`;
+}
 
 export const flatItems = (page: CriteriaPage): Criterion[] => page.groups.flatMap((g) => g.items);
 
