@@ -13,6 +13,7 @@ export const SCREEN_ROLES: { label: string; path?: string; roles: Role[] }[] = [
   { label: "현장 메모", path: "/field-notes", roles: ["head", "ops"] }, // 영업팀은 현장 메모를 쓰지 않음 (v0.9 5.5)
   { label: "관심사·콘텐츠", path: "/interests", roles: ["head", "ops"] },
   { label: "메일 초안", path: "/drafts", roles: ["head", "ops"] }, // 승인 전 초안 본문은 영업팀에 안 보임 (5.4)
+  // 답변 담당(/answer-assignments)은 일부러 표에 넣지 않는다: 영업팀장도 지정받은 질문의 답을 쓴다 (FR-199, 사용자 결정 12-03)
   { label: "승인 큐", path: "/approvals", roles: ["head", "ops"] },
   { label: "발송 일정", path: "/schedule", roles: ["head", "ops"] },
   { label: "연락 기준", path: "/contact-criteria", roles: ["head", "ops"] },

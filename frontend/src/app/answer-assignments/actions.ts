@@ -34,6 +34,21 @@ export async function assignAnswer(
   );
 }
 
+/**
+ * 영업팀장이 지정받은 질문의 답을 이 화면에서 바로 쓴다 (FR-197·199).
+ * 영업팀장은 메일 초안 화면에 못 들어가므로 여기서 답변 모음(/api/answers)에 저장하고, 본부장이 승인하면 목록에서 빠진다.
+ */
+export async function writeAnswer(question: string, eventId: string | null, answerText: string): Promise<Result<{ id: number }>> {
+  if ((await getRole()) !== "sales") return { ok: false, message: "이 화면에서 답을 쓰는 것은 영업팀장만 할 수 있습니다." };
+  if (!answerText.trim()) return { ok: false, message: "답을 적어 주십시오." };
+  return run(() =>
+    bFetch<{ id: number }>("/api/answers", {
+      method: "POST",
+      body: { question, answer_text: answerText.trim(), event_id: eventId },
+    }),
+  );
+}
+
 /** 지정을 풀면 다시 운영 매니저가 담당이다. */
 export async function unassignAnswer(draftId: number): Promise<Result<null>> {
   if ((await getRole()) !== "head") return DENIED;
