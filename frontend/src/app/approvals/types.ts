@@ -52,6 +52,9 @@ export interface Queue {
     delayed: number;
     by_kind: Record<string, number>;
     needs_re_request: number;
+    /** 승인된 초안 수(어느 화면에서 승인했든)와 그중 오늘 승인한 수. 옛 서버에는 없다. */
+    approved?: number;
+    approved_today?: number;
   };
   groups: QueueGroup[];
   items: QueueItem[];

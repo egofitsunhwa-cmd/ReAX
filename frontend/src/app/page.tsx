@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ds";
 import { getRole } from "@/lib/b/role-server";
 
+import { ApprovalKpis } from "./approvals/approval-kpis";
 import { type Dashboard, loadDashboard } from "./dashboard-data";
 import { type InterestInsightResult, loadInterestInsight } from "./interest-insight";
 import { SalesLeadFunnel } from "./sales-lead-funnel"; // 영업 리드 퍼널 연결 — 김선화 확인 필요
@@ -144,16 +145,11 @@ function Kpis({ data, thankYou }: { data: Dashboard; thankYou: ThankYouSummaryRe
   );
 }
 
-/** 승인 기능이 없어 목록은 비어 있습니다. */
+/** 승인 숫자 카드: 승인 대기·지연·승인 완료·반려 (C 파트, approvals/approval-kpis.tsx) */
 function Approvals() {
   return (
-    <Card title="승인 대기 현황" badge={<Badge>{EMPTY}</Badge>}>
-      <p className="border-b border-ds-line py-2.5 text-sm text-ds-muted">
-        {EMPTY}
-      </p>
-      <span className="self-start px-4 py-2 text-sm font-medium text-ds-brand-600">
-        승인 현황으로 이동 →
-      </span>
+    <Card title="승인 현황">
+      <ApprovalKpis />
     </Card>
   );
 }

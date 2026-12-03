@@ -22,6 +22,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Iterable, Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,6 +40,7 @@ REQUEST_ROLES = ("head", "ops")
 VIEW_ROLES = ("head", "ops")
 KIND_LABEL = {"thank_you": "감사 메일", "custom": "맞춤 연락", "answer": "답변 메일", "regular": "정기 콘텐츠",
               "newsletter": "뉴스레터"}
+KST = ZoneInfo("Asia/Seoul")
 STATUS_LABEL = {"needs_answer": "답변 필요", "blocked": "막힘", "excluded": "제외"}
 
 
@@ -203,12 +205,21 @@ def queue(db: Session, src: ParticipantView, kind: Optional[str] = None, event_i
         rejected.append({**it, "reason": req.note, "rejected_by": req.decided_by,
                          "rejected_at": req.decided_at.isoformat() if req.decided_at else None,
                          "fixed": req.draft_version != d.version})
+    # 숫자 카드(대시보드·승인 현황): 승인된 초안 수 — 어느 화면에서 승인했든 — 와 그중 오늘(실제 날짜) 승인한 수
+    done_q = select(Draft.approved_at).where(Draft.approved_at.is_not(None), Draft.status != "excluded")
+    if kind:
+        done_q = done_q.where(Draft.kind == kind)
+    if event_id:
+        done_q = done_q.where(Draft.event_id == event_id)
+    done = list(db.scalars(done_q))
+    today = datetime.now(timezone.utc).astimezone(KST).date()
     return {
         "as_of": as_of().isoformat(),
         "summary": {"total": len(items), "individual": sum(it["individual"] for it in items),
                     "delayed": sum(bool(it["delay"]) for it in items),
                     "by_kind": {KIND_LABEL.get(k, k): n for k, n in by_kind.items()},
-                    "needs_re_request": len(stale)},
+                    "needs_re_request": len(stale),
+                    "approved": len(done), "approved_today": sum(1 for a in done if a.astimezone(KST).date() == today)},
         "groups": sorted(groups.values(), key=lambda g: (g["event_id"] or "", g["kind"])),
         "items": items,
         "rejected": rejected,
