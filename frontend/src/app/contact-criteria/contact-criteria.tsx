@@ -204,16 +204,20 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 type FieldProps<V> = { item: Criterion; value: V; dirty: boolean; head: boolean; onChange: (v: V) => void; onReset: () => void };
 
-/** 항목 이름 옆 표시: 출처(김선화 요구사항), 고정, 적용 전 */
+/** 바꿀 수 있는 항목이라도 아직 메일 규칙에 반영되지 않았으면(applied=false) 바꾸지 못하게 막는다 */
+const preparing = (item: Criterion) => item.editable && !item.applied;
+const locked = (item: Criterion) => !item.editable || !item.applied;
+
+/** 항목 이름 옆 표시: 출처(김선화 요구사항), 고정, 준비 중 */
 function Meta({ item, dirty, head, onReset }: { item: Criterion; dirty: boolean; head: boolean; onReset: () => void }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {item.source && <Chip tone="info">{item.source}</Chip>}
       {!item.editable && <Chip>정책 고정</Chip>}
-      {item.editable && !item.applied && <Chip tone="warn" title="값만 저장되고, 해당 규칙이 읽도록 연결되면 적용됩니다">연결 전</Chip>}
+      {preparing(item) && <Chip title="아직 메일 규칙에 반영되지 않아 바꿀 수 없습니다">준비 중</Chip>}
       {item.pending_requests > 0 && <Chip tone="violet">변경 요청 {item.pending_requests}</Chip>}
       {dirty && <Chip tone="brand">수정됨</Chip>}
-      {head && item.changed && !dirty && (
+      {head && item.changed && !dirty && !preparing(item) && (
         <button type="button" className="text-xs font-medium text-ds-brand-600" onClick={onReset} aria-label={`${item.label} 처음 값으로`}>
           처음 값({formatValue(item.type, item.default, item.key)})으로
         </button>
@@ -226,16 +230,16 @@ function Field({ item, value, dirty, head, onChange, onReset }: FieldProps<Crite
   const id = useId();
   const range = item.type === "int" && item.min !== null && item.max !== null ? `${item.min}~${item.max}` : null;
   return (
-    <div className="flex flex-col gap-1">
+    <div className={`flex flex-col gap-1 ${preparing(item) ? "opacity-50" : ""}`}>
       <label htmlFor={id} className="text-xs font-medium text-ds-muted">
         {item.label}
         {range && <span className="font-normal"> ({range})</span>}
       </label>
       {item.type === "int" ? (
-        <input id={id} type="number" className={input} disabled={!item.editable} min={item.min ?? undefined} max={item.max ?? undefined}
+        <input id={id} type="number" className={input} disabled={locked(item)} min={item.min ?? undefined} max={item.max ?? undefined}
           value={Number(value)} onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))} />
       ) : (
-        <input id={id} className={input} disabled={!item.editable} value={String(value)} onChange={(e) => onChange(e.target.value)} />
+        <input id={id} className={input} disabled={locked(item)} value={String(value)} onChange={(e) => onChange(e.target.value)} />
       )}
       {item.note && <p className="text-[11px] text-ds-muted">{item.note}</p>}
       <Meta item={item} dirty={dirty} head={head} onReset={onReset} />
@@ -246,7 +250,7 @@ function Field({ item, value, dirty, head, onChange, onReset }: FieldProps<Crite
 /** 수신 동의 정책의 켜짐/꺼짐. 정책으로 고정된 항목은 보기만 */
 function Toggle({ item, value, dirty, head, onChange, onReset }: FieldProps<boolean>) {
   return (
-    <li className="flex items-center justify-between gap-4 border-b border-ds-line py-3 last:border-b-0">
+    <li className={`flex items-center justify-between gap-4 border-b border-ds-line py-3 last:border-b-0 ${preparing(item) ? "opacity-50" : ""}`}>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-sm font-bold text-ds-strong">{item.label}</p>
         <p className="text-xs text-ds-muted">{item.note}</p>
@@ -257,7 +261,7 @@ function Toggle({ item, value, dirty, head, onChange, onReset }: FieldProps<bool
         role="switch"
         aria-checked={value}
         aria-label={item.label}
-        disabled={!item.editable}
+        disabled={locked(item)}
         onClick={() => onChange(!value)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${value ? "bg-ds-brand-500" : "bg-ds-line"}`}
       >

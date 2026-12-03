@@ -171,7 +171,7 @@ def test_nothing_overrides_other_peoples_code(client):
     assert (t.hour, t.minute) == (9, 0)
     items, _ = _items(client)
     applied = {k for k, i in items.items() if i["applied"]}
-    assert applied == {"exec_titles", "handoff_due_days"}                            # 영업 인계 규칙이 읽는 값만 '연결됨', 나머지는 연결 전
+    assert applied == {"exec_titles", "handoff_due_days", "decliner_answer"}         # 영업 인계 규칙·답변 메일 스위치가 실제로 읽는 값
 
 
 def test_hook_recheck_matches_rules_and_has_same_shape(client, monkeypatch):
