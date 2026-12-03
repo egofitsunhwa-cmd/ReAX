@@ -22,7 +22,7 @@ from typing import MutableMapping, Optional
 
 from ai.agents.rule_extractor import (QUESTION_CONFIDENT, adoption_signal, tags_from_event, tags_from_question,
                                       tags_from_survey, tags_from_title)
-from ai.clients.llm import LLMClient
+from ai.clients.llm import DEFAULT_MODELS, LLMClient
 from ai.context.reference import Reference, normalize_text
 from ai.retrieval.content_matcher import GRAY_NOTE, NO_DIRECT_NOTE, candidates, recommend
 from ai.schemas.interest import (SOURCE_PRIORITY, UNCLASSIFIED, Article, InterestResult, InterestTag,
@@ -76,7 +76,7 @@ class InterestAgent:
 
     # --- LLM 단계 -------------------------------------------------------
     def _ask_llm(self, ctx: ParticipantContext, cands: list[Article]) -> Optional[dict]:
-        if not (self.llm and self.llm.available):
+        if not self.llm or (self.llm_cache is None and not self.llm.available):
             return None
         taxonomy = "\n".join(self._taxonomy_line(t, s) for t, s in self.ref.topics.items())
         cand_txt = "\n".join(f"- {a.article_id} | {a.topic} | {a.audience} | {a.title}" for a in cands) or "없음"
@@ -88,9 +88,12 @@ class InterestAgent:
             q5=(s.desired_topic if s else None) or "없음", q6=(s.adoption_intent if s else None) or "없음",
             candidates=cand_txt,
         )
-        key = hashlib.sha1(f"{getattr(self.llm, 'model', '')}\n{self._system}\n{user}".encode()).hexdigest()
+        model = getattr(self.llm, "model", "") or DEFAULT_MODELS["openai"]   # 키가 없어도 저장된 답은 찾을 수 있게
+        key = hashlib.sha1(f"{model}\n{self._system}\n{user}".encode()).hexdigest()
         if self.llm_cache is not None and key in self.llm_cache:
             return self.llm_cache[key]
+        if not self.llm.available:
+            return None
         out = self.llm.call_tool(self._system, user, RECORD_INTEREST_TOOL)
         if out is not None and self.llm_cache is not None:      # 성공한 결과만 저장
             self.llm_cache[key] = out

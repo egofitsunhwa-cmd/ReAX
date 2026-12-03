@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ai.agents.interest_agent import InterestAgent
@@ -16,12 +16,13 @@ from ai.validators.interest_validator import HUMAN_ANSWER_PREFIX
 from ai.context.loader import load_articles
 from ai.context.reference import load_reference, normalize_text
 from ai.schemas.interest import Article as AIArticle, UNCLASSIFIED
-from app.core.config import DATA_DIR, as_of
+from app.core.config import DATA_DIR, EVENT_META_PATH, as_of
 import logging
 import os
 
 import hashlib
 import json
+from pathlib import Path
 
 from ai.agents.profile_builder import apply_manual_edit, build_profile, input_fingerprint
 from ai.schemas.profile import InterestProfile
@@ -111,6 +112,24 @@ class DbLLMCache:
 
     def __setitem__(self, key: str, value: dict) -> None:
         self.db.merge(LLMAnalysisCache(key=key, result=value))
+
+
+LLM_CACHE_PATH = EVENT_META_PATH.with_name("llm_cache.json")
+
+
+def load_llm_cache(db: Session, path: Optional[Path] = None) -> int:
+    """저장소에 함께 둔 AI 답(data/fixtures/llm_cache.json)을 DB 캐시에 넣는다. API 키가 없는 PC 에서도 같은 분석 결과가 나온다.
+    이미 있는 답은 덮어쓰지 않는다. 커밋은 호출한 쪽에서 한다. REAX_LLM_REPLAY=0 이면 하지 않는다. 새로 넣은 개수를 돌려준다."""
+    path = path or LLM_CACHE_PATH
+    if os.getenv("REAX_LLM_REPLAY", "1") == "0" or not path.exists():
+        return 0
+    data = json.loads(path.read_text(encoding="utf-8"))
+    have = set(db.scalars(select(LLMAnalysisCache.key)))
+    new = {k: v for k, v in data["entries"].items() if k not in have}
+    for key, result in new.items():
+        db.add(LLMAnalysisCache(key=key, result=result, model=data.get("model", "")))
+    db.flush()
+    return len(new)
 
 
 def build_agent(db: Session, send_date: Optional[date] = None) -> InterestAgent:
@@ -348,10 +367,10 @@ def auto_analyze(engine, event_id: Optional[str] = None) -> None:
 
 
 # ---------------------------------------------------------------- 필요한 사람만 분석 (새 참가자·새 행사·새 설문)
-def needing_analysis(db: Session, src: ParticipantView, only: Optional[set] = None) -> set:
+def needing_analysis(db: Session, src: ParticipantView, only: Optional[set] = None, retry: bool = False) -> set:
     """분석 결과가 없는 참여 기록이 있거나(새 참가자·새 행사 참석), 질문·설문·참석이 바뀌어 누적 프로필이 낡은 참가자.
     AI 가 켜져 있으면 AI 없이(또는 실패해) 규칙만으로 남은 결과도 다시 분석한다. AI 가 꺼져 있으면 그런 사람은 다시 시도하지 않는다."""
-    ai = LLMClient().available
+    ai = retry or LLMClient().available       # retry: 저장된 AI 답이 새로 들어와 다시 해 볼 때
     have = {(str(p), e) for p, e in db.execute(select(InterestRecord.participant_id, InterestRecord.event_id))}
     need = {r.participant_id for r in src.rows if (r.participant_id, r.event_id) not in have}
     if ai:                                                     # AI 없이 분석된 행사 결과 (담당자가 고친 것은 제외)
@@ -367,9 +386,9 @@ def needing_analysis(db: Session, src: ParticipantView, only: Optional[set] = No
     return need if only is None else need & only
 
 
-def analyze_needed(db: Session, src: ParticipantView, only: Optional[set] = None) -> dict:
+def analyze_needed(db: Session, src: ParticipantView, only: Optional[set] = None, retry: bool = False) -> dict:
     """필요한 사람만 분석한다. 이미 최신이면 아무것도 하지 않는다."""
-    need = needing_analysis(db, src, only)
+    need = needing_analysis(db, src, only, retry)
     if need:
         run_interests(db, src, participant_ids=need)
         for pid in sorted(need):
@@ -383,7 +402,8 @@ def ai_status(db: Session) -> dict:
     stale = sum(1 for r in db.scalars(select(InterestRecord)) if any("LLM 미사용" in x for x in (r.review_reasons or [])))
     ai_used = sum(1 for r in db.scalars(select(InterestRecord.engine)) if r in ("rules+llm",))
     return {"enabled": llm.available, "provider": llm.provider if llm.available else None,
-            "model": llm.model if llm.available else None, "ai_records": ai_used, "rules_only_waiting": stale}
+            "model": llm.model if llm.available else None, "ai_records": ai_used, "rules_only_waiting": stale,
+            "saved_answers": db.scalar(select(func.count()).select_from(LLMAnalysisCache))}
 
 
 def startup_analyze(engine) -> None:
@@ -392,7 +412,9 @@ def startup_analyze(engine) -> None:
         return
     try:
         with Session(engine) as db:
-            done = analyze_needed(db, ParticipantView(db.connection()))
+            added = load_llm_cache(db)
+            done = analyze_needed(db, ParticipantView(db.connection()), retry=added > 0)
+            db.commit()
             if done["analyzed"]:
                 log.warning("관심사 분석이 빠진 참가자 %d명을 분석했습니다", done["analyzed"])
     except Exception as e:  # noqa: BLE001

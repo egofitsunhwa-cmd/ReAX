@@ -689,3 +689,51 @@ def test_rules_only_results_are_reanalyzed_when_ai_is_on(client, monkeypatch):
         assert content.ai_status(db)["rules_only_waiting"] >= 1
     assert client.get("/api/ai/status", headers=H["sales"]).status_code == 403
     assert "enabled" in client.get("/api/ai/status", headers=H["ops"]).json()
+
+
+def test_saved_ai_answers_give_same_result_without_key(client, monkeypatch, tmp_path):
+    """저장소에 둔 AI 답을 불러오면 키 없이도 AI 판단 결과가 나오고, 같은 답을 두 번 넣지 않는다."""
+    import json as _json
+
+    from sqlalchemy import delete, select
+
+    from app.db.orm import session_factory
+    from app.modules.content import service as content
+    from app.modules.content.models import InterestRecord, LLMAnalysisCache
+    from app.modules.participants.b_view import ParticipantView
+
+    class FakeAI:
+        model, available, calls = "gpt-4.1-mini", True, 0
+
+        def call_tool(self, *a, **k):
+            FakeAI.calls += 1
+            return {"topics": [{"topic": "개발자 채용 평가", "confidence": 0.9}], "needs_human_answer": True, "reason": "시험"}
+
+    class NoKey(FakeAI):
+        model, available = "", False
+
+        def call_tool(self, *a, **k):
+            raise AssertionError("키가 없으면 AI 를 부르지 않는다")
+
+    def snapshot(db):
+        return {(str(r.participant_id), r.event_id): (r.primary_topic, r.engine) for r in db.scalars(select(InterestRecord))}
+
+    with session_factory()() as db:
+        src = ParticipantView(db.connection())
+        db.execute(delete(LLMAnalysisCache))
+        monkeypatch.setattr(content, "LLMClient", lambda *a, **k: FakeAI())
+        content.run_interests(db, src)
+        with_ai = snapshot(db)
+        assert any(v[1] == "rules+llm" for v in with_ai.values())
+        saved = {r.key: r.result for r in db.scalars(select(LLMAnalysisCache))}
+        path = tmp_path / "llm_cache.json"
+        path.write_text(_json.dumps({"model": "gpt-4.1-mini", "entries": saved}, ensure_ascii=False), encoding="utf-8")
+        db.execute(delete(LLMAnalysisCache))
+        db.commit()
+        monkeypatch.setenv("REAX_LLM_REPLAY", "1")
+        assert content.load_llm_cache(db, path) == len(saved)
+        assert content.load_llm_cache(db, path) == 0
+        db.commit()
+        monkeypatch.setattr(content, "LLMClient", lambda *a, **k: NoKey())
+        content.run_interests(db, src)
+        assert snapshot(db) == with_ai

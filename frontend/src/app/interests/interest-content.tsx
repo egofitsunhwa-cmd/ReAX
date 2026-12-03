@@ -111,11 +111,13 @@ export function InterestContent({
             <p
               role="note"
               aria-label="AI 분석 상태"
-              className={`mt-1 w-fit rounded-full px-2.5 py-1 text-xs font-medium ${data.ai.enabled ? "bg-ds-brand-50 text-ds-brand-600" : "bg-ds-warn-50 text-ds-warn-600"}`}
+              className={`mt-1 w-fit rounded-full px-2.5 py-1 text-xs font-medium ${data.ai.enabled || data.ai.saved_answers ? "bg-ds-brand-50 text-ds-brand-600" : "bg-ds-warn-50 text-ds-warn-600"}`}
             >
               {data.ai.enabled
                 ? `AI 분석 켜짐 (${data.ai.model}) · AI가 판단한 결과 ${data.ai.ai_records}건`
-                : `AI 꺼짐 · 규칙만으로 판단합니다${data.ai.rules_only_waiting ? ` (AI 확인이 필요한 결과 ${data.ai.rules_only_waiting}건)` : ""}`}
+                : data.ai.saved_answers
+                  ? `저장된 AI 결과 사용 중 · AI가 판단한 결과 ${data.ai.ai_records}건 (새 질문은 규칙으로 판단${data.ai.rules_only_waiting ? `, AI 확인이 필요한 결과 ${data.ai.rules_only_waiting}건` : ""})`
+                  : `AI 꺼짐 · 규칙만으로 판단합니다${data.ai.rules_only_waiting ? ` (AI 확인이 필요한 결과 ${data.ai.rules_only_waiting}건)` : ""}`}
             </p>
           )}
         </div>

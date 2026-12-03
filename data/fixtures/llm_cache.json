@@ -1,0 +1,3256 @@
+{
+ "model": "gpt-4.1-mini",
+ "entries": {
+  "013e07bf6b2759367be782893ac507d6c50ab805": {
+   "reason": "참가자가 명확히 전 직원 대상 AI 역량 진단 기간을 묻고 있어 임직원 AI 역량 진단 주제로 분류함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "전 직원 AI 역량 진단을 계획할 때 진단 소요 기간 정보를 얻고 싶다",
+   "title_audience": "개발팀장",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 대상으로 AI 역량 진단의 소요 기간",
+   "needs_human_answer": false
+  },
+  "017356d78e8c055865ff78c50993ebdf276c4166": {
+   "reason": "사전 질문이 코딩 테스트에 AI 사용 허용에 관한 직접 질문이며, taxonomy에 '개발자 채용 평가' 주제가 정확히 맞음. 후보 문서 중 A13이 관련 있으나 AI 사용 허용 여부에 관한 구체적 답변이 문서에 없을 수 있어 인간의 답변 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용을 허용해야 하는지 여부와 그에 따른 평가 기준을 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "02068d4104d013d9777594046dff216a53a42c58": {
+   "reason": "참가자가 직접 질문한 내용이 개발자 채용 평가에 해당하며, 후보 문서 중 관련 글(A13)이 존재하지만 명확한 답변은 없으므로 인력의 답변이 필요함",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용을 허용하는 것이 적절한지 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "022a069f48b82166ee38a195739acb05809b8d9b": {
+   "reason": "참가자가 현업 주도의 자동화 가능성에 대해 직접 질문했으며, 현업 부서 자동화 주제로 명확히 분류됨. 행사 직함이 대표이므로 경영진 대상 제안. 동일 질문에 관련된 기사 A08이 존재함.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서가 직접 만들 수 있는 자동화 수준과 사례를 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업이 직접 만들 수 있는 자동화 수준",
+   "needs_human_answer": false
+  },
+  "0270f40f7eeed4306e87ef4ad0cf449d1f270e8c": {
+   "reason": "질문의 내용이 '경력직 평가 문항을 따로 만들 수 있나요?'로 명확하게 개발자 채용 평가 주제에 해당되며 후보 글 중 관련성이 가장 높은 A16이 존재하지만, 질문에 직접 답하는 구체적인 내용은 제공되지 않아 전문가 답변이 필요함",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 평가 문항을 별도로 만들 수 있는지 알고 싶다",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항의 별도 제작 가능 여부",
+   "needs_human_answer": true
+  },
+  "02a406572d85c2f4d72d20abc030515bc46f79d0": {
+   "reason": "참가자가 영업 조직에 맞는 실습 사례를 직접 질문함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알고 싶음",
+   "title_audience": "CTO",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "0327cf69c752693b50ae918a0cec293518ce9b48": {
+   "reason": "참가자가 1년 계획을 세울 때 참고할 AI 전환 단계에 대해 질문함, 관련 주제는 AI 전환 로드맵임, 후보 중에 직접 답하는 글 A12 있음",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년 AI 전환 로드맵 단계에 대해 정보를 얻고 싶다",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": false
+  },
+  "0cb754067a4ac4b30fc2ac8195eca9830cd9d0d8": {
+   "reason": "참가자의 직접 질문 문장으로 명확하며, 후보 글 중 A19가 관련 있으나 질문에 정확한 답변은 포함 여부 확인 불가함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "전담 조직이 꼭 필요한지 여부를 알고 싶음",
+   "title_audience": "IT 담당자",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "0d150f08cd7b6209a7667974d3ebe366ef7c3ba3": {
+   "reason": "참가자가 명확히 '어느 부서부터 시작하는 것이 좋을까요?'라는 질문으로 AI 도입 우선순위에 해당하며, 관련된 후보 글들이 명확히 존재함",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "AI 도입 시작 부서를 결정하는 데 참고할 정보를 얻고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A21",
+   "specific_interest": "어느 부서부터 AI 도입을 시작하는 것이 좋은지",
+   "needs_human_answer": false
+  },
+  "0fa7a66295286eacd409fac62dd8d2e0831dc841": {
+   "reason": "참가자가 전 직원 대상으로 AI 역량 진단 소요 기간을 구체적으로 질문함, 관련 글 A24가 존재하여 답변 가능",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전 직원을 대상으로 한 AI 역량 진단의 기간 정보를 얻고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A24",
+   "adoption_signals": [],
+   "specific_interest": "전 직원 대상 AI 역량 진단 시 소요 기간",
+   "needs_human_answer": false
+  },
+  "12bd54e036baf4a45e0b1a50d370ca9d673e14be": {
+   "reason": "참가자의 질문은 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다.'로 생성형 AI 보안·규정에 해당하며, 후보 글 중 동일 주제의 구체적 사례를 직접 다룬 글이 명확하게 없어 needs_human_answer를 true로 설정하였음. 직함이 대표이사이므로 경영진을 대상자로 추천함.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "사용 규정을 만드는 방법과 실제 사례에 대해 알고 싶음",
+   "title_audience": "경영진",
+   "specific_interest": "사용 규정을 만드는 과정과 사례",
+   "needs_human_answer": true
+  },
+  "1301788fc2efc1719d08bd7749d2952de68913d4": {
+   "reason": "참가자의 질문은 AI 진단 결과를 인사 평가와 연결해도 되는지에 대한 것으로 임직원 AI 역량 진단 주제와 관련이 있으나, 직접 답변할 수 있는 근거는 제공된 후보 글에서 확인되지 않음",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단 (INT-03)",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "AI 진단 결과를 인사평가 연계가 가능한지 확인하고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A31",
+   "specific_interest": "AI 역량 진단 결과를 인사 평가에 활용하는 적정성",
+   "needs_human_answer": true
+  },
+  "14026f3f049225a7744d867c3b0bc4909caae0b7": {
+   "reason": "참가자가 전담 조직의 필요성에 대해 직접적으로 질문함, 이는 AI 전환 로드맵 주제에 해당함, 질문에 대한 구체적 답변은 후보 글 중 명확히 존재하지 않음",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전담 조직의 필요성에 대한 정보를 얻고 싶음",
+   "title_audience": "프로덕트 매니저",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "14076d08bb1b6b16dc2a130e096a2ab4e01191b0": {
+   "reason": "참가자가 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다.'라고 명확히 질문하여 '생성형 AI 보안·규정' 분야로 분류됨, 후보군에 직접 사례를 다룬 글이 없으나 관련 글이 있어 인간 답변 필요",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "생성형 AI 사용 규정을 만드는 방법과 사례를 알고 싶음",
+   "title_audience": "경영진",
+   "specific_interest": "생성형 AI 사용 규정 사례",
+   "needs_human_answer": true
+  },
+  "153ba9fdb495821dc30bce02d89d7d2a688bc119": {
+   "reason": "참가자가 대표로서 영업 조직에 적합한 AI 교육 실습 사례를 직접 문의하였고, 관련 주제와 일치하는 글 A34가 후보 중에 존재함.",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알고 싶습니다.",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "17db315e363427c420383fb9646a1d9775f74ac1": {
+   "reason": "참가자의 사전 질문이 작은 회사의 AI 도입 우선순위에 명확히 해당하며, 후보 글 중 A05가 가장 직접 관련 있어 선택함. 단, 질문에 대한 구체적 답변은 제공되지 않아 추가 인간 답변 필요함.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "작은 회사가 AI 도입 시 우선적으로 고려해야 할 사항과 시작 부서 또는 과제를 알고 싶다",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사의 AI 도입 초기 우선순위",
+   "needs_human_answer": true
+  },
+  "1940d4016d5bfa1e446016eac69883ac759ce9a6": {
+   "reason": "참가자가 1년 계획 단계에 관한 질문을 했고 AI 도입 우선순위도 듣고 싶다고 응답함, 도입 검토를 하고 있어 실제 도입 의도도 반영됨",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    },
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "설문 Q5(듣고 싶은 주제): AI 도입 우선순위",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "1년 계획 수립을 위한 단계별 가이드 정보를 얻고자 함",
+   "title_audience": "경영진",
+   "best_article_id": "A12",
+   "adoption_signals": [
+    "설문 Q6(도입 검토): yes"
+   ],
+   "specific_interest": "1년 계획 수립 시 참고할 단계",
+   "needs_human_answer": false
+  },
+  "1b353ec86e32c632e98d966f8d854e08311c787c": {
+   "reason": "참가자의 사전 질문은 작은 회사의 AI 도입 시작점에 관한 것이고, 설문에서 임직원 AI 역량 진단 주제를 듣고 싶어 하며 도입 검토 중이므로 관련 주제 두 개를 선택함. 관련된 글 중 작은 회사가 AI 도입을 시작할 때 참고할 수 있는 글(A05)이 있어 best_article_id로 지정함. 참가자의 직함이 인사팀장으로 known_titles에 있어 HR 담당자 중 하나로 지정함.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 0.95
+    },
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "임직원 AI 역량 진단",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "작은 회사에서 AI 도입을 어디서부터 시작할지 결정하고 임직원들의 AI 역량을 진단하는 방법을 알고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사의 AI 도입 첫 과제 선택과 임직원 AI 역량 진단 방법",
+   "needs_human_answer": false
+  },
+  "1c96f3f3c47d1831ab96e6365e556d252bc42dbc": {
+   "reason": "참가자가 코딩 테스트에 AI 사용 허용 여부를 직접 묻고 있어 개발자 채용 평가 주제가 명확하며, 후보 글 중 A13이 가장 관련 있으나 질문에 직접 답하는 제목은 아님으로 인간 답변 필요",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용을 허용해야 하는지 여부를 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "1d09e8d5342a1f4d82c7665102ef6c4f5db54eb4": {
+   "reason": "참가자의 질문이 명확히 임직원 AI 역량 진단의 기간 관련이며, 관련 글 A24가 직접 답하고 있음",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전 직원 대상으로 AI 역량 진단을 진행할 때 소요 기간 정보를 얻고자 함",
+   "title_audience": "경영진",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 대상 AI 역량 진단의 소요 기간",
+   "needs_human_answer": false
+  },
+  "1e1d2935f933e412b2b8ef0a08d03fb88e03fc87": {
+   "reason": "참가자의 사전 질문이 '부서별 수준 차이를 어떻게 비교하나요?'로 임직원 AI 역량 진단 분야에 해당하며, 관련된 글 A15가 있음. 하지만 질문에 대한 구체적 답변은 제공된 후보군에 명확히 제시되어 있지 않아 전문가 답변이 필요함.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이를 비교하는 방법에 대해 알고 싶음",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A15",
+   "adoption_signals": [
+    "considering"
+   ],
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "1e4823212e0fe598652babe97c6f49cb26f57735": {
+   "reason": "참가자의 질문이 '1년 계획을 세울 때 참고할 단계가 있나요?'로 명확히 AI 전환의 단계별 계획 수립 요구임. taxonomy 내 AI 전환 로드맵 주제와 부합함. 후보 문서 중 A12가 해당 질문에 직접적인 답을 제공하는 글 제목임.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "1년 AI 전환 계획의 참고할 단계 정보를 얻기 위해",
+   "title_audience": "경영진",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": false
+  },
+  "1e9a0943a4795c2c87a6ff4fb8babdff678a0636": {
+   "reason": "참가자가 '영업 조직에 맞는 실습 사례'를 직접 질문해 명확하므로 주제 분류 가능, 관련 글 A34 존재, 직함은 '대표'로 경영진 대상 추천",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "영업 조직 대상 AI 교육 실습 사례 정보를 얻고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "adoption_signals": [],
+   "specific_interest": "영업 조직에 맞는 AI 실습 사례",
+   "needs_human_answer": false,
+   "new_topic_suggestion": null
+  },
+  "1f76d2888abf940159883a5f301c30ebc3caa8d7": {
+   "reason": "참가자가 '코딩 테스트에 AI 사용을 허용해야 하나요?'라는 구체적 질문을 했으나, 후보 문서에서 직접 답변을 제공하는 글은 없고, 관련 주제인 '개발자 채용 평가'가 분명하기 때문",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "코딩 테스트에 AI 사용을 허용해야 하는지 답변을 얻고 싶다",
+   "title_audience": "영업기획팀장",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "1f82876702dc2c27236b850ae172fae2c416cb9d": {
+   "reason": "참가자가 사전 질문에서 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다.'라고 직접 문의함.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "사용 규정을 만드는 방법과 실제 사례를 알고 싶다.",
+   "title_audience": "개발팀장",
+   "specific_interest": "생성형 AI 보안 및 사용 규정 사례",
+   "needs_human_answer": true
+  },
+  "22bd139999809cf7471cd376c9dd3034cb021407": {
+   "reason": "참가자의 질문은 임직원 AI 역량 진단 결과의 인사 평가 연계 가능 여부로 명확하며, taxonomy 내 '임직원 AI 역량 진단' 주제에 해당한다. 후보 문서 중 직접 질문에 답할 글(A31)이 있으나, 정확한 답변을 위해서는 추가 인간 확인이 필요하다.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "임직원 AI 역량 진단 결과를 인사 평가에 활용할 수 있는지 확인하고 싶다.",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A31",
+   "specific_interest": "진단 결과를 인사 평가에 연계하는 것의 적합성",
+   "needs_human_answer": true
+  },
+  "237a7b879917181cd9eae11376efc955312c12cf": {
+   "reason": "참가자의 사전 질문이 경력직 개발자 평가 문항 설계 관련이며, 이는 '개발자 채용 평가' 주제에 명확히 부합하므로 해당 주제로 분류함.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "경력직 개발자 채용을 위한 평가 문항 설계 가능성을 확인하고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항을 따로 만들 수 있는지 여부",
+   "needs_human_answer": true
+  },
+  "23c9fad3e5f5cd8483031568be930c48172e2f4d": {
+   "reason": "참가자 질문이 1년 계획 단계별 참고 방법을 묻고 있어 AI 전환 로드맵 주제에 속하고, 관련 기사도 있으나 질문의 구체 답변 내용이 후보 문서 내에 없음",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년간 AI 전환 계획 수립에 도움이 되는 단계별 가이드 참고",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": true
+  },
+  "24a1427fbc0ec0fd22c950a4bc103a787f0a31a3": {
+   "reason": "참가자가 비개발 직군 대상 AI 교육 과정에 대해 직접 질문하였고, 후보 글 중 A01이 해당 질문에 직접 답하는 제목을 가지고 있음",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?"
+    }
+   ],
+   "purpose": "비개발 직군이 참여 가능한 AI 교육 과정에 대해 알고 싶다",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "255ba11dc0efd0506acfd3e8fb95a37f9ca06ab2": {
+   "reason": "참가자의 사전 질문이 영업 조직에 맞는 실습 사례를 직접 묻고 있어 명확히 직무별 AI 교육 과정에 해당됨",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 AI 교육 실습 사례",
+   "needs_human_answer": false
+  },
+  "2858a9e82af0589fdf3b456549c9cd2778bc22a7": {
+   "reason": "참가자가 영업 조직에 맞는 AI 교육 실습 사례를 직접 문의함, 관련 글 A34가 제목에 정확히 답변 내용을 포함함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 AI 교육 실습 사례",
+   "needs_human_answer": false
+  },
+  "28f5aadcec9d53c1129a2514e9a44a4edc6aa165": {
+   "reason": "참가자가 사전 질문에서 '부서별 수준 차이를 어떻게 비교하나요?'라고 구체적으로 묻고 있어 관련 주제는 '임직원 AI 역량 진단'으로 판단되나, 후보 글 중 직접적 답변 근거가 부족하므로 사람이 추가 답변이 필요함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    },
+    {
+     "topic": "분류 불가",
+     "evidence": "없음"
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이를 비교하는 방법을 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": true
+  },
+  "29a36a1e6bd57603534a922a8e8e4039413f3686": {
+   "reason": "참가자가 비개발 직군의 AI 교육 가능 여부를 묻는 명확한 질문을 했고, 관련 주제인 직무별 AI 교육 과정에 해당함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?"
+    }
+   ],
+   "purpose": "비개발 직군이 참여 가능한 AI 교육 과정을 알고 싶음",
+   "title_audience": "경영기획실장",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "2b67961b0624c5d101bb42584933d452580f1ae8": {
+   "reason": "참가자가 작은 회사에서 AI 도입 초기 우선순위와 임직원 AI 역량 진단에 관심을 보였고, 도입 검토 단계임. 후보 중 작은 회사 AI 도입 시작과 관련된 A05 글이 있으나, 질문에 명확한 답변은 없어 전문가 답변 필요",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위 (INT-01)",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 1
+    },
+    {
+     "topic": "임직원 AI 역량 진단 (INT-03)",
+     "evidence": "설문 Q5(듣고 싶은 주제): 임직원 AI 역량 진단",
+     "confidence": 1
+    }
+   ],
+   "purpose": "작은 회사가 AI 도입을 효과적으로 시작하기 위한 우선순위와 임직원 AI 역량 진단에 대해 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사가 AI 도입을 시작할 때 무엇부터 해야 하는지와 임직원 AI 역량 진단 방법",
+   "needs_human_answer": true
+  },
+  "2cf485d6822278093de564b8eff7f606cb36439e": {
+   "reason": "참가자가 '1년 계획을 세울 때 참고할 단계가 있나요?'라고 질문해서 AI 전환 로드맵으로 명확히 분류됨 그러나 후보 문서 중에서 정확히 답하는 글이 없어 needs_human_answer를 true로 함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "1년 기준의 AI 전환 로드맵 단계 정보를 얻고 싶다",
+   "title_audience": "개발팀장",
+   "best_article_id": null,
+   "adoption_signals": [],
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "2d03b736d50395320a0da8a7f09c341074d6cbd5": {
+   "reason": "참가자가 사전 질문으로 전담 조직이 필수인지 물었으며, 가장 관련 있는 주제는 'AI 전환 로드맵'이고 후보 글 A19도 해당 주제를 다룸.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?"
+    }
+   ],
+   "purpose": "전담 조직이 AI 전환에 반드시 필요한지 알고 싶다",
+   "title_audience": "생산기술팀 과장",
+   "best_article_id": "A19",
+   "specific_interest": "전담 조직의 필요성",
+   "needs_human_answer": true
+  },
+  "2dec91df062ba1a5e0896a848db2edaff6653627": {
+   "reason": "참가자의 질문이 예산 제약에 따른 도입 우선순위와 관련되어 있어서 AI 도입 우선순위 주제로 분류함",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "예산이 한정적일 때의 순서가 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "한정된 예산 내에서 어떤 부서나 과제부터 AI를 도입해야 할지 알고 싶음",
+   "title_audience": "생산기술팀 과장",
+   "best_article_id": "A10",
+   "adoption_signals": [
+    "예산이 한정적"
+   ],
+   "specific_interest": "예산이 제한된 상황에서 AI 도입 순서",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "2e1c7e29deca03a5a404c34276addc3e549511f6": {
+   "reason": "참가자가 직접 질문한 내용이 '현업이 직접 만들 수 있는 수준인지 궁금합니다.'인 점, 가장 관련 있는 주제와 글(A08)이 명확해서 선택",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "현업 중심 자동화의 실현 가능성과 도전 과제를 이해하고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업 직원이 직접 자동화를 만들 수 있는 역량 및 한계",
+   "needs_human_answer": false
+  },
+  "30b554d0d03906e20ba925453a58d1f6ea31985f": {
+   "reason": "참가자의 사전 질문이 비개발 직군 대상 교육과 관련되어 있어 직무별 AI 교육 과정으로 분류함. 참가자 직함은 경영기획실장으로 경영진 대상임. 질문과 가장 관련 깊은 글이 A01임.",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "비개발 직군이 참여할 수 있는 AI 교육 과정을 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "318625de178ab0d5522544ddae8e358220afe771": {
+   "reason": "참가자가 '현업이 직접 만들 수 있는 수준인지 궁금합니다.'라고 명확히 질문하였고, 현업 부서 자동화 관련 주제가 적합하여 분류함. 질문에 직접 답하는 글 A08이 존재하여 이를 선정하였음. 직함이 상무로 주최한 강연 주제와 잘 맞는 현업 팀장 대상 내용을 추천함.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "현업 부서에서 직접 자동화 구현 가능성을 알고 싶음",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A08",
+   "specific_interest": "현업에서 직접 자동화를 만들 수 있는지 여부",
+   "needs_human_answer": false
+  },
+  "318f1bedd85a453554defbbf710631be26bf1500": {
+   "reason": "참가자의 질문이 코딩 테스트에 AI 사용 허용 여부에 관한 것으로, taxonomy에서 개발자 채용 평가와 일치하고 관련 기사 A13가 있으나 명확한 답변 근거는 없어 인적 답변 필요",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에 AI 사용을 허용해야 하는지 여부에 대해 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에서 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "322bc1e35ddfbc0ec7953740c14e001c2c6ba9f5": {
+   "reason": "참가자는 IT팀장 직함으로, AI 도입 시작 부서 선정에 관한 질문이 명확하여 AI 도입 우선순위(INT-01) 주제로 분류함. 관련된 후보 글 A21이 있어 답변 가능.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "적절한 부서 선정에 관한 정보를 얻고 싶다",
+   "title_audience": "IT 담당자",
+   "best_article_id": "A21",
+   "specific_interest": "어느 부서부터 AI 도입을 시작하는 것이 좋은지",
+   "needs_human_answer": false
+  },
+  "33cd35b0345820373c8a42f4f1f344b4903cd112": {
+   "reason": "참가자가 사전 질문에서 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다.'라고 명확한 규정 사례 요청을 하였으나 후보 글에서 직접 사례를 다룬 글은 있으나 질문에 바로 답하는 하나를 확정할 만한 글 제목은 없으므로 인공 답변 필요 true로 결정.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "생성형 AI 사용 규정을 어떻게 만들었는지 사례를 알고 싶다.",
+   "title_audience": "경영진",
+   "specific_interest": "생성형 AI 사용 규정 사례",
+   "needs_human_answer": true
+  },
+  "3454bc0c6b336dde6dc39ac6875599db048f9526": {
+   "reason": "참가자가 사전 질문에서 부서별 수준 차이 비교 방법을 구체적으로 물었고, 관련 주제로 '임직원 AI 역량 진단 (INT-03)'이 적합하며 후보 문서 A15가 직접 답변 내용을 포함한다.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단 (INT-03)",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    }
+   ],
+   "purpose": "부서별 AI 역량 차이를 비교하는 기준을 알고 싶다",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 비교 방법",
+   "needs_human_answer": false
+  },
+  "376b3d4520826902a49bf918d38a88581e86bb4f": {
+   "reason": "참가자의 질문이 명확하게 생성형 AI 보안·규정 주제에 속하고, 후보 글 중 관련 사례 글이 있으나 직접 답변 내용 확인 불가하여 전문가 답변 필요",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "사용 규정 사례를 통해 참고하고자 함",
+   "title_audience": "경영진",
+   "best_article_id": "A30",
+   "specific_interest": "생성형 AI 사용 규정 사례",
+   "needs_human_answer": true
+  },
+  "38b1e59d5fcea7e2dafd02a22bb4382cc16224da": {
+   "reason": "참가자의 질문이 AI 사용 규정 사례에 해당하며, 경영지원본부장 직함이 알려져 있어 경영지원본부장 대상으로 분류함. 후보 문서 중 관련 사례를 찾기 어렵고, 직접 답변이 없어 인간 답변 필요.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정 (INT-07)",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "AI 사용 규정 사례를 통해 좋은 규정 만드는 법을 알고 싶다",
+   "title_audience": "경영지원본부장",
+   "specific_interest": "사용 규정을 어떻게 만들었는지 사례",
+   "needs_human_answer": true
+  },
+  "392f1defd2b678d850b2810417456a0d29189c72": {
+   "reason": "참가자가 전 직원 대상 진단의 기간에 대해 구체적인 질문을 했으며 임직원 AI 역량 진단(INT-03) 주제에 부합하여 해당 주제로 분류함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?"
+    }
+   ],
+   "purpose": "전 직원 대상으로 AI 역량 진단에 소요되는 기간 정보를 얻고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 AI 역량 진단 시 걸리는 기간",
+   "needs_human_answer": false
+  },
+  "3b308e62e9d9690a4a73bf0c91b229d402ff4b9e": {
+   "reason": "참가자가 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다'라고 하였고, 이는 '생성형 AI 보안·규정' 주제로 명확히 분류됨. 후보 중 A30이 규정 초안 작성 사례 관련해 가장 적합함.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "생성형 AI 사용 규정 작성 사례를 알고 싶다",
+   "title_audience": "개발팀장",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정 어떻게 만들었는지 사례",
+   "needs_human_answer": false
+  },
+  "3b59ed87a36f2b34c3632a5a3747abd34355d27d": {
+   "reason": "참가자의 사전 질문과 설문 응답에서 부서 선정과 개발자 채용 평가에 대한 관심을 명확히 확인함. 직함이 교육 담당 과장이므로 교육 담당자로 분류함. 다만, 질문에 대한 직접적인 답변은 후보 문서 중 없으므로 human answer 필요.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "사전 질문: 어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 0.95
+    },
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "설문 Q5(듣고 싶은 주제): 개발자 채용 평가",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "AI 도입 시작 부서 선정과 개발자 채용 평가 관련 정보를 얻고자 함",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A21",
+   "specific_interest": "어느 부서부터 AI 도입을 시작하는 것이 좋은지, 그리고 개발자 채용 평가에 관한 내용",
+   "needs_human_answer": true
+  },
+  "3cf3a1802deb63c09af94bd99e34d5d871921e7a": {
+   "reason": "참가자의 사전 질문이 '작은 회사는 무엇부터 해야 하나요?'로 AI 도입 우선순위와 직접 관련됨",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "작은 회사에서 AI 도입 시 적절한 시작점과 우선순위를 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사에서 AI 도입을 무엇부터 시작해야 하는지",
+   "needs_human_answer": false
+  },
+  "3d25c7157df2517ab668c4a108504db96cbc4b50": {
+   "reason": "참가자가 \"부서별 수준 차이를 어떻게 비교하나요?\"라는 질문을 하고 있어 '임직원 AI 역량 진단' 주제와 관련이 명확하다. 해당 주제를 다루는 글 A15가 질문에 직접 답하는 글로 보임.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    }
+   ],
+   "purpose": "부서별 AI 역량 차이를 비교하는 기준을 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": false
+  },
+  "3d9486e6ff28c0b2ae33c4ce6e56a5f80b339778": {
+   "reason": "참가자의 질문이 '1년 계획을 세울 때 참고할 단계가 있나요?'로 AI 전환 로드맵과 직접 관련되어 해당 주제를 선정하고, 후보 글 중 관련 글 A12가 있으므로 이를 답변 근거로 사용함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "1년 계획을 세우는 데 도움이 되는 단계별 계획 정보를 얻고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": false
+  },
+  "3dced69bd79b610a154c35102b2b8f66e34a70b5": {
+   "reason": "참가자가 명확하게 코딩 테스트 내 AI 사용 허용 여부에 관해 질문했으며, 이는 개발자 채용 평가 주제에 해당한다. 후보 중 관련 글이 있으나 직접 답변 내용은 없으므로 담당자의 추가 답변이 필요하다.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용을 허용할지에 대한 정보를 얻고 싶다",
+   "title_audience": "영업기획팀장",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "408b1d9e3589a93e3a652ac38cbde704a5cc3026": {
+   "reason": "참가자가 전담 조직이 꼭 필요한지 직접 질문하여 AI 전환 로드맵 주제에 명확하게 해당됨",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전담 조직이 AI 전환 계획에서 꼭 필요한지 알고 싶다",
+   "title_audience": "프로덕트 매니저",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "418207abc72252f9bc44f093b6ade5208f4235e1": {
+   "reason": "참가자의 질문이 '전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?'로 임직원 AI 역량 진단에 명확히 해당되며, 후보 글 중 A24에 관련 사례가 있어 가장 적절함. 질문에 답할 근거가 있어 needs_human_answer는 false로 설정.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?"
+    }
+   ],
+   "purpose": "전 직원 대상 AI 역량 진단 시 소요 기간 정보를 얻고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 대상 AI 역량 진단 소요 기간",
+   "needs_human_answer": false
+  },
+  "41ce2d43909464afb0a920b3f489e3d998e4f21e": {
+   "reason": "참가자가 사용 규정 만들기 사례에 대해 직접 질문했고, 관련 주제가 생성형 AI 보안·규정에 명확히 속하므로 해당 주제를 선택함. 후보 중 사용 규정 관련 사례를 다룬 A30이 가장 적합하나 질문에 대한 직접적인 답변이 부족하므로 전문가 답변이 필요함. 직함 '상무'는 경영진 범주에 해당됨.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정 (INT-07)",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "사용 규정 제작 사례를 참고하여 자사에 맞는 규정을 마련하고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정을 만드는 과정의 사례",
+   "needs_human_answer": true
+  },
+  "420e5f2adf9cce0016c21df43ed6826e2466bfee": {
+   "reason": "참가자의 질문이 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다'로 명확하게 생성형 AI 보안·규정과 관련되어 있음. 후보 중 A30이 가장 관련 있어 보이나 질문에 직접 답하는 내용이 명확하지 않아 needs_human_answer를 true로 설정함.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "사용 규정을 어떻게 만드는지 구체적인 정보를 얻기 위해",
+   "title_audience": "개발팀장",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정을 만드는 사례",
+   "needs_human_answer": true
+  },
+  "424058e6e19f1eee253ea1b6fc1e7db766562121": {
+   "reason": "참가자가 직함은 대표이사로 경영진에 해당하며, 사전 질문이 영업 조직에 맞는 AI 교육 실습 사례를 묻고 있어 직접 관련된 '직무별 AI 교육 과정' 주제에 해당함. 후보글 중 A34가 가장 직접적인 답변을 제공함.",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정 (INT-04)",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 맞는 AI 교육 실습 사례를 얻고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "42f605f5831a2b1286dab5ed05de31e73b7f96c1": {
+   "reason": "참가자의 사전 질문이 '부서별 수준 차이를 어떻게 비교하나요?'로 명확히 임직원 AI 역량 진단 주제에 부합함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "사전 질문: 부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이를 비교하는 방법을 알고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 수준 차이 비교 방법",
+   "needs_human_answer": false
+  },
+  "44ac2bc4456fd3e1d875f0b49a5abc2363e5cf27": {
+   "reason": "참가자의 질문 '어느 부서부터 시작하는 것이 좋을까요?'는 AI 도입 우선순위(부서 선정) 주제에 명확히 해당되며, 관련 글 후보 중에서 A21이 부서장 인터뷰라는 점에서 가장 적합하여 best_article_id로 지정함",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위 (INT-01)",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?"
+    }
+   ],
+   "purpose": "AI 도입 시작 부서 선정의 기준과 조언을 얻고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A21",
+   "specific_interest": "어느 부서부터 AI 도입을 시작하는 것이 좋은지",
+   "needs_human_answer": false
+  },
+  "4659779a467fc94c366a82ae8db394ea6f3e1ac2": {
+   "reason": "질문이 명확히 부서별 AI 역량 진단 내 비교 기준에 관한 것이므로 해당 주제로 분류하고 관련 기사 A15를 지정함.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "부서별 AI 활용 수준의 차이를 비교하는 방법을 알고 싶습니다.",
+   "title_audience": "경영진",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 수준 차이를 어떻게 비교하나요?",
+   "needs_human_answer": false
+  },
+  "47cbf2d49f1b239d485cbc49f19eef97a99a65e2": {
+   "reason": "참가자의 질문이 임직원 AI 역량 진단 결과와 인사 평가 연계 여부에 관한 것이며, 후보 글 중 직접 답하는 글이 없으므로 인적 답변 필요",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "진단 결과를 인사 평가에 활용해도 되는지 알고 싶음",
+   "title_audience": "HR 담당자",
+   "specific_interest": "진단 결과를 인사 평가와 연결하는 것의 적합성",
+   "needs_human_answer": true
+  },
+  "47e1ab58906c9b9228e886b54dfcb92c61be661f": {
+   "reason": "참가자가 '전담 조직이 꼭 필요한가요?'라는 질문을 했으며 이 질문은 AI 전환 로드맵(조직의 단계별 전환 계획 및 운영 체계) 주제와 일치함. 해당 주제 관련 글 중 직접 답변하는 글은 없으므로 추가 답변 필요함. 직함이 공장장이므로 현업 팀장 대상 정보를 권장함.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전담 조직의 필요성과 운영 방식에 대해 알고 싶음",
+   "title_audience": "현업 팀장",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "495401d22b7444a8052ffa60231b0466c44033fe": {
+   "reason": "직함에 적합한 AI 도입 우선순위 질문이며, 사전 질문에서 시작 부서에 대해 묻고 있어 해당 주제로 분류함. 후보 중 관련성이 높은 A21 기사 추천하나, 질문에 대한 직접 답변 자료는 없어 사람 확인 필요.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "어느 부서부터 AI 도입을 시작하는 것이 좋은지 정보를 얻고 싶음",
+   "title_audience": "영업기획팀장",
+   "best_article_id": "A21",
+   "specific_interest": "시작할 부서 선정 기준",
+   "needs_human_answer": true
+  },
+  "4be8dae52ef46f6375e99fab1953647f406664be": {
+   "reason": "참가자는 비개발 직군 직원들도 이해하고 따라갈 수 있는 AI 교육 과정을 문의함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "비개발 직군을 위한 AI 교육 과정이 있는지 알기 위함",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정 여부",
+   "needs_human_answer": false
+  },
+  "4c0c5c4e28dda8d9bc5806163a574d3f0317dd9e": {
+   "reason": "참가자의 질문이 비개발 직군 대상 AI 교육 과정 여부를 묻고 있어, 직무별 AI 교육 과정 주제와 가장 관련이 높고 후보 중 A01 글이 직접 관련이 있음",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?"
+    }
+   ],
+   "purpose": "비개발 직군 직원들도 무리 없이 따라갈 수 있는 AI 교육 과정을 알고 싶다",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "4e79e03d2d1b58175dbe4eef0a40e6263e741067": {
+   "reason": "참가자는 '부서별 수준 차이를 어떻게 비교하나요?'라는 구체적 질문을 하였고 이는 '임직원 AI 역량 진단' 주제에 명확히 부합한다. 설문에서 추가 관심 주제나 도입 신호는 없으며, 후보 중 관련 글이 있으나 질문 답변 여부는 불분명하여 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준의 차이를 어떻게 비교하는지 정보를 얻고자 함",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A15",
+   "adoption_signals": [],
+   "specific_interest": "부서별 AI 역량 수준 비교 방법",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "4e95c9e168b6c5ca979f75c9ec378950b7f43df5": {
+   "reason": "참가자의 사전 질문이 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다.'로서 생성형 AI 보안·규정(사내 정보 보호 및 AI 활용 허용 기준) 주제에 부합하지만, 후보기사에서는 관련 사례를 다룬 A30이 있으나 질문의 구체적 답변이 입력에 없고 추가 설명이 필요해서 인간 답변이 필요함.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정 (INT-07)",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "생성형 AI 사용 규정 사례를 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정 사례",
+   "needs_human_answer": true
+  },
+  "5082cc3aa418026a8e676c6e7e62a9d5a31f7144": {
+   "reason": "참가자가 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다.'라는 질문을 하였고, 이는 '생성형 AI 보안·규정' 주제에 부합하며 관련된 후보 글은 있으나 직접적인 답변이 없으므로 전문가 답변 필요",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "사용 규정을 어떻게 만드는지 구체적인 사례를 알고 싶다.",
+   "title_audience": "경영진",
+   "specific_interest": "사용 규정을 만드는 방법 사례",
+   "needs_human_answer": true
+  },
+  "50aca74fd365a903910637ffdd7f0d127233d0d2": {
+   "reason": "참가자가 '현업이 직접 만들 수 있는 수준인지 궁금합니다'라고 질문하여 현업 부서 자동화 주제가 가장 적합하며, 후보 글 중 관련된 글 A08이 있으나 직접 답변은 포함하고 있지 않아 전문가 답변이 필요함",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서가 자체적으로 자동화 솔루션을 만들 수 있는지 확인하고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A08",
+   "adoption_signals": [],
+   "specific_interest": "현업이 직접 자동화를 만들 수 있는 수준",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "52237ec23039a5a9f5defd9effedd64557593fc3": {
+   "reason": "사전 질문이 '작은 회사는 무엇부터 해야 하나요?'로, AI 도입 우선순위 주제에 명확히 해당되며, 관련 후보 글 A05가 있다. 개발자 직함은 개발팀장으로 제안 가능.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "작은 회사에 적합한 AI 도입 우선순위를 알고 싶다",
+   "title_audience": "개발팀장",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사의 AI 도입 시작점",
+   "needs_human_answer": false
+  },
+  "52eadb09f15702e42a0ce14b6f31e290af458eb2": {
+   "reason": "참가자가 행사에서 '어느 부서부터 시작하는 것이 좋을까요?'라고 질문하여 AI 도입 우선순위에 관심이 명확함. 직함이 공장장이므로 현업 팀장에 적합하다고 판단됨. 후보 문서 중 질문에 직접 답하는 글이 없으므로 인력 답변이 필요함.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "AI 도입을 시작할 적절한 부서를 알고 싶다",
+   "title_audience": "현업 팀장",
+   "best_article_id": null,
+   "specific_interest": "어느 부서부터 AI 도입을 시작하는 것이 좋은지",
+   "needs_human_answer": true
+  },
+  "52f8ef94a1a38fa6113efd7117ba9b9264bc1437": {
+   "reason": "참가자의 질문이 '작은 회사는 무엇부터 해야 하나요?'로 AI 도입 우선순위 주제에 명확히 부합하며, 후보 글 중 A05가 직접 답하는 글 제목임",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "작은 회사에 적합한 AI 도입 시작 과제를 알고 싶다",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사가 AI 도입을 시작할 때 무엇부터 해야 하는지",
+   "needs_human_answer": false
+  },
+  "53458ddc19c3a890b5e1a134c2c139974b24248f": {
+   "reason": "참가자가 예산 한정 상황에서 AI 도입 순서에 대해 직접 질문함",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "예산이 한정적일 때의 순서가 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "예산 제약 하에서 어떤 부서나 과제부터 AI 도입을 시작해야 하는지 알고 싶음",
+   "title_audience": "DX 담당자",
+   "best_article_id": null,
+   "adoption_signals": [],
+   "specific_interest": "예산이 한정적일 때 AI 도입 순서",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "54b3e9dcfaa09989f62d08f20e055c5dc22f6e08": {
+   "reason": "참가자 질문이 영업 조직에 맞는 AI 교육 실습 사례에 관한 것이므로 직무별 AI 교육 과정으로 분류하고 관련 기사 A34를 제시함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A34",
+   "adoption_signals": [],
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "553b651de94f5e91151fa9584718919e1f1a8dcd": {
+   "reason": "참가자의 사전 질문이 명확히 해당 주제를 묻고 있고, 후보 글 중 관련 사례를 담은 글이 있음",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알아서 교육 기획에 참고하려고 함",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 AI 실습 사례",
+   "needs_human_answer": false
+  },
+  "55436cf6ae8e6205c0e12b2e00660b0cbace9032": {
+   "reason": "참가자의 질문이 개발자 채용 평가 문항의 별도 제작 가능 여부에 관한 것으로, taxonomy 내 '개발자 채용 평가' 주제에 명확히 부합하며 후보 글 중 A16이 가장 관련 있으나 질문에 직접 답하는 내용은 아니어서 전문가 답변이 필요함",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "경력직 평가 문항을 따로 만들 수 있는지 확인하고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항 별도 제작 가능 여부",
+   "needs_human_answer": true
+  },
+  "56e6fd012a6c4e1668b3272121ea511747f62267": {
+   "reason": "참가자의 질문이 명확하게 '경력직 평가 문항을 따로 만들 수 있나요?'로 개발자 채용 평가 주제에 해당하며, 후보 글 중 A16이 관련 사례를 다루고 있으나 직접적인 답변 여부는 불분명하여 전문가 확인이 필요함",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 대상 평가 문항을 별도로 만들 수 있는지 확인하고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항을 따로 만드는 방법",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "585c49189b5717ea2dfe9659819aa1cfed62ca6d": {
+   "reason": "참가자의 질문이 1년 계획을 세울 때 참고할 단계에 관한 것으로 AI 전환 로드맵 주제에 부합하며, 후보 글 A12가 직접 답하는 글 제목을 포함하고 있어 best_article_id를 지정함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?"
+    }
+   ],
+   "purpose": "1년 계획을 세울 때 참고할 수 있는 단계별 전환 계획 정보를 얻고 싶다",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": false
+  },
+  "58b047d8ad864515461cc7042c499d1f00f0e35c": {
+   "reason": "참가자의 질문은 부서별 AI 역량 수준 차이 비교 방법에 관한 것으로, taxonomy 내 '임직원 AI 역량 진단' 주제에 해당함. 후보 글 중 관련 글이 있으나 질문에 직접 답하는 내용이 명확하지 않아 사람이 확인해야 함.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이를 비교하는 방법을 알고 싶다",
+   "title_audience": "기획팀 차장",
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": true
+  },
+  "5b62b8081d9c6e12b11c1691fda95d0fb5f9a94f": {
+   "reason": "참가자가 '현업이 직접 만들 수 있는 수준인지 궁금합니다'라고 질문하였고 이는 현업 부서 자동화 주제와 직접 관련되나 구체 답변 자료는 없어 인간답변 필요. 직함 HRD 파트장으로 HR 담당자 대상이 적합. 후보 문서 중 관련도 가장 높은 A08 선택.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "현업이 AI 자동화를 직접 구현할 수 있는 수준과 관련 사례를 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A08",
+   "specific_interest": "현업이 직접 만들 수 있는 자동화 수준",
+   "needs_human_answer": true
+  },
+  "5cd70361a2a3fd9e60ce70b1d90cead905f9051d": {
+   "reason": "참가자의 질문이 현업 부서가 직접 만들 수 있는 자동화 수준에 대한 구체적인 관심을 나타내므로 현업 부서 자동화 주제로 분류함. 직접 답변 글은 명확하지 않아 인간 답변 필요함. 대표이사 직함은 경영진으로 분류.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서의 자동화 구현 가능 수준에 대해 이해하고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업 부서에서 직접 업무 자동화를 구현할 수 있는 수준인지 여부",
+   "needs_human_answer": true
+  },
+  "5ce6a4b4b34ac9c7a61c868f73d4e2906baa1e5b": {
+   "reason": "참가자의 질문이 현업 부서 자동화 직접 구축 가능성에 관한 것으로, 가장 관련 있는 주제는 현업 부서 자동화임. 그러나 후보 문서 중 직접 답변하는 글이 없어 전문가 답변 필요함.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서가 직접 자동화를 구현할 수 있는지 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": null,
+   "specific_interest": "현업이 스스로 자동화 작업을 만들 수 있는지의 수준과 가능성",
+   "needs_human_answer": true
+  },
+  "5d386c10d50228623b0eda0c8ecadcc54d46d9b9": {
+   "reason": "참가자의 질문이 경력직 개발자 평가 문항의 별도 설계 가능 여부에 대한 직접적인 문의이고, 관련 주제는 개발자 채용 평가로 명확하다. 후보 글 중 A16이 가장 관련 있으나 직접 답변은 포함하지 않아 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 개발자 채용을 위한 평가 문항 설계 방법과 가능성을 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항 별도 제작 가능 여부",
+   "needs_human_answer": true
+  },
+  "5f92e66c2dd7cdbc7601eb33bf03d2317960ea1c": {
+   "reason": "참가자의 질문이 명확하게 임직원 AI 역량 진단 주제에 해당하며 후보 기사 중 A15가 직접적으로 부서별 수준 비교 기준을 다루고 있어 적합",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이 비교 방법 정보를 얻고자 함",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": false
+  },
+  "60f373ac8c6a93b081879b374d2f2dd96f2a13e6": {
+   "reason": "참가자의 질문이 임직원 AI 역량 진단 결과 활용에 관한 것으로, 관련된 글 A31이 있어 후보 중 최고 관련 글로 지정했으나 질문에 대한 직접적인 답변은 없어 추가 확인이 필요함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "임직원 AI 역량 진단 결과를 인사 평가에 활용할 수 있는지 알아보고 싶음",
+   "title_audience": "데이터 분석가",
+   "best_article_id": "A31",
+   "specific_interest": "진단 결과를 인사 평가와 연결해도 되는지",
+   "needs_human_answer": true
+  },
+  "61966a62c5e5f3fa3a862e4e1f6a98363c05a3ad": {
+   "reason": "참가자가 경영지원본부장으로서 코딩 테스트에 AI 사용을 허용해야 하는지 직접 질문했으며, 후보 중 관련 주제는 개발자 채용 평가이나 구체적 답변은 입력에 없어 인적 답변 필요함",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용을 허용해야 하는지에 대한 정보를 얻기 위해",
+   "title_audience": "경영진",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "65a1d904795fe94a8221d6d17cd3602cfb4584d0": {
+   "reason": "참가자의 질문이 AI 전환 로드맵 분류에 부합하며 관련된 글(A12) 존재, 하지만 질문에 직접 답하는 구체적 내용은 입력에 없으므로 human answer 필요",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "1년 동안 조직의 AI 전환 단계별 계획 수립 정보를 얻고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획 수립 시 참고할 AI 전환 단계",
+   "needs_human_answer": true
+  },
+  "6666b4d1288a872ed279cbb0dd41ecf507466d69": {
+   "reason": "참가자의 질문이 현업 부서 자동화 구현 가능성에 관한 직접적인 문의이며, 후보 글 중 A08이 가장 관련 있으나 질문에 대한 직접적인 답변은 포함되어 있지 않아 전문가 답변이 필요함",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "현업이 직접 자동화를 구현할 수 있는지에 대한 정보를 얻고 싶음",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A08",
+   "specific_interest": "현업 부서에서 직접 자동화 솔루션을 만들 수 있는 수준인지 여부",
+   "needs_human_answer": true
+  },
+  "667229e3f3f8af4771137c906371b35fb8bc2d65": {
+   "reason": "참가자는 임직원 AI 역량 진단 결과와 인사 평가의 연계 여부에 대해 질문했으나, 후보 문서 중 관련 질문에 직접 답을 주는 글은 없고 가장 관련 있는 글이 있으므로 이를 선택하고 추가 확인이 필요하다.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "임직원 AI 역량 진단 결과를 인사 평가에 활용할 수 있는지 알고 싶다",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A31",
+   "adoption_signals": [],
+   "specific_interest": "진단 결과를 인사 평가와 연결하는 것의 가능 여부",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "66ccb2f5cab592167ead379db0755e1e1797e334": {
+   "reason": "참가자의 질문이 경력직 평가 문항 별도 제작에 대한 것으로 명확하며, taxonomy에 '개발자 채용 평가' 주제가 직접 해당됨. 후보 글에는 명확한 답변 기사 없음.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "경력직을 위한 별도의 평가 문항 제작 가능성을 알고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": null,
+   "specific_interest": "경력직 평가 문항을 따로 만들 수 있는지 여부",
+   "needs_human_answer": true
+  },
+  "689475a10cc30bd2550a08ef587dda11e459e372": {
+   "reason": "참가자의 질문이 명확하게 '경력직 평가 문항 별도 제작 가능' 여부에 관한 것이고, taxonomy에 '개발자 채용 평가' 주제로 정확히 부합함. 관련 기사 중 A16이 가장 적합하나 구체 답변은 행사 후 확인 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 개발자 채용을 위한 평가 문항 제작 방법과 가능성을 알고 싶음",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항 별도 제작 가능 여부",
+   "needs_human_answer": true
+  },
+  "698650b745158e9c8d9adf7e41c7a479563a5be2": {
+   "reason": "참가자가 '어느 부서부터 시작하는 것이 좋을까요?'라는 질문을 하였으며, 이는 AI 도입 우선순위에 명확히 해당됨. 직함이 대표이사로 경영진에 해당하여 title_audience는 경영진으로 설정. 후보 기사 중 'A21 | AI 도입 우선순위 | DX 담당자 | 부서장 인터뷰에서 꼭 물어야 할 질문'이 가장 관련이 높음.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "AI 도입의 첫 시작 부서를 정하는 기준을 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A21",
+   "specific_interest": "어떤 부서부터 AI 도입을 시작해야 하는지",
+   "needs_human_answer": false
+  },
+  "698fad4dbc0421320948747307bf34bcc59867a4": {
+   "reason": "사전 질문에 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다'라고 명확히 사례 요청을 하였음. 이 내용은 taxonomy의 '생성형 AI 보안·규정' 주제에 부합함. 후보 글 A30이 '사용 규정 초안을 한 달 안에 만든 과정'을 다루어 가장 적절함.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "사용 규정을 어떻게 만들었는지 사례를 알고 싶다",
+   "title_audience": "개발팀장",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정 사례",
+   "needs_human_answer": false
+  },
+  "69ba4e278e2393ab942971d99e96c2a9cbacdc67": {
+   "reason": "참가자가 진단 기간에 관해 명확하게 질문하여 AI 역량 진단 주제가 적합하며, 관련 기사 A24에 전 직원 진단 기간 사례가 있어 직접 답변 가능하다.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?"
+    }
+   ],
+   "purpose": "전 직원 대상으로 AI 역량 진단을 진행할 때 소요 기간에 대해 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 AI 역량 진단 기간",
+   "needs_human_answer": false
+  },
+  "6a9f697cee6ad8883bf69b3cccff85cc0667a7af": {
+   "reason": "참가자의 사전 질문이 직무별 AI 교육 과정 관련 내용이며, 후보 중 A01 글이 직접적 관련성이 높음",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "비개발 직군 대상 AI 교육 과정의 난이도 및 중도 이탈 문제 등에 대해 알고 싶음",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "6ac96c460576de0b59ce9fbdd25690ce56bc98de": {
+   "reason": "참가자가 코딩 테스트에 AI 사용 허용 여부에 관해 직접 질문했으며, 이는 개발자 채용 평가 범주에 해당한다. 관련 후보 글이 있지만 직접적인 답변을 담고 있지 않아 전문가 답변이 필요하다.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "코딩 테스트에 AI 사용 허용이 가능한지 여부를 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "adoption_signals": [],
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "6ef457e285ee07aff5d21ed9a1b64c73a61e7ea9": {
+   "reason": "참가자가 비개발 직군도 따라갈 수 있는 AI 교육 과정을 묻고 있으며, 후보 중 A01 글이 직접 관련돼 있음.",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "비개발 직군이 참여 가능한 AI 교육 과정의 존재 여부와 구체적 내용 확인",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "6f903d1e50573efa5f3ca6c98483887bb7f70968": {
+   "reason": "참가자의 질문이 '경력직 평가 문항을 따로 만들 수 있나요?'로 개발자 채용 평가 주제에 정확히 부합하며, 후보 글 중 A16이 경력직 과제 전형 재설계 과정을 다뤄 관련도가 높으므로 이를 best_article_id로 선정함",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "경력직 평가 문항을 따로 만들 수 있는지 확인하고 싶다",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항을 따로 만드는 방법",
+   "needs_human_answer": false
+  },
+  "70e23b538aa51a070b0ffc0d3f5d543e01034326": {
+   "reason": "참가자의 사전 질문 내용이 직무별 AI 교육 과정 주제에 명확히 부합함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 맞는 AI 실습 사례를 알아보고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 AI 교육 실습 사례",
+   "needs_human_answer": false
+  },
+  "720dc7ddb44852ad1f8f30b0c8ce15a6dc61ca5c": {
+   "reason": "참가자가 코딩 테스트에 AI 사용 허용 여부를 구체적으로 묻고 있으며, 후보 중 개발자 채용 평가 관련 주제가 명확히 일치하여 분류가 확실함. 다만, 명확한 답변 근거 문서는 없으므로 사람이 답해야 함.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "코딩 테스트에 AI를 써도 되는지 정책이나 기준을 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "778f7f3cae91eb0aaa29da96a0009265405e8aa8": {
+   "reason": "참가자의 질문은 '현업이 직접 만들 수 있는 수준인지 궁금합니다'로, 현업 부서 자동화 주제와 부합하나 직접 답변할 수 있는 구체적 글이 없어 사람이 답변해야 하므로",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서가 직접 만들 수 있는 수준과 관련된 정보를 얻고 싶다",
+   "title_audience": "HR 담당자",
+   "specific_interest": "현업 부서가 직접 만들 수 있는 자동화 수준",
+   "needs_human_answer": true
+  },
+  "78294397587f666d620987c21e643a945d996bd9": {
+   "reason": "참가자가 예산 제약 상황에서 AI 도입 순서를 알고 싶어하며 이는 AI 도입 우선순위 주제에 부합함. 제목이 주제와 일치하고 예산 관련 내용을 포함한 A10이 가장 적합함.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "예산이 한정적일 때의 순서가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "예산이 제한된 상황에서 어느 부서나 과제부터 AI를 도입해야 하는지 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A10",
+   "specific_interest": "예산이 한정적일 때 AI 도입 우선순위 결정",
+   "needs_human_answer": false
+  },
+  "787cf49c87f8ebc094d3fe2f88315ff2140e7384": {
+   "reason": "참가자가 '현업이 직접 만들 수 있는 수준인지 궁금합니다'라는 질문을 하였고, 관련 주제는 현업 부서 자동화로 보임. 후보 글 중 A08이 가장 적합하나 직접적인 답변이 명확하지 않아 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "현업 부서에서 직접 자동화를 구현할 수 있는지 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A08",
+   "specific_interest": "현업에서 직접 자동화를 만들 수 있는 수준 여부",
+   "needs_human_answer": true
+  },
+  "7c8bbbbc0c9d4658b988b28a45e5f74ed7d75d74": {
+   "reason": "참가자의 질문은 생성형 AI 보안·규정 분야의 사용 규정 제작 사례에 관한 것이며, 관련 후보 글 A30이 있으나 질문 답변 내용을 포함하지 않아 사람이 답변이 필요함.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "사용 규정을 어떻게 만들었는지 구체적인 사례를 알고 싶습니다.",
+   "title_audience": "경영진",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정 사례",
+   "needs_human_answer": true
+  },
+  "7c97de700d8f84f7c650d8d593d225b0df3fcc80": {
+   "reason": "참가자가 전담 조직의 필요 여부를 묻는 명확한 질문을 했고, 관련 주제와 후보 글이 일치하여 정확히 분류함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전담 조직 필요성에 관한 구체적 사례와 설명을 얻고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A19",
+   "specific_interest": "전담 조직이 꼭 필요한지 여부",
+   "needs_human_answer": false
+  },
+  "7d285f30d28f0a01a81263312dadae4f1a24f363": {
+   "reason": "참가자가 1년 계획을 세울 때 참고할 단계에 대해 묻고, AI 전환 로드맵 INT-02 주제에 해당하며 도입 검토 의사를 명확히 했고 후보 중 관련 글(A12)이 존재함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵 (INT-02)",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "1년 계획 수립에 참고할 단계별 계획 정보를 얻기 위해",
+   "title_audience": "경영진",
+   "best_article_id": "A12",
+   "adoption_signals": [
+    "도입 검토: yes"
+   ],
+   "specific_interest": "1년 계획 세울 때 참고할 AI 전환 단계",
+   "needs_human_answer": false
+  },
+  "7e321f86b4d6ca796dde0054ebbeb2b2dc2fb24b": {
+   "reason": "참가자가 사전 질문에서 부서별 수준 차이를 어떻게 비교하는지 물었기 때문",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이를 비교하는 방법을 알고 싶다",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A15",
+   "adoption_signals": [],
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": true
+  },
+  "7ef85a4732adbb60a0027442a983df7be01173c8": {
+   "reason": "참가자의 질문이 '작은 회사는 무엇부터 해야 하나요?'로, AI 도입 우선순위와 직접 관련됨. 후보 중 A05가 가장 관련 있는 글임.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "작은 회사의 AI 도입 시작 순서와 우선순위를 알고 싶다",
+   "title_audience": "개발팀장",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사가 AI 도입을 시작할 때 무엇부터 해야 하는지",
+   "needs_human_answer": false
+  },
+  "7f70e3f3c483ee95cb091277954606fa15f93e16": {
+   "reason": "참가자가 전담 조직 필요성에 대한 명확한 답변을 원하며 후보 글 A19가 관련되어 있으나 직접적인 답변이 없어 전문가의 답변이 필요함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전담 조직이 꼭 필요한지 이해하고 싶다",
+   "title_audience": "생산기술팀 과장",
+   "best_article_id": "A19",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "815a31ecae480aa307f2256f6f02a153b4c6bd12": {
+   "reason": "참가자가 영업 조직 맞춤 실습 사례를 직접적으로 질문하여 직무별 AI 교육 과정 주제가 명확함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 특화된 실습 사례를 알아서 교육에 반영하고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 AI 교육 실습 사례",
+   "needs_human_answer": false
+  },
+  "82064f793c5a406df24e00c3463789972e777572": {
+   "reason": "참가자의 질문이 현업이 직접 자동화 작업을 수행할 수 있는지 여부에 관한 것이며, 이는 현업 부서 자동화 주제에 해당함. 현업이 만든 자동화가 지속 가능하지 않을 수 있다는 관련 글(A08)이 있으나 질문에 구체적 답변이 없어 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "현업 부서가 직접 만든 자동화 시스템의 현실성과 지속 가능성에 대해 이해하고자 함",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업 부서가 직접 만들 수 있는 자동화 수준",
+   "needs_human_answer": true
+  },
+  "855bf768aafda83b44b72815a801c86c66feb972": {
+   "reason": "참가자의 사전 질문이 '1년 계획을 세울 때 참고할 단계가 있나요?'로 AI 전환 로드맵 주제에 해당하며, 후보 중 A12 글이 가장 관련 있으나 구체 답변은 없으므로 전문가 답변 필요함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년 계획 수립 시 참고할 수 있는 단계별 로드맵 정보를 얻고자 함",
+   "title_audience": "개발팀장",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": true
+  },
+  "87df05d245e1e8c0e0853f9bddeed86f6ebe3926": {
+   "reason": "참가자의 질문이 생성형 AI 보안·규정 분야 사용 규정 사례를 묻는 것이고, 후보 글 중 A30이 직접 관련되어 있다.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "생성형 AI 사용 규정 구성 사례를 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정을 만드는 사례",
+   "needs_human_answer": false
+  },
+  "8990cc9daa2a21cae468d173d5e9ac4557dbcfe3": {
+   "reason": "참가자의 질문이 명확하게 AI 전환 로드맵의 1년 계획 단계에 관한 것이며, 후보 문서 중 A12가 해당 질문에 직접 답하는 글임",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년 계획을 세울 때 참고할 수 있는 단계별 로드맵 정보를 얻음",
+   "title_audience": "개발팀장",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": false
+  },
+  "8a15e147bff9e49329404d0358a15bec8ade3c9e": {
+   "reason": "참가자가 사전 질문에서 전담 조직이 꼭 필요한지에 대해 직접 물었음",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전담 조직의 필요 여부에 대한 정보를 얻고 싶음",
+   "title_audience": "경영진",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "8aabf89b2642d01354e492bddf404adb78d97d12": {
+   "reason": "참가자가 부서별 AI 역량 수준 비교 방법에 대해 질문했고 관련 주제가 '임직원 AI 역량 진단'임이 명확함. 후보 글 중 A15이 가장 관련성이 높으나 질문에 직접 답하는 근거가 부족해 전문가 답변 필요함.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이를 비교하는 방법과 기준을 알고 싶다",
+   "title_audience": "기획팀 차장",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 차이를 비교하는 방법",
+   "needs_human_answer": true
+  },
+  "8bc3b73ad76d250a95258fa7558b1fd949a560f4": {
+   "reason": "참가자가 비개발 직군 대상 AI 교육 과정 여부 문의함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "비개발 직군에 적합한 AI 교육 과정을 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "8bd1440eca0e86f50a91923d037d6ab9447990d8": {
+   "reason": "참가자가 진단 결과와 인사 평가 연계에 대해 명확한 정보를 원함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "임직원 AI 역량 진단 결과를 인사 평가에 활용할 수 있는지 확인하고 싶다",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A31",
+   "specific_interest": "진단 결과를 인사 평가와 연결하는 적절성 여부",
+   "needs_human_answer": true
+  },
+  "8cc6501555edf6438a3b94b75d13f8a1bfa9fc11": {
+   "reason": "참가자의 사전 질문이 명확하게 직무별 AI 교육 과정 중 비개발 직군 대상 여부에 관한 내용임",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "비개발 직군에 적합한 AI 교육 과정이 있는지 알고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "8d154b94adda509af96e7d938f10201e272f991f": {
+   "reason": "참가자가 예산 한정 시 AI 도입 우선순위에 대해 직접 질문하였고, 이는 명확히 AI 도입 우선순위 주제에 해당하며, 가장 관련 있는 문서 A10가 후보 중에 있음",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "예산이 한정적일 때의 순서가 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "한정된 예산 하에서 어떤 부서부터 AI 도입을 시작하는 것이 좋은지 알기 위함",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A10",
+   "adoption_signals": [
+    "예산이 한정적일 때의 순서가 궁금합니다."
+   ],
+   "specific_interest": "예산이 한정적일 때의 AI 도입 순서",
+   "needs_human_answer": false
+  },
+  "8dc71558687a9df9277ecdd100c9db0688d4f70d": {
+   "reason": "참가자가 '부서별 수준 차이를 어떻게 비교하나요?'라고 질문하여 임직원 AI 역량 진단에 해당하며, 질문에 대한 직접적인 답변은 후보 글 A15가 가장 관련 있으나 구체 답변 내용은 없음",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준의 차이를 비교하는 방법을 알고 싶음",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": true
+  },
+  "8e4a6fcdb81c202e32a7070bbd0c9414d38ee767": {
+   "reason": "참가자가 1년 계획과 관련된 단계별 계획에 대해 문의했고 AI 전환 로드맵 주제에 정확히 부합함. 후보 중 관련 글 A12가 있지만 질문의 구체적 답변 여부는 불확실하여 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "1년 동안 AI 전환을 위한 단계별 계획을 세울 때 참고할 정보를 얻고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": true
+  },
+  "8e72eea01a57d781630d5abf9395fac4eb574eb3": {
+   "reason": "참가자의 질문이 명확히 개발자 채용 평가 주제에 해당하며, 후보 문서 중 경력직 평정 관련 문서가 있어 연관성이 높음. 하지만 질문의 구체적 답변은 입력 데이터에 없으므로 인간 답변 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 평가 문항을 따로 만들 수 있는지 여부를 알고 싶음",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항 별도 제작 가능 여부",
+   "needs_human_answer": true
+  },
+  "91d408651463c64d703871f005e82af4fcc9de36": {
+   "reason": "참가자가 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다.'라고 명확히 질문하여 생성형 AI 보안·규정 주제로 분류함. 후보 글 중 A30이 가장 직접 관련 있으나 질문에 직접 답하는 내용인지 확실치 않아 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "사용 규정을 만드는 방법과 사례를 알고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정을 만드는 사례",
+   "needs_human_answer": true
+  },
+  "95107e7382304d8c3a72a2d2483ff2b485c2bd01": {
+   "reason": "참가자의 질문은 코딩 테스트에 AI 사용을 허용해야 하는지에 대한 것으로, taxonomy의 '개발자 채용 평가' 주제에 해당함. 후보 중 관련 글이 있으나 구체적 답변이 부족할 수 있어 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?"
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용 허용의 적절성을 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용을 허용 여부",
+   "needs_human_answer": true
+  },
+  "95d311fec5a39804b79229583b96787c2ab3b4c8": {
+   "reason": "참가자가 1년 계획을 세울 때 참고할 단계가 있는지 구체적으로 문의함, 해당 내용이 AI 전환 로드맵 주제에 부합하며 후보 문서 중 A12가 가장 적합함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "1년 단위 AI 전환 계획 수립에 도움이 되는 단계별 참고 자료를 얻고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": false
+  },
+  "977b5e26cb2e85cf4456fd90d0bc4b2d9846e455": {
+   "reason": "참가자가 영업 조직에 맞는 AI 교육 실습 사례를 묻고 있어 관련 주제인 '직무별 AI 교육 과정'으로 분류함. 부사장이므로 경영진으로 분류함.",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례 정보를 얻고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 AI 교육 실습 사례",
+   "needs_human_answer": false
+  },
+  "97d452b0552bec38cab3ebd4b6048b907a33807d": {
+   "reason": "참가자의 질문은 현업 수준에서 직접 자동화 제작 가능 여부에 관한 것으로 명확하며, 관련된 주제가 '현업 부서 자동화'임. 사전 질문이 포함하는 주제와 부합하는 후보 글 A08이 있으나, 답변 여부는 불명확하여 인간 답변 필요 표시함.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업에서 직접 자동화 구현이 가능한지 여부를 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업 부서가 직접 자동화 솔루션을 만들 수 있는 수준",
+   "needs_human_answer": true
+  },
+  "98be6c9bb4c18417b4405084afae8ebf673e96a2": {
+   "reason": "참가자의 질문이 현업 부서 자동화 관련 주제를 명확히 지칭하고 있고, 관련 기사 A08가 해당 질문에 직접적으로 답하는 내용임.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서에서 직접 AI 자동화를 구현할 수 있는지 이해하기 위해",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업이 직접 AI 자동화를 만들 수 있는 수준인지 여부",
+   "needs_human_answer": false
+  },
+  "98cef9ea55c49a4e0ef97e8a038784364439dac6": {
+   "reason": "참가자의 사전 질문이 작은 회사의 AI 도입 시작점에 관한 것이며 이는 AI 도입 우선순위에 명확히 부합함. 후보 중 A05가 가장 관련 있음.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "작은 회사가 AI 도입을 어디서부터 시작하는 것이 좋은지 알고 싶음",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사가 AI 도입을 시작할 때 무엇부터 해야 하는지",
+   "needs_human_answer": false
+  },
+  "9c1bf37b3f48b074778ec48ccd474425d2d9a148": {
+   "reason": "사전 질문에 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다.'라는 명확한 표현이 있어 생성형 AI 보안·규정 주제로 분류함. 단, 후보 글 중에서 질문에 직접 답할 내용을 확인할 수 없어 전문가 답변 필요로 판단.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "생성형 AI 활용 시 사내 사용 규정을 어떻게 만드는지 구체적인 사례를 알고 싶다.",
+   "title_audience": "HR 담당자",
+   "specific_interest": "사용 규정을 만드는 방법과 그 사례",
+   "needs_human_answer": true
+  },
+  "9ed84f885861c80ae7216b90cf621954dc950290": {
+   "reason": "참가자의 질문이 '현업이 직접 만들 수 있는 수준인지 궁금합니다.'로 명확히 현업 부서 자동화 주제에 부합하여 관련 글 A08이 직접 답하는 내용으로 판단됨",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서가 직접 자동화 업무를 만들 수 있는지 파악하기 위함",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "adoption_signals": [],
+   "specific_interest": "현업이 직접 만들 수 있는 자동화 수준 여부",
+   "needs_human_answer": false,
+   "new_topic_suggestion": null
+  },
+  "9f0bd96015f8ea5a3bee5004ebcab0f2810f2d7b": {
+   "reason": "참가자가 상무 직함으로 행사에서 '현업이 직접 만들 수 있는 수준인지 궁금합니다.'라는 구체적 질문을 했고, 현업 부서 자동화 주제에서 관련 글 A08이 있어 이를 연결했음",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "현업 부서에서 직접 자동화를 구현할 수 있는지 확인하고 싶다",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A08",
+   "specific_interest": "현업이 직접 만들 수 있는 자동화 수준",
+   "needs_human_answer": false
+  },
+  "9f30f39136da41009c886d0b64c3431762368dad": {
+   "reason": "참가자의 질문이 명확히 임직원 AI 역량 진단과 관련되어 있고, 관련 기사 A24에서 전 직원 진단을 2주 안에 끝낸 사례를 다루고 있어 적합하기 때문",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?"
+    }
+   ],
+   "purpose": "전 직원 AI 역량 진단을 실시할 때 필요한 기간 정보를 얻기 위해",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 대상으로 AI 역량 진단 시 소요 기간",
+   "needs_human_answer": false
+  },
+  "9f7f455ca4b75a29007b1e063741572f844d8d70": {
+   "reason": "참가자의 질문이 부서별 AI 역량 수준 차이 비교 방법에 관한 것이며, taxonomy 내 '임직원 AI 역량 진단' 주제와 정확히 일치함. 후보 글 중 A15가 가장 관련 있으나 질문에 직접 답하는 내용은 명확하지 않아 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이를 비교하는 방법을 알고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": true
+  },
+  "9f80ee71851664999005947ef2d5a1fb8257fb38": {
+   "reason": "참가자가 인사팀장이며 사전 질문으로 '사용 규정을 어떻게 만들었는지 사례가 궁금합니다'라고 명확히 질문했으나 후보 중 이 질문에 직접 답하는 글은 없고, 관련 분야는 분명하여도 세부 답변은 없으므로 전문가 답변이 필요하다.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정 (INT-07)",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "사용 규정을 어떻게 만들었는지 사례를 알고 싶다",
+   "title_audience": "HR 담당자",
+   "specific_interest": "사용 규정을 만드는 사례",
+   "needs_human_answer": true
+  },
+  "a17b2b614dce025b8f0cc8a0979ad00e9cd5ffd3": {
+   "reason": "참가자의 질문이 AI 전환 로드맵에 해당하며, 후보 글 A12 제목이 직접 관련 있으나 세부 답변이 입력문에 없어 사람이 답변해야 함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?"
+    },
+    {
+     "topic": "분류 불가",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?"
+    }
+   ],
+   "purpose": "1년 단위 AI 전환 계획을 세울 때 참고할 단계에 대해 알고 싶음",
+   "title_audience": "개발팀장",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 전환 로드맵 단계",
+   "needs_human_answer": true
+  },
+  "a3a8ac12c2156596b7a1009053c824197581df40": {
+   "reason": "참가자가 작은 회사의 AI 도입 시작점을 묻는 명확한 질문을 했고, 관련된 후보 글(A05)이 존재하기 때문에",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "작은 회사가 AI 도입을 어디서부터 시작해야 하는지 알고 싶다",
+   "title_audience": "영업기획팀장",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사의 AI 도입 시 우선순위 및 시작 방법",
+   "needs_human_answer": false
+  },
+  "a41c27cade61e1599f8d654fdc1a2852cc3e2841": {
+   "reason": "참가자의 질문 내용과 후보 글 A34가 직무별 AI 교육 과정과 영업 조직 실습 사례를 다루는 내용으로 정확히 부합함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알아서 참고하고 싶음",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 AI 교육 실습 사례",
+   "needs_human_answer": false
+  },
+  "a478a8824129f681722902bf05ac2bf8929db1f3": {
+   "reason": "참가자가 명확하게 1년 계획 수립 시 참고할 단계에 대한 질문을 하였고, 후보 글 중 A12가 제목에서 직접 관련 있음을 알 수 있다.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "1년 계획 수립 시 단계별 참조 정보 얻기",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": false
+  },
+  "a5b3212a7ca8670bf1cbb18ee9cd7abea6fe048f": {
+   "reason": "참가자가 '어느 부서부터 시작하는 것이 좋을까요?'라는 질문을 하였고, 이는 AI 도입 우선순위 관련 질문임. 후보 문서 중 관련 내용이 있는 A21이 가장 적합하나 구체적인 답변이 없으므로 전문가 답변이 필요함.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위 (INT-01)",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "AI 도입을 시작할 적절한 부서를 알고 싶음",
+   "title_audience": "개발팀장",
+   "best_article_id": "A21",
+   "adoption_signals": [],
+   "specific_interest": "어느 부서부터 AI 도입을 시작하는 것이 좋은지",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "abb896f8e614b9b9aef83dfc0a6644fbbce6d8c9": {
+   "reason": "참가자의 질문이 '예산이 한정적일 때의 순서'로 AI 도입 우선순위 주제에 명확히 부합하며, 후보 글 A10이 관련 있으나 직접 답변 정보 부족으로 인간 답변 필요",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "예산이 한정적일 때의 순서가 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "한정된 예산으로 AI 도입을 효율적으로 시작하는 방법을 알고 싶음",
+   "title_audience": "IT 담당자",
+   "best_article_id": "A10",
+   "specific_interest": "예산 제한 하에서 AI 도입 순서",
+   "needs_human_answer": true
+  },
+  "b039271922c9974e26277dc2f2cbc89a676741c0": {
+   "reason": "참가자가 직접 \"작은 회사는 무엇부터 해야 하나요?\"라고 질문하여 AI 도입 우선순위 주제에 부합하고 관련 후보 글(A05)도 존재하므로 best_article_id에 지정하고 답변이 필요하지 않음",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "작은 회사가 AI 도입 우선순위를 어떻게 정해야 하는지 알고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A05",
+   "adoption_signals": [],
+   "specific_interest": "작은 회사가 AI 도입을 시작할 때 무엇부터 해야 하는지",
+   "needs_human_answer": false,
+   "new_topic_suggestion": null
+  },
+  "b03d96c155a02d52230d3c5c772304b38f399bf3": {
+   "reason": "참가자가 명확히 부서별 AI 역량 비교 방법을 질문, 관련 주제는 임직원 AI 역량 진단, 자료에 답이 명확하지 않아 인간 답변 필요",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    },
+    {
+     "topic": "분류 불가",
+     "evidence": "사전 질문: 부서별 수준 차이를 어떻게 비교하나요?"
+    }
+   ],
+   "purpose": "부서간 AI 역량 차이를 측정하고 비교하는 방법을 알고 싶습니다",
+   "title_audience": "생산기술팀 과장",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 비교 방법",
+   "needs_human_answer": true
+  },
+  "b572b5271234672b5c93e048b4fc3639cdea11bb": {
+   "reason": "참가자의 질문이 '1년 계획을 세울 때 참고할 단계가 있나요?'로 명확하며, taxonomy 내 'AI 전환 로드맵' 주제와 직접 관련됨. 후보 아티클 중에서 제목상 질문에 직접 답하는 글은 있으나 구체 내용 확인이 필요해 인적 답변 필요로 표시함.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년 동안의 AI 전환 계획 수립에 참고할 단계별 가이드라인을 얻고 싶음",
+   "title_audience": "경영진",
+   "specific_interest": "1년 계획을 세울 때 참고할 AI 전환 단계",
+   "needs_human_answer": true
+  },
+  "ba68c30ab6a20d7a52239f06b96ef204fad3fe30": {
+   "reason": "참가자의 질문이 생성형 AI 보안·규정 주제에 명확히 해당하며, 관련된 사례를 다룬 A30 글이 있어서 best_article_id를 지정하고 needs_human_answer를 false로 잡음",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "생성형 AI 사용 규정 제작 사례를 알고 싶다",
+   "title_audience": "개발팀장",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정 만드는 사례",
+   "needs_human_answer": false
+  },
+  "bb620297bd360b766a401c8886465d21178bd857": {
+   "reason": "참가자가 전담 조직의 필요성에 대해 직접 질문했으며, 관련 주제는 AI 전환 로드맵에 해당함. 후보 글 중 A19가 가장 관련 있으나 질문에 직접 답하는 내용은 없으므로 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전담 조직이 꼭 필요한지 여부에 대한 정보를 얻고 싶음",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A19",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "bbd184b8a1df56ab49bb8919019363c461ee78bb": {
+   "reason": "참가자가 1년 계획을 세울 때 참고할 수 있는 단계에 관해 질문하였으며, 관련 주제가 AI 전환 로드맵임. 후보 글 A12가 가장 직접적인 답변 가능.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년 동안의 AI 전환 로드맵 단계별 계획 수립 가이드 정보를 얻고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획 수립 시 참고할 수 있는 단계",
+   "needs_human_answer": false
+  },
+  "be781a0ea49a5c505909db1e0b5c3aa32915c2c8": {
+   "reason": "참가자가 '어느 부서부터 시작하는 것이 좋을까요?' 질문을 하였고, 설문에서 '현업 부서 자동화' 주제를 선택했으나 도입 검토는 하지 않음. 따라서 AI 도입 우선순위 주제가 가장 적절하고 관련 글 중 'A21'이 부서장 인터뷰 질문을 다루어 가장 관련성 높음.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "사전 질문: 어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 1
+    },
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "설문 Q5(듣고 싶은 주제): 현업 부서 자동화",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "AI 도입 시 어느 부서부터 우선적으로 시작하면 좋은지 알고 싶음",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A21",
+   "specific_interest": "어느 부서부터 AI 도입을 시작해야 하는지",
+   "needs_human_answer": true
+  },
+  "c041dc9a0ceedc7542c85f4e1cac5213d63eef43": {
+   "reason": "참가자의 질문이 전담 조직의 필요성에 관한 것이며, 후보 문서 중 'AI 전환 로드맵' 주제의 A19 문서가 직접 관련되어 있음",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전담 조직 없이 AI 전환을 진행할 수 있는지 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A19",
+   "specific_interest": "전담 조직의 필요성",
+   "needs_human_answer": false
+  },
+  "c26d0eee62b9aad5018ebe2ec6a302e17085fa7b": {
+   "reason": "참가자가 신입 개발자 과제 전형에서 생성형 AI 사용의 허용 여부에 대해 질문함",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "신입 개발자 과제 전형에서 생성형 AI 쓰는 걸 막아야 할까요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "신입 개발자 과제 전형에서 생성형 AI 사용을 막아야 하는지 여부에 대한 정보 획득",
+   "title_audience": "개발팀장",
+   "best_article_id": "A13",
+   "specific_interest": "신입 개발자 과제 전형에서 생성형 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "c2cff7508381a1a91525823d1755b1b1cf26da18": {
+   "reason": "참가자의 질문이 비개발 직군 대상 교육 과정 적합성에 관한 직접적인 내용이며 후보 글 중 A01이 가장 연관됨",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "비개발 직군 대상 AI 교육 과정의 난이도와 적합성에 대해 알아보고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "c31303facd1f6499baaf932c5b1c463cfa1da3eb": {
+   "reason": "참가자의 질문이 개발자 채용 평가 문항에 관한 직접적인 내용이며, 후보 문서 중 관련성이 높은 문서가 있으나 정확한 답변이 입력 내역에 없고 별도의 전문가 답변이 필요하기 때문",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 채용 평가 문항을 별도로 설계하는 방법을 알고 싶다",
+   "title_audience": "IT 담당자",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항을 따로 만드는 방법",
+   "needs_human_answer": true
+  },
+  "c3bf2a6ae47dcccc34d62a6d7c6fc01295d701db": {
+   "reason": "참가자의 질문이 비개발 직군 대상 AI 교육 과정에 관한 것으로, taxonomy '직무별 AI 교육 과정'과 관련이 명확하고 후보 글 중에 관련된 글이 있음",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "비개발 직군이 쉽게 따라갈 수 있는 AI 교육 과정 정보를 얻기",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "c4374b83a18809c5756cd459e1d6b8e72a671786": {
+   "reason": "참가자가 '1년 계획을 세울 때 참고할 단계가 있나요?'라는 질문을 하였고, 이는 AI 전환 로드맵 주제에 해당함. 후보 글 중 'A12 | AI 전환 로드맵 | 경영진 | 1년 계획을 분기별로 나누는 방법'이 가장 관련이 깊음.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년 단위 AI 전환 계획의 구체적 단계별 가이드라인 정보를 얻고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획 수립 시 참고할 단계",
+   "needs_human_answer": false
+  },
+  "c5934de035877e85a63041a1374ec9590a357212": {
+   "reason": "참가자가 진단 결과와 인사 평가 연결 여부에 대해 직접 문의하였으나 관련 후보 문서에는 답변 내용이 명확하지 않음",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단 (INT-03)",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "임직원 AI 역량 진단 결과를 인사 평가에 활용할 수 있는지 알고 싶음",
+   "title_audience": "HR 담당자",
+   "specific_interest": "진단 결과를 인사 평가와 연결하는 것의 적절성 여부",
+   "needs_human_answer": true
+  },
+  "c64a4c17daa009343746c3b3b5afceea81088acc": {
+   "reason": "참가자가 '코딩 테스트에 AI 사용을 허용해야 하나요?'라는 구체적인 질문을 하였고, 이는 개발자 채용 평가와 직접 관련이 있음. 후보 문서 중 A13이 가장 관련 있음.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용을 허용하는 것이 적절한지 알기 위함",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "c8078c6c0a8d209d94233c2e02b6e2a6a21dd21c": {
+   "reason": "참가자의 사전 질문이 '영업 조직에 맞는 실습 사례가 궁금하다'로, 명확하게 '직무별 AI 교육 과정' 주제에 해당하며, 후보 글 A34가 관련 질문에 직접 답하는 글이므로 best_article_id를 지정함.",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 맞는 AI 실습 사례를 알아서 교육 도입 참고",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "c8fbce28bb0be44b4e86b199b952c87ac991f0f7": {
+   "reason": "참가자가 경력직 평가 문항을 별도로 만들 수 있는지 직접 질문함. 후보 글 중 A16이 가장 관련성이 높으나 질문에 대한 직접 답변은 없어 전문가 답변 필요함.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 평가 문항을 따로 만들 수 있는지 확인하고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항 별도 제작 가능 여부",
+   "needs_human_answer": true
+  },
+  "c9a196b38884c2555f9305684737913c4e441941": {
+   "reason": "질문 내용이 명확히 임직원 AI 역량 진단 주제에 부합하며, 관련 글 A24가 소요 기간 정보에 가장 적합해 보이나 명확한 답변 여부는 확인 필요",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전 직원 AI 역량 진단을 계획할 때 참고할 기간 정보를 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A24",
+   "adoption_signals": [],
+   "specific_interest": "전 직원 대상으로 AI 역량 진단 시 소요 기간",
+   "needs_human_answer": true,
+   "new_topic_suggestion": null
+  },
+  "ca5b283cc7a5fb00133e26a0f94360983ed444bf": {
+   "reason": "참가자의 질문은 진단 결과와 인사 평가 연계 가능성에 관한 것이며, 이는 임직원 AI 역량 진단(INT-03) 주제에 해당하지만 후보 글에는 직접 답하는 내용이 없으므로 사람이 답변할 필요가 있다.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "임직원 AI 역량 진단 결과를 인사 평가에 활용할 수 있는지 알아보기",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A31",
+   "specific_interest": "진단 결과를 인사 평가와 연계 가능 여부",
+   "needs_human_answer": true
+  },
+  "cbbbd33091cd64018d44652063a9b23209600933": {
+   "reason": "참가자가 작은 회사의 AI 도입 시작점을 구체적으로 질문했으며, AI 도입 우선순위 주제에 부합하여 이를 선택함",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "작은 회사의 AI 도입 첫 단계에 대해 알고 싶다",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사가 AI 도입을 시작할 때 무엇부터 해야 하는지",
+   "needs_human_answer": false
+  },
+  "cfca33001b9d931eb0e78847cfc27516904cf0af": {
+   "reason": "참가자가 1년 계획 참고 단계에 대해 질문하여 AI 전환 로드맵 주제에 해당하고, 후보 중 A12 글이 적합해 선택함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년 계획을 세울 때 참고할 AI 단계별 계획을 알고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획 수립 시 참고할 AI 전환 단계",
+   "needs_human_answer": false
+  },
+  "d20519e1aa37b036f5c077d11f9fda0a100b012e": {
+   "reason": "참가자의 질문이 현업 부서 자동화 관련이며, 현업이 직접 만들 수 있는 수준인지에 대한 문의임에도 답변이 명확하지 않아 전문가 답변 필요함",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "현업 부서가 직접 자동화 구현이 가능한지 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업이 직접 자동화 작업을 만들 수 있는 수준인지",
+   "needs_human_answer": true
+  },
+  "d230d31daf01e2160f88f791e588bf6d01b93094": {
+   "reason": "참가자의 사전 질문은 부서별 수준 비교 방법에 관한 내용이며, 관련 주제는 임직원 AI 역량 진단이다. 후보 글 중 A15가 해당 질문에 직접 답하는 글이다.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    }
+   ],
+   "purpose": "부서별 AI 활용 수준 차이 비교 방법을 알고 싶다.",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 수준 차이를 어떻게 비교하나요?",
+   "needs_human_answer": false
+  },
+  "d488e1954183832b53201cbf6811b2ce7a652a9e": {
+   "reason": "참가자가 1년 계획을 세울 때 참고할 단계에 대해 질문하여 AI 전환 로드맵 주제와 정확히 일치하고, 직함이 인사팀장으로 HR 담당자에 해당하며, 사전 질문에 답변할 글은 후보 중 A12가 가장 적합함",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵 (INT-02)",
+     "evidence": "1년 계획을 세울 때 참고할 단계가 있나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "1년 동안 AI 전환을 위한 단계별 계획 수립에 참고할 정보를 얻고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A12",
+   "specific_interest": "1년 계획을 세울 때 참고할 단계",
+   "needs_human_answer": true
+  },
+  "d6609e25cc454cb84b456fc4456755b7ea3326cf": {
+   "reason": "참가자의 질문이 전 직원 대상으로 AI 역량 진단 시 소요 기간에 관한 것으로 INT-03 범주에 해당하고, 관련된 내용이 A24에 있어 best_article_id를 지정하고 needs_human_answer를 false로 두었음",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단 (INT-03)",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?"
+    }
+   ],
+   "purpose": "전 직원 대상으로 AI 역량 진단을 진행할 때 걸리는 기간 정보를 얻기 위함",
+   "title_audience": "개발팀장",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 대상 AI 역량 진단의 소요 기간",
+   "needs_human_answer": false
+  },
+  "d67bb1f3578d64235f725b214dee3dcd6c9ba74c": {
+   "reason": "참가자의 질문이 부서별 AI 역량 진단 방법에 대한 구체적인 내용이며 후보 글 A15가 직접 관련 있음",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "부서별 AI 역량 차이를 효과적으로 비교하는 방식을 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 비교 방법",
+   "needs_human_answer": false
+  },
+  "d6f5920bd7370ec3631313e855b5a0ed1db26d6b": {
+   "reason": "참가자가 부서별 수준 차이 비교 방법에 대해 명확히 질문하였으며, 후보 중 A15 글이 직접적으로 관련된 내용을 다룸",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "부서별 AI 역량 차이를 어떻게 비교하는지 방법을 알고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 수준 차이를 비교하는 방법",
+   "needs_human_answer": false
+  },
+  "d7bd4b6d4944452a69a6ca22d8adf9a7ef6db63c": {
+   "reason": "참가자의 질문이 직무별 AI 교육 과정 분야의 명확한 실습 사례 요청이며 관련 글 A34가 적합함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "영업 조직에 효과적인 AI 교육 실습 사례를 얻고자 함",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "d7d489cabcc454fb606c9636381e01b45a45b84d": {
+   "reason": "참가자의 질문이 '진단 결과를 인사 평가와 연결해도 되는지'로, 임직원 AI 역량 진단 주제에 명확히 부합함. 제공 후보 글 중 A31이 관련 있으나 질문의 답변 근거는 없어 추가 확인 필요함.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "진단 결과를 인사 평가와 연결해도 되는지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "진단 결과를 인사 평가에 활용해도 되는지의 정보를 얻고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A31",
+   "specific_interest": "진단 결과를 인사 평가와 연결하는 것의 적절성",
+   "needs_human_answer": true
+  },
+  "d90fa79728d1a880c89505b5824d9dc36227756e": {
+   "reason": "참가자가 '어느 부서부터 시작하는 것이 좋을까요?'라고 질문하여 AI 도입 우선순위 주제에 부합함. 참가자 직함은 전무로 경영진에 해당함.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "AI 도입 시작 부서 선택에 관한 정보를 얻고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A21",
+   "specific_interest": "어느 부서부터 AI 도입을 시작하는 것이 좋은지",
+   "needs_human_answer": false
+  },
+  "d98e5ba9d1312cfcdb0bbcacfe63f0942f457445": {
+   "reason": "참가자의 사전 질문 내용과 가장 일치하는 주제이며 후보 문서 중 개발자 채용 평가 관련 글들이 있으나 질문의 직접적 답변이 없으므로 인적 답변 필요",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에 AI 사용을 허용하는 정책 관련 정보를 얻기 위해",
+   "title_audience": "프로덕트 매니저는 제안 대상 없음, 교육 담당자 제안 가능",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "d9bebac2eb28670f4f35df94956717d53a2fad7e": {
+   "reason": "참가자가 코딩 테스트에 AI 사용 허용 여부에 관해 직접 질문했으며, taxonomy 내 '개발자 채용 평가' 주제에 부합하고, 이와 관련된 글 A13이 후보에 있음.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용을 허용해야 하는지에 대한 명확한 답변을 얻기 위해",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "dbba55a5bdf84352e02895d804af25d094b8c685": {
+   "reason": "참가자의 질문과 가장 관련 깊은 주제가 '현업 부서 자동화'이며, 질문 문구가 직접적이고 명확하게 이 주제에 해당함. 사전 질문에 답하는 글 A08가 존재함.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서가 직접 자동화를 만들 수 있는 실질적 가능성과 수준을 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "adoption_signals": [],
+   "specific_interest": "현업 부서에서 직접 자동화 구현 가능 여부",
+   "needs_human_answer": false,
+   "new_topic_suggestion": null
+  },
+  "dce21449dae3d83048babeda6b39b9086ba641f9": {
+   "reason": "참가자의 질문이 '어느 부서부터 시작하는 것이 좋을까요?'로 AI 도입 우선순위 주제에 명확히 해당하며, 후보 글 중 A21이 부서장 인터뷰에서 물어야 할 질문으로 가장 관련 있으나 직접 답변을 포함하는지는 불명확하여 전문가 답변 필요함",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "AI 도입 시작 부서 선정 기준과 추천을 알고 싶음",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A21",
+   "specific_interest": "어느 부서부터 AI 도입을 시작하는 것이 좋은지",
+   "needs_human_answer": true
+  },
+  "de743b929e1c9ebe4774d18621f778f8760bdb6d": {
+   "reason": "참가자의 질문은 고객 데이터의 보안 문제에 대한 것으로, 명확히 생성형 AI 보안·규정 주제에 해당되며, 후보 중 관련 글 A32가 있으나 질문에 직접 답하는 구체적 정보가 없어 전문가 답변이 필요함",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정",
+     "evidence": "직원들이 쓰는 AI 도구에 고객 데이터를 올려도 문제없는지 궁금해요",
+     "confidence": 1
+    }
+   ],
+   "purpose": "직원들이 사용하는 AI 도구에 고객 데이터를 올려도 되는지 보안 및 규정 정보를 얻고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A32",
+   "specific_interest": "직원들이 사용하는 AI 도구에 고객 데이터 입력의 보안 문제",
+   "needs_human_answer": true
+  },
+  "dede63347ef070e4cfef12f9650e0387217e3032": {
+   "reason": "참가자가 '어느 부서부터 시작하는 것이 좋을까요?'라는 질문으로 AI 도입 우선순위에 대해 직접 문의함. 후보 글 중 A21이 부서장 인터뷰에서 물어야 할 질문 관련 내용으로 가장 적합해 보임.",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "사전 질문: 어느 부서부터 시작하는 것이 좋을까요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "AI 도입 시 우선순위를 정하는 기준을 알고 싶음",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A21",
+   "specific_interest": "어떤 부서부터 AI 도입을 시작하는 것이 좋은지",
+   "needs_human_answer": false
+  },
+  "e107f56a228d4446d68c909f5157dd8b3507eb51": {
+   "reason": "참가자가 질문한 내용이 '전담 조직이 꼭 필요한가요?' 로 명확히 AI 전환 로드맵 주제에 해당하며, 후보 글 중 A19가 전담 조직과 관련된 내용을 다루고 있어 가장 관련성이 높음. 그러나 질문에 대한 직접 답변은 A19의 제목으로 확인할 수 없어 전문가 확인을 권장함.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전담 조직의 필요성에 대해 정보를 얻고자 함",
+   "title_audience": "현업 팀장",
+   "best_article_id": "A19",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "e199747757241d5df102b24e09bad8a04bf63f51": {
+   "reason": "참가자가 사전 질문으로 비개발 직군의 교육 적합성을 물었고, 관련된 글 A01이 존재하여 best_article_id로 지정함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "비개발 직군도 교육을 무리없이 따라갈 수 있는 AI 교육 과정의 존재 여부를 알고 싶다",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "e29b85f540577b53e2444968c2fd1c8db6681111": {
+   "reason": "참가자의 질문이 현업 부서 자동화 관련 직접 구현 가능성에 대한 내용으로 현업 부서 자동화 주제에 명확히 부합하며, 관련 후보 글 중 A08이 가장 적합함. 다만 직접적인 답변이 없으므로 전문가 답변 필요함.",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "현업 부서의 자동화 구현 가능성과 한계에 대해 이해하고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업 부서가 직접 자동화 시스템을 만들 수 있는지 여부",
+   "needs_human_answer": true
+  },
+  "e31b449ab281fb2730a097b1ec98ef6d91976bc2": {
+   "reason": "참가자가 행사 전에 '영업 조직에 맞는 실습 사례가 궁금합니다'라고 명확하게 질문하여 직무별 AI 교육 과정 주제에 부합하고, 후보 중 A34 글 제목이 질문과 직접 관련되므로 best_article_id로 지정함",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알고 싶다",
+   "title_audience": "CTO",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "e33deca493c8e92d99c43a7c34e05edb0ffd51a8": {
+   "reason": "참가자의 질문이 '코딩 테스트에 AI 사용을 허용해야 하나요?'로 명확히 개발자 채용 평가 분야에 해당하며, 관련된 후보 글 A13이 존재하지만 질문의 직접 답변은 없으므로 인적 답변이 필요함.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용 정책을 결정하는 데 참고하고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "e4ad722d9ef646555e61d7bbfe9ebd5acea36a41": {
+   "reason": "참가자의 사전 질문이 영업 조직 맞춤 AI 교육 실습 사례를 묻는 구체적 내용이고 후보 문서 중 관련 주제가 명확한 글이 있어 답변 가능",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 실습 사례를 확인하고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "e4d443aa4ff201aefcd0d0d8a095d8e2d491d17c": {
+   "reason": "참가자의 질문 내용과 사전 질문에서 영업 조직에 맞는 실습 사례에 대한 명확한 관심사 확인됨, 관련된 주제 중 '직무별 AI 교육 과정'이 가장 적합함. 후보 글 중 A34가 주제와 부합하여 추천함. 다만 질문에 대한 명확한 답변은 입력 데이터에 없으므로 인간 답변 필요.",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1
+    }
+   ],
+   "purpose": "영업 조직에 적합한 AI 교육 실습 사례를 알고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": true
+  },
+  "e4e09c426cb78ab5c871419b80936bfd421dc9e3": {
+   "reason": "참가자가 사전 질문에서 '사용 규정을 어떻게 만들었는지 사례'를 물어서 해당 주제로 분류했고, 후보 문서 중 관련 깊은 글이 A30과 A07이 있지만 A30이 '초안을 만든 과정'을 다뤄 가장 적합해 needs_human_answer는 true로 두었음. 직함은 개발자이므로 개발팀장 대상 제안.",
+   "topics": [
+    {
+     "topic": "생성형 AI 보안·규정 (INT-07)",
+     "evidence": "사용 규정을 어떻게 만들었는지 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "사용 규정 사례를 통해 참고하고 싶다",
+   "title_audience": "개발팀장",
+   "best_article_id": "A30",
+   "specific_interest": "사용 규정을 어떻게 만들었는지 사례",
+   "needs_human_answer": true
+  },
+  "e780b0d035dc54f24588a78250c632b14fff2f64": {
+   "reason": "참가자의 사전 질문이 '코딩 테스트에 AI 사용을 허용해야 하나요?'로, '개발자 채용 평가' 주제에 정확히 부합함. 후보 글 중 'A13 | 개발자 채용 평가 | 개발팀장 | AI를 쓰게 한 코딩 테스트에서 무엇을 평가하는가'가 가장 관련 있지만, 정책적 허용 여부에 직접 답하는 내용은 불명확하여 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용 허용 관련 정책 정보를 알고 싶음",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "e810205a3ba0fe32a097ec16d439f08c6b0974c7": {
+   "reason": "참가자의 질문이 임직원 AI 역량 진단과 관련된 내용이고, 후보 중 A15 글이 질문에 직접 답하는 문서이기 때문",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    },
+    {
+     "topic": "교육 효과 측정",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?"
+    }
+   ],
+   "purpose": "부서별 AI 역량 차이를 측정하고 비교하는 방법을 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A15",
+   "specific_interest": "부서별 AI 역량 수준 차이를 비교하는 방법",
+   "needs_human_answer": false
+  },
+  "e9a781498e423c8ec02d5e96de64bc941ffcddae": {
+   "reason": "참가자의 질문이 임직원 AI 역량 진단 주제에 명확히 부합하며, 관련 기사(A24)가 기간 사례를 다루어 직접 답변 가능함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전 직원 대상 AI 역량 진단의 기간을 알고 싶음",
+   "title_audience": "데이터 분석가",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 대상으로 AI 역량 진단 시 소요 기간",
+   "needs_human_answer": false
+  },
+  "ea1e4caf355e7a601649a1881a151932272c2233": {
+   "reason": "참가자의 질문이 '경력직 평가 문항을 따로 만들 수 있나요?'로 개발자 채용 평가에 해당, 후보 중 A16이 관련 있으나 질문 답변 내용이 없어 전문가 확인 필요",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?"
+    }
+   ],
+   "purpose": "경력직 평가 문항을 따로 만들 수 있는지 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항 별도 제작 가능 여부",
+   "needs_human_answer": true
+  },
+  "eaa3bfc0db54ef0bcf53944dd60d5e8a73764f5e": {
+   "reason": "참가자의 질문이 '작은 회사는 무엇부터 해야 하나요?'로 AI 도입 순서에 관한 내용이고, 후보 문서 중 A05가 '작은 회사가 AI 도입을 시작할 때 정해야 할 것'이라는 제목으로 가장 정확히 관련되어 있음",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "작은 회사에 적합한 AI 도입 시작 과제를 알고 싶다",
+   "title_audience": "프로덕트 매니저",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사가 AI 도입 시 무엇부터 시작해야 하는지",
+   "needs_human_answer": false
+  },
+  "eafdbf3350f4c9422e0bb3efa43ea17cf3df1ac9": {
+   "reason": "참가자의 질문이 전 직원 대상 AI 역량 진단 기간에 관한 것으로, taxonomy 내 '임직원 AI 역량 진단' 주제에 부합하며, 후보 글 A24가 직접 답하는 글 제목을 포함하고 있어 이를 선택함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?"
+    }
+   ],
+   "purpose": "전 직원 AI 역량 진단을 완료하는 데 걸리는 기간을 알고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 대상 AI 역량 진단 소요 기간",
+   "needs_human_answer": false
+  },
+  "edcac5801564b45f39155c5a7d89820f19251620": {
+   "reason": "참가자가 비개발 직군도 따라갈 수 있는 AI 교육 과정을 문의했으며, 관련 주제로 분류됨.",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?"
+    }
+   ],
+   "purpose": "비개발 직군 대상의 AI 교육 가능성을 알고 싶음",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "ee7b5f34f4050002a4e13e737af66f38ee328c9f": {
+   "reason": "참가자가 코딩 테스트에 AI 사용 허용 여부에 관해 직접 질문함. 관련된 주제와 가장 근접한 글 A13이 있으나 구체적 답변 여부 불명. 따라서 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "코딩 테스트에 AI 사용을 허용할지 여부에 관한 정보 파악",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "eebeb1d8e49b32921381ff781efebbdcd303aec8": {
+   "reason": "참가자가 비개발 직군 대상의 AI 교육 과정이 있는지 직접 문의했고, 후보 문서 A01이 이에 정확히 관련됨",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "비개발 직군도 따라갈 수 있는 과정이 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "비개발 직군 대상의 AI 교육 과정이 있는지 확인하고 싶다",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A01",
+   "specific_interest": "비개발 직군도 따라갈 수 있는 AI 교육 과정",
+   "needs_human_answer": false
+  },
+  "eefbc8bb7382c5cd19dcbf9aec1c487be0ceb709": {
+   "reason": "참가자의 질문이 '전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?'로 명확하며 관련 후보 글(A24)이 있어 정확한 답변 제공 가능",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "전 직원을 대상으로 하는 AI 역량 진단 소요 기간에 대해 알고 싶음",
+   "title_audience": "프로덕트 매니저",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 대상 AI 역량 진단 기간",
+   "needs_human_answer": false
+  },
+  "ef65a4ba646660551e4011e429f10d2d8a01210c": {
+   "reason": "참가자의 사전 질문이 전 직원 대상 진단 기간에 대한 직접적인 문의이며, 후보 글 A24가 해당 주제에 직접 답하고 있어 가장 적합함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전 직원 AI 역량 진단을 실시할 때 기간 정보를 얻고 싶음",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A24",
+   "adoption_signals": [],
+   "specific_interest": "전 직원 AI 역량 진단 시 소요 기간",
+   "needs_human_answer": false,
+   "new_topic_suggestion": null
+  },
+  "f0538719b794512436ba5dc9355e21f053296af1": {
+   "reason": "참가자는 IT팀장으로 전담 조직이 꼭 필요한지에 대해 질문하여 AI 전환 로드맵 주제에 해당하며, 후보 중 A19가 가장 관련 있으나 전담 조직 필요성에 대한 직접 답변은 없어 needs_human_answer를 true로 설정함.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전담 조직 없이 AI 전환을 시작할 수 있는지 여부를 알고 싶음",
+   "title_audience": "IT 담당자",
+   "best_article_id": "A19",
+   "specific_interest": "전담 조직의 필요성 여부",
+   "needs_human_answer": true
+  },
+  "f1415076c80d5274b628f6b42ed58d18ebda937d": {
+   "reason": "참가자의 질문은 '전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?'로 명확히 임직원 AI 역량 진단에 해당하며, 후보 글 중 A24가 해당 질문에 직접 답하는 사례를 담고 있어 best_article_id로 지정함. 참가자의 직함인 프로덕트 매니저는 known_titles에 없으므로 적절한 title_audience로 DX 담당자를 제안함.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전 직원 대상으로 AI 역량 진단 시 예상 진단 기간을 알고 싶다",
+   "title_audience": "DX 담당자",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 AI 역량 진단 소요 기간",
+   "needs_human_answer": false
+  },
+  "f1afe75c529cacf3aff221a2d9224c3ae155bbb1": {
+   "reason": "참가자의 질문 내용이 현업 부서 자동화 주제에 부합하며, 관련 후보 글 중 질문에 직접 답하는 A08이 있어서",
+   "topics": [
+    {
+     "topic": "현업 부서 자동화",
+     "evidence": "현업이 직접 만들 수 있는 수준인지 궁금합니다.",
+     "confidence": 0.9
+    }
+   ],
+   "purpose": "현업이 자동화를 스스로 구현할 수 있는 수준인지 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A08",
+   "specific_interest": "현업 부서가 직접 자동화 제작이 가능한지 여부",
+   "needs_human_answer": false
+  },
+  "f34c4a0360b0c925450ec604431e78fb6dcb502e": {
+   "reason": "참가자의 질문이 '전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?'로 명확하여 AI 역량 진단 소요 기간에 관한 관심임. 후보 기사에서 A24가 관련 사례를 포함하고 있으므로 해당 글을 연결함.",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "전 직원 대상으로 AI 역량 진단을 실시하는 데 걸리는 기간 정보를 확인하려 함",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 AI 역량 진단 시 소요 기간",
+   "needs_human_answer": false
+  },
+  "f3d3da01602d205b12a2a4eee53a36ca4a34c8b4": {
+   "reason": "참가자의 질문이 명확히 개발자 채용 평가 관련이며, 경력직 평가 문항 관련 기존 글 A16이 관련도가 가장 높아 선택함. 하지만 질문에 대한 명확한 답변은 후보 글에 없으므로 사람이 답변 필요함.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?"
+    }
+   ],
+   "purpose": "경력직 평가 문항 제작 가능 여부와 방법을 알고 싶다",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항을 따로 만들 수 있는지 여부",
+   "needs_human_answer": true
+  },
+  "f4e4119a5508e8f4337f66333f3c05aa5caae847": {
+   "reason": "참가자가 행사 사전 질문으로 '영업 조직에 맞는 실습 사례가 궁금합니다'라고 직접 문의하여 직무별 AI 교육 과정 주제에 해당하고, 후보 문서 A34가 가장 직접적으로 관련됨",
+   "topics": [
+    {
+     "topic": "직무별 AI 교육 과정",
+     "evidence": "영업 조직에 맞는 실습 사례가 궁금합니다.",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "영업 조직에 맞춤한 AI 교육 실습 사례를 알고 싶다",
+   "title_audience": "교육 담당자",
+   "best_article_id": "A34",
+   "specific_interest": "영업 조직에 맞는 실습 사례",
+   "needs_human_answer": false
+  },
+  "f6d7ca4b9cff21e2ea55e02765f4f6e1b5278c1b": {
+   "reason": "참가자가 전 직원 대상 AI 역량 진단 소요 기간에 대해 직접 문의하여 임직원 AI 역량 진단 주제가 적합하고, 관련 기사 A24가 정확한 사례를 포함하고 있음",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?"
+    }
+   ],
+   "purpose": "전 직원 AI 역량 진단에 걸리는 기간 정보를 얻기 위해",
+   "title_audience": "HR 담당자",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 AI 역량 진단 시 소요 기간",
+   "needs_human_answer": false
+  },
+  "facc11407bb6535f12841c7b1443265861f43dc3": {
+   "reason": "참가자의 질문이 전 직원 대상 AI 역량 진단 기간 문의로 명확하고 관련 글 A24가 직접 답변 가능함",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "전 직원 대상으로 진단하면 기간이 얼마나 걸리나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전 직원 대상으로 AI 역량 진단 시 걸리는 기간을 알고 싶음",
+   "title_audience": "데이터 분석가",
+   "best_article_id": "A24",
+   "specific_interest": "전 직원 AI 역량 진단 소요 기간",
+   "needs_human_answer": false
+  },
+  "fbedbedff97da6c54d2e0a1e10e5980a99a39d45": {
+   "reason": "참가자의 질문이 임직원 AI 역량 진단 주제의 부서별 수준 차이 비교에 대한 구체적 내용이며, 후보 문서 중 A15가 가장 직접적인 관련 자료임",
+   "topics": [
+    {
+     "topic": "임직원 AI 역량 진단",
+     "evidence": "부서별 수준 차이를 어떻게 비교하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "부서별 AI 역량 수준 차이의 비교 기준 정보를 얻고자 함",
+   "title_audience": "경영진",
+   "best_article_id": "A15",
+   "adoption_signals": [],
+   "specific_interest": "부서별 AI 역량 수준 차이 비교 방법",
+   "needs_human_answer": false
+  },
+  "fc17e988d99fcab3ea984b47654cd22f4e78a56c": {
+   "reason": "참가자 질문이 경력직 평가 문항 제작 가능 여부에 대해 명확하며 관련 주제로 분류됨",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 대상 별도의 평가 문항 제작 가능성을 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항 별도 제작 가능 여부",
+   "needs_human_answer": true
+  },
+  "fc97d4adbcf0307055cc7c22b67923c07d7bcf11": {
+   "reason": "참가자의 질문은 코딩 테스트에서 AI 사용 허용 여부에 관한 것으로, taxonomy의 '개발자 채용 평가' 주제에 정확히 부합함, 관련 글도 후보에 있으나 답변은 별도 검증 필요",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용 허용에 대한 정책과 평가 기준을 알고 싶음",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "fd84e8c96d5a5762e28d1013129366822622fbf7": {
+   "reason": "참가자의 질문이 코딩 테스트에서 AI 사용 허용 여부에 관한 것으로, 개발자 채용 평가 주제와 직접 관련됨. 후보 글 중 A13이 주제와 연관 있으나 답은 제공하지 않아 전문가 답변 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1
+    }
+   ],
+   "purpose": "코딩 테스트에서 AI 사용 허용 여부에 대한 정보 얻기",
+   "title_audience": "프로덕트 매니저",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "fdb19cf1b45852d72c4430eb1359e818ee56f291": {
+   "reason": "참가자의 질문이 전담 조직 필요 여부에 관한 것이며, taxonomy 중 AI 전환 로드맵에 부합함. 질문에 답할 관련 글 목록에는 답변 명확한 후보는 없으나 관련 글 A19가 있어 needs_human_answer는 true로 설정함.",
+   "topics": [
+    {
+     "topic": "AI 전환 로드맵",
+     "evidence": "전담 조직이 꼭 필요한가요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "전담 조직이 꼭 필요한지에 대해 알고 싶음",
+   "title_audience": "경영진",
+   "specific_interest": "전담 조직의 필요성",
+   "needs_human_answer": true
+  },
+  "fdbad2eb3eab27433cdeb776657efd21d4a2cddc": {
+   "reason": "참가자가 경영기획실장으로서 코딩 테스트의 AI 사용 허용 여부에 대해 질문했으며, taxonomy 내 '개발자 채용 평가' 주제에 명확히 해당됨. 후보 문서 중 A13이 관련 내용임에도 직접 답 여부 확인 불가하여 인간 답변 필요.",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "코딩 테스트에 AI 사용을 허용해야 하나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "코딩 테스트에 AI 사용을 허용해야 하는지 여부를 알고 싶다",
+   "title_audience": "경영진",
+   "best_article_id": "A13",
+   "specific_interest": "코딩 테스트에서 AI 사용 허용 여부",
+   "needs_human_answer": true
+  },
+  "fddabcfada7921a27c87d62c03a721543bba808b": {
+   "reason": "참가자의 질문이 명확하게 개발자 채용 평가 주제 범위에 해당하며, 후보 문서 중 경력직 과제 전형 설계 관련 A16이 가장 관련성이 높았으나 직접 답변 근거는 부족하여 추가 인간 답변 필요",
+   "topics": [
+    {
+     "topic": "개발자 채용 평가",
+     "evidence": "경력직 평가 문항을 따로 만들 수 있나요?",
+     "confidence": 1.0
+    }
+   ],
+   "purpose": "경력직 채용 평가 문항의 별도 설계 가능성에 대한 정보를 얻고자 함",
+   "title_audience": "경영진",
+   "best_article_id": "A16",
+   "specific_interest": "경력직 평가 문항을 별도로 만들 수 있는지 여부",
+   "needs_human_answer": true
+  },
+  "ffb3577e8e58e6f1692a3ce0381e201695ac0548": {
+   "reason": "참가자의 질문은 작은 회사의 AI 도입 첫 단계에 관한 것으로, AI 도입 우선순위 분류 체계에 명확히 부합하며 관련 후보 글 A05가 존재함",
+   "topics": [
+    {
+     "topic": "AI 도입 우선순위",
+     "evidence": "작은 회사는 무엇부터 해야 하나요?",
+     "confidence": 0.95
+    }
+   ],
+   "purpose": "작은 회사가 AI 도입을 시작할 때 무엇부터 결정해야 하는지 알고 싶음",
+   "title_audience": "영업기획팀장",
+   "best_article_id": "A05",
+   "specific_interest": "작은 회사의 AI 도입 우선순위",
+   "needs_human_answer": false
+  }
+ }
+}
