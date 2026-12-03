@@ -43,7 +43,7 @@ async function approveCall<T>(path: string, body: unknown): Promise<Result<T>> {
   const data = await res.json().catch(() => null);
   if (res.ok) return { ok: true, data: data as T };
   const d = data?.detail;
-  if (res.status === 401) return { ok: false, message: "로그인이 만료되었습니다. 다시 로그인해 주세요." };
+  if (res.status === 401) return { ok: false, message: "로그인이 만료되었습니다. 다시 로그인해 주십시오." };
   if (res.status === 403) return { ok: false, message: typeof d === "string" ? d : "이 권한으로는 승인할 수 없습니다." };
   if (d && typeof d === "object" && "problems" in d) return { ok: false, message: d.message, problems: d.problems };
   return { ok: false, message: typeof d === "string" ? d : "요청을 처리하지 못했습니다." };

@@ -258,7 +258,7 @@ def why_not_send(db: Session, snap: Snapshot, d: Draft) -> Optional[str]:
     elif snap.held(d):
         return A.HOLD_REASON
     if expired(d):
-        return "행사 후 7일이 지나 보내지 않음 (FR-070)"
+        return "행사 후 7일이 지나 보내지 않음"
     return send_recheck(d, snap)
 
 

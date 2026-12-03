@@ -36,27 +36,27 @@ export function DelegationPanel({ delegations, asOf, onChanged }: {
   }
 
   async function save() {
-    if (!kinds.length) { setError("맡길 메일 종류를 하나 이상 골라 주세요"); return; }
-    if (!start || !end) { setError("시작일과 종료일을 정해 주세요"); return; }
-    if (start > end) { setError("시작일이 종료일보다 늦을 수 없어요"); return; }
+    if (!kinds.length) { setError("맡길 메일 종류를 하나 이상 골라 주십시오"); return; }
+    if (!start || !end) { setError("시작일과 종료일을 정해 주십시오"); return; }
+    if (start > end) { setError("시작일이 종료일보다 늦을 수 없습니다"); return; }
     setBusy(true);
     const r = await createDelegation({ kinds, startDate: start, endDate: end, includeIndividual: withIndividual, delegate: delegate.trim() });
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
     setOpen(false);
-    onChanged(`${md(start)} ~ ${md(end)} 동안 ${kinds.map((k) => KINDS.find((x) => x.kind === k)?.label).join(", ")} 승인을 운영 매니저에게 맡겼어요.`);
+    onChanged(`${md(start)} ~ ${md(end)} 동안 ${kinds.map((k) => KINDS.find((x) => x.kind === k)?.label).join(", ")} 승인을 운영 매니저에게 맡겼습니다.`);
   }
 
   async function cancel(d: Delegation) {
     const r = await cancelDelegation(d.id);
-    onChanged(r.ok ? `${md(d.start_date)} ~ ${md(d.end_date)} ${d.kind_labels.join(", ")} 맡기기를 취소했어요. 이 종류는 이제 본부장이 승인해요.` : r.message);
+    onChanged(r.ok ? `${md(d.start_date)} ~ ${md(d.end_date)} ${d.kind_labels.join(", ")} 맡기기를 취소했습니다. 이 종류는 이제 본부장이 승인합니다.` : r.message);
   }
 
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-ds-line bg-ds-surface">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <h2 className="text-sm font-bold text-ds-strong">승인 맡기기</h2>
-        <span className="text-xs text-ds-muted">본부장 부재 때 운영 매니저가 &lsquo;본부장 대신 승인&rsquo;할 수 있게 해요</span>
+        <span className="text-xs text-ds-muted">본부장 부재 때 운영 매니저가 &lsquo;본부장 대신 승인&rsquo;할 수 있게 합니다</span>
         {active.length > 0 ? <Chip tone="warn">진행 중 {active.length}</Chip> : <Chip>맡긴 것 없음</Chip>}
         <button type="button" className={`${button.text} ml-auto`} aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "닫기" : "새로 맡기기"} <Caret />
@@ -88,7 +88,7 @@ export function DelegationPanel({ delegations, asOf, onChanged }: {
               onChange={(e) => setWithIndividual(e.target.checked)} />
             한 통씩 확인할 메일(대표·임원·연락 희망 등)도 맡기기
           </label>
-          <p className="text-xs text-ds-muted">영업팀에 넘어간 고객의 그 행사 메일은 맡겨도 본부장만 보낼 수 있어요. 종료일이 지나면 저절로 닫히고, 아래에서 언제든 취소할 수 있어요.</p>
+          <p className="text-xs text-ds-muted">영업팀에 넘어간 고객의 그 행사 메일은 맡겨도 본부장만 보낼 수 있습니다. 종료일이 지나면 저절로 닫히고, 아래에서 언제든 취소할 수 있습니다.</p>
           {error && <p role="alert" className="text-xs text-ds-danger-500">{error}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className={button.secondary} onClick={() => setOpen(false)}>취소</button>

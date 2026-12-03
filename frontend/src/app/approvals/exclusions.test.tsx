@@ -37,7 +37,7 @@ describe("ExclusionsToggle", () => {
     actions.fetchExclusions.mockResolvedValue({ ok: false, message: "", missing: true });
     render(<ExclusionsToggle eventId="E01" kind="thank_you" />);
     await userEvent.click(screen.getByRole("button", { name: "제외 사유 보기" }));
-    expect(await screen.findByText(/합쳐지면 보여요/)).toBeInTheDocument();
+    expect(await screen.findByText(/합쳐지면 보입니다/)).toBeInTheDocument();
   });
 
   it("정기 콘텐츠는 발행일로 묻고, 빠진 사람이 없으면 그렇게 알려 준다", async () => {
@@ -45,6 +45,6 @@ describe("ExclusionsToggle", () => {
     render(<ExclusionsToggle issueDate="2026-10-14" kind="regular" />);
     await userEvent.click(screen.getByRole("button", { name: "제외 사유 보기" }));
     expect(actions.fetchExclusions).toHaveBeenCalledWith({ eventId: undefined, issueDate: "2026-10-14" }, "regular");
-    expect(await screen.findByText("이 메일에서 빠진 사람이 없어요.")).toBeInTheDocument();
+    expect(await screen.findByText("이 메일에서 빠진 사람이 없습니다.")).toBeInTheDocument();
   });
 });

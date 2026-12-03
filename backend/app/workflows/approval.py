@@ -117,7 +117,7 @@ def request_one(db: Session, src: ParticipantView, d: Draft, actor: str, role: s
                              list(d.reasons or []))
     req = db.get(ApprovalRequest, d.id)
     if req and req.stage == REJECTED and req.draft_version == d.version:
-        return RequestResult(d.id, False, "반려된 메일입니다. 문안을 고친 뒤 다시 요청해 주세요 (FR-118)",
+        return RequestResult(d.id, False, "반려된 메일입니다. 문안을 고친 뒤 다시 요청해 주십시오",
                              [req.note] if req.note else [])
     if req and not is_stale(req, d) and req.stage == PENDING:
         return RequestResult(d.id, False, "이미 승인 대기 중입니다")
@@ -292,7 +292,7 @@ def create_delegation(db: Session, *, actor: str, role: str, kinds: list[str], s
         raise PermissionError("승인 맡기기는 본부장만 정할 수 있습니다")
     bad = [k for k in kinds if k not in DELEGATABLE]
     if not kinds or bad:
-        raise ApprovalError(f"메일 종류를 골라 주세요 ({', '.join(KIND_LABEL.values())})")
+        raise ApprovalError(f"메일 종류를 골라 주십시오 ({', '.join(KIND_LABEL.values())})")
     if start_date > end_date:
         raise ApprovalError("시작일이 종료일보다 늦을 수 없습니다")
     if end_date < as_of():
@@ -363,7 +363,7 @@ def _check(db: Session, src: ParticipantView, draft_id: int, actor: str, role: s
     if req is None or req.stage != PENDING:
         return None, f"승인 대기 중인 메일이 아닙니다 ({STAGE_LABEL.get(req.stage, '요청 전') if req else '요청 전'})"
     if is_stale(req, d):
-        return None, "요청한 뒤 문안이 바뀌었거나 승인할 수 없는 상태입니다. 다시 요청해 주세요"
+        return None, "요청한 뒤 문안이 바뀌었거나 승인할 수 없는 상태입니다. 다시 요청해 주십시오"
     kind = mail_kind(d, src)
     reasons = current_reasons(db, d, req, kind)
     if batch and reasons:
@@ -388,7 +388,7 @@ def approve(db: Session, src: ParticipantView, draft_ids: list[int], actor: str,
     한 통씩 확인할 메일(FR-113·114)은 여러 통과 함께 승인할 수 없다."""
     ids = list(dict.fromkeys(draft_ids))
     if not ids:
-        raise ApprovalError("승인할 메일을 골라 주세요")
+        raise ApprovalError("승인할 메일을 골라 주십시오")
     batch = len(ids) > 1
     ok, problems = [], []
     for i in ids:
@@ -441,7 +441,7 @@ def reject(db: Session, src: ParticipantView, draft_id: int, reason: str, actor:
     """FR-117 부적절한 문안 반려. 이유 필수. 반려는 한 통씩."""
     reason = (reason or "").strip()
     if len(reason) < 2:
-        raise ApprovalError("반려 이유를 적어 주세요")
+        raise ApprovalError("반려 이유를 적어 주십시오")
     got, why = _check(db, src, draft_id, actor, role, batch=False)
     if not got:
         if "본부장" in why and "대기" in why:

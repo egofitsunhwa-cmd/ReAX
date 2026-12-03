@@ -135,7 +135,7 @@ def generate_thank_you(db: Session, src: ParticipantView, event_id: str, actor: 
     if row is None:
         raise ValueError(f"등록되지 않은 행사입니다: {event_id}")
     if not schedule.event_ended(row.event_date, row.ended_at, as_of()):
-        raise ValueError("행사가 아직 종료되지 않아 감사 메일 초안을 만들 수 없습니다 (FR-057)")
+        raise ValueError("행사가 아직 종료되지 않아 감사 메일 초안을 만들 수 없습니다")
     ev, companies, stats = src.event_info(event_id), src.companies(), Counter()
     ok, at = materials_approved(db, event_id), schedule.scheduled_send_at(row.event_date)
     for ctx in src.for_event(event_id):
@@ -199,7 +199,7 @@ def repeat_block(db: Session, participant_id: str, event_id: str) -> Optional[st
     if not prev:
         return None
     return (f"{REPEAT_PREFIX}{prev.sent_at.date().isoformat()}에 다른 행사({prev.event_id}) 개별 연락을 보냈고 회신 기록이 없음 "
-            f"→ {schedule.REPEAT_BLOCK_DAYS}일 안에는 반복 연락하지 않음 (FR-071). 담당자 확인 필요")
+            f"→ {schedule.REPEAT_BLOCK_DAYS}일 안에는 반복 연락하지 않음. 담당자 확인 필요")
 
 
 def _finish_individual(db: Session, ctx, c: W.DraftContent) -> None:
@@ -318,7 +318,7 @@ def _check_cadence(db: Session, issue: date) -> None:
               if d != issue}
     near = sorted((o for o in others if abs((o - issue).days) < 14), key=lambda o: abs((o - issue).days))
     if near:
-        raise ValueError(f"2주에 한 번만 보냅니다 (FR-077): 가까운 회차 {near[0]} 와 {abs((near[0] - issue).days)}일 차이입니다. "
+        raise ValueError(f"2주에 한 번만 보냅니다: 가까운 회차 {near[0]} 와 {abs((near[0] - issue).days)}일 차이입니다. "
                          f"회차는 14일 이상 간격이어야 합니다")
 
 
@@ -327,7 +327,7 @@ def generate_regular(db: Session, src: ParticipantView, issue: date, actor: str)
     받는 사람은 수신 동의 참가자 (이메일당 1통, FR-079·081). 기존 구독자는 뉴스레터만 받는다 (정책 §2).
     같은 날이 뉴스레터 날(첫째 월요일)이면 한 통으로 합친다 (정책 §3.6). 발송 예정은 회차 월요일 09:00."""
     if issue.weekday() != 0:
-        raise ValueError("정기 콘텐츠 회차는 월요일이어야 합니다 (FR-203)")
+        raise ValueError("정기 콘텐츠 회차는 월요일이어야 합니다")
     _check_cadence(db, issue)
     start = issue - timedelta(days=14)
     window = _window_articles(db, start, issue)
@@ -423,7 +423,7 @@ def _recompute_status(src: ParticipantView, d: Draft, rep, db_for_block: Optiona
     reasons = []
     if NEEDS_ANSWER_MARK in d.body:
         d.status = "needs_answer"
-        reasons.append("담당자 답변 필요 (FR-053·197)")
+        reasons.append("담당자 답변 필요")
     elif not rep.passed:
         d.status = "blocked"
         reasons.append("글쓰기 기준 위반: " + ", ".join(sorted({x.rule for x in rep.violations if x.severity == 'error'})))
@@ -436,7 +436,7 @@ def _recompute_status(src: ParticipantView, d: Draft, rep, db_for_block: Optiona
         missing = [n for n, u in (*checks, ("만족도 설문", ev.survey_url)) if not u]
         if missing:
             d.status = "blocked"
-            reasons.append(f"{'·'.join(missing)} 링크가 비어 있어 승인할 수 없음 (FR-198)")
+            reasons.append(f"{'·'.join(missing)} 링크가 비어 있어 승인할 수 없음")
     d.reasons = reasons + individual_reasons(src.get(d.participant_id, d.event_id) if d.participant_id else None, d.policy)
     if d.kind in ("custom", "answer") and d.participant_id and d.event_id and not d.sent_at:
         block = repeat_block(db_for_block, d.participant_id, d.event_id) if db_for_block is not None else None

@@ -377,7 +377,7 @@ def test_generate_requires_ended_event(client, monkeypatch):
     """FR-057: 행사가 끝난 뒤에만 초안을 만든다."""
     monkeypatch.setenv("REAX_AS_OF", "2026-07-09")                                     # E01 행사 당일 = 아직 종료 전
     r = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E01"})
-    assert r.status_code == 422 and "FR-057" in r.json()["detail"]
+    assert r.status_code == 422 and "종료되지 않아" in r.json()["detail"]
     monkeypatch.setenv("REAX_AS_OF", "2026-07-10")
     assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E01"}).status_code == 200
 
@@ -437,7 +437,7 @@ def test_monitor_missing_overdue_and_delay_reasons(client):
     e2 = m["E02"]
     assert e2["state"] == "승인 지연" and e2["unapproved"] > 0 and e2["delay"]["승인 지연"] == e2["overdue"]
     assert e2["approval_alert_at"] == "2026-07-24T08:30:00+09:00" and e2["approval_alert_due"] is True
-    assert any("FR-063" in i for i in e2["issues"]) and any("FR-060" in i for i in e2["issues"])
+    assert any("승인 지연 (정책 §6)" in i for i in e2["issues"]) and any("강사 승인 전" in i for i in e2["issues"])
     assert all(d["delay_reason"] == "승인 지연" for d in _thank(client, "E02") if d["status"] == "ready")
     # 승인했지만 아직 보내지 않았다 → 발송 지연
     client.post("/api/thank-you/E02/approve", headers=H["head"])
@@ -456,7 +456,7 @@ def test_monitor_missing_overdue_and_delay_reasons(client):
     _sql("delete from drafts where id = :i", i=victim["id"])
     e6 = {x["event_id"]: x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json()}["E06"]
     assert e6["state"] == "일부 누락" and e6["missing"] == 1 and victim["participant_id"] in e6["missing_participants"]
-    assert any("FR-062" in i for i in e6["issues"])
+    assert any("감사 메일 초안이 없음" in i for i in e6["issues"])
     only = client.get("/api/thank-you/monitor", params={"only_issues": True}, headers=H["ops"]).json()
     assert "E06" in {x["event_id"] for x in only} and all(x["issues"] for x in only)
     client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E06"})   # 다시 만들면 해소

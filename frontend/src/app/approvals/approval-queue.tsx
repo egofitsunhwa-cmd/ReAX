@@ -170,8 +170,8 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
   async function reRequest(id: number) {
     const r = await requestAgain(id);
     setMsg(r.ok && r.data.requested
-      ? { tone: "ok", text: "다시 승인 요청했어요." }
-      : { tone: "error", text: r.ok ? r.data.results[0]?.message ?? "요청하지 못했어요" : r.message });
+      ? { tone: "ok", text: "다시 승인 요청했습니다." }
+      : { tone: "error", text: r.ok ? r.data.results[0]?.message ?? "요청하지 못했습니다" : r.message });
     refresh();
   }
 
@@ -203,7 +203,7 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-[22px] font-bold text-ds-strong">승인 현황</h1>
-          <p className="text-sm text-ds-muted">승인 요청된 메일을 확인하고 승인하거나 반려해요. 승인하면 발송 대기가 돼요.</p>
+          <p className="text-sm text-ds-muted">승인 요청된 메일을 확인하고 승인하거나 반려합니다. 승인하면 발송 대기가 됩니다.</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Chip tone="brand">승인 대기 {s.total}</Chip>
@@ -219,7 +219,7 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
       {/* 가상 발송 안내 (FR-119 · NFR-013) */}
       <p className="flex items-center gap-2.5 rounded-[10px] bg-ds-info-50 px-3.5 py-3 text-sm text-ds-info-500">
         <Chip tone="info">가상 발송</Chip>
-        승인 전에는 어떤 메일도 발송 대기열에 들어가지 않아요. 지금은 실제 메일을 보내지 않고 화면에서만 발송 처리해요.
+        승인 전에는 어떤 메일도 발송 대기열에 들어가지 않습니다. 지금은 실제 메일을 보내지 않고 화면에서만 발송 처리합니다.
       </p>
 
       {/* 운영 매니저: 내 요청 현황 + 대리 승인 기간 (FR-109·117·118, FR-115·116) */}
@@ -350,7 +350,7 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
         <h2 className="text-sm font-bold text-ds-strong">최근 승인 이력</h2>
         <div className="rounded-xl border border-ds-line bg-ds-surface">
           {logs.length === 0 ? (
-            <p className="p-4 text-sm text-ds-muted">아직 기록이 없어요.</p>
+            <p className="p-4 text-sm text-ds-muted">아직 기록이 없습니다.</p>
           ) : (
             <ul className="divide-y divide-ds-line text-sm">
               {groupLogs(logs).slice(0, 15).map(({ first: l, items }) => (
@@ -391,7 +391,7 @@ function RejectedList({ items, onReRequest, onPreview }: {
   items: QueueData["queue"]["rejected"]; onReRequest: (id: number) => void; onPreview: (it: QueueItem) => void;
 }) {
   if (!items.length) {
-    return <p className="rounded-xl border border-ds-line bg-ds-surface p-6 text-center text-sm text-ds-muted">반려된 메일이 없어요.</p>;
+    return <p className="rounded-xl border border-ds-line bg-ds-surface p-6 text-center text-sm text-ds-muted">반려된 메일이 없습니다.</p>;
   }
   return (
     <ul className="divide-y divide-ds-line rounded-xl border border-ds-line bg-ds-surface text-sm">
