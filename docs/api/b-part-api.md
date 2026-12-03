@@ -228,6 +228,15 @@ python -m evaluation.evaluators.eval_interest
 - **전달 이력(FR-085)**: `GET /api/participants/{id}/deliveries`, `GET /api/content/articles/{id}/deliveries`(참가자 아이디 기준, 이메일 미포함). `contact-history` 응답의 `deliveries` 에도 포함.
 - 일정 기준 값은 `data/reference/send_schedule.json`(`custom`·`regular`·`newsletter`). 마이그레이션 `0009`(`drafts.deadline_at`).
 
+## 상단바 검색 · 알림
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/search?q=` | 2글자 이상. 참가자(이름·회사·직함·이메일)·행사(ID·이름·유형)·메일(제목·받는 참가자 이름). 이메일은 가려서 반환, 구역마다 20건까지. **영업팀장은 넘겨받은 참가자만**(이메일 검색·행사·메일 없음, FR-175) |
+| GET | `/api/notifications` | 역할별 "지금 처리해야 할 일"(0건은 제외, 급한 것 먼저). 본부장: 승인 대기 메일·연락 기준 변경 요청·승인 대기 답변·감사 메일 지연 행사 / 운영 매니저: 답이 필요한 질문·반려·재요청 메일·연락처 확인 설문·감사 메일 지연 행사 / 영업팀장: 미연락 인계·기한 지난 인계·지정된 질문 |
+
+읽음 표시는 없고, 일을 처리하면 항목이 사라집니다. 상단 숫자는 처리할 일의 **종류 수**입니다.
+
 ## 문안 규칙 구현 위치
 
 | 요구사항 | 구현 |

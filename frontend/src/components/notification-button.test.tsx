@@ -1,47 +1,23 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const bFetch = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/b/api", () => ({ bFetch }));
-
-import { pendingCriteriaRequests } from "@/lib/c/alerts";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { NotificationButton } from "./notification-button";
 
-beforeEach(() => vi.clearAllMocks());
-afterEach(cleanup);
+afterEach(() => cleanup());
 
-describe("상단바 알림 버튼", () => {
-  it("본부장이 아닌 역할은 시안의 고정 모양(숫자 3) 그대로", () => {
-    render(<NotificationButton />);
-    expect(screen.getByRole("button", { name: /알림/ })).toHaveTextContent("3");
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+describe("상단바 알림", () => {
+  it("처리할 일의 종류 수를 숫자로, 항목은 건수와 처리 화면 링크로 보여 준다", () => {
+    render(<NotificationButton data={{ role: "ops", count: 2, items: [
+      { key: "a", label: "답이 필요한 질문", count: 11, href: "/answer-assignments", urgent: false },
+      { key: "b", label: "감사 메일이 지연·누락된 행사", count: 2, href: "/", urgent: true },
+    ] }} />);
+    expect(screen.getByLabelText("알림 2건")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /답이 필요한 질문\s*11건/ })).toHaveAttribute("href", "/answer-assignments");
   });
 
-  it("본부장: 대기 중인 변경 요청이 있으면 그 수를 보여 주고 연락 기준으로 보낸다", () => {
-    render(<NotificationButton pending={2} />);
-    const link = screen.getByRole("link", { name: "알림 2건: 연락 기준 변경 요청" });
-    expect(link).toHaveAttribute("href", "/contact-criteria");
-    expect(link).toHaveTextContent("2");
-  });
-
-  it("본부장: 요청이 없으면 숫자를 보이지 않는다", () => {
-    render(<NotificationButton pending={0} />);
-    const link = screen.getByRole("link", { name: "알림" });
-    expect(link).toHaveAttribute("href", "/contact-criteria");
-    expect(link).not.toHaveTextContent(/\d/);
-  });
-});
-
-describe("대기 중인 변경 요청 수", () => {
-  it("대기 중인 요청만 센다 (status=pending 으로 부른다)", async () => {
-    bFetch.mockResolvedValue({ pending_count: 4, requests: [] });
-    await expect(pendingCriteriaRequests()).resolves.toBe(4);
-    expect(bFetch).toHaveBeenCalledWith("/api/contact-criteria/change-requests", { params: { status: "pending" } });
-  });
-
-  it("백엔드가 실패해도 화면을 막지 않고 0", async () => {
-    bFetch.mockRejectedValue(new Error("연결할 수 없습니다"));
-    await expect(pendingCriteriaRequests()).resolves.toBe(0);
+  it("할 일이 없으면 숫자 없이 안내한다", () => {
+    render(<NotificationButton data={{ role: "head", count: 0, items: [] }} />);
+    expect(screen.getByLabelText("알림")).toBeInTheDocument();
+    expect(screen.getByText("지금 처리할 일이 없습니다.")).toBeInTheDocument();
   });
 });
