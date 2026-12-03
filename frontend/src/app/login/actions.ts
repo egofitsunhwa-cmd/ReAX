@@ -14,7 +14,7 @@ export type LoginState = { error: string } | null;
 export async function login(_prev: LoginState, form: FormData): Promise<LoginState> {
   const loginId = String(form.get("login_id") ?? "").trim();
   const password = String(form.get("password") ?? "");
-  if (!loginId || !password) return { error: "아이디와 비밀번호를 입력해 주세요." };
+  if (!loginId || !password) return { error: "아이디와 비밀번호를 입력해 주십시오." };
 
   let res: Response;
   try {

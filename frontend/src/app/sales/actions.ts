@@ -3,6 +3,7 @@
 import { ApiError, bFetch, errorText } from "@/lib/b/api";
 import { getRole } from "@/lib/b/role-server";
 import {
+  NEEDS_FOLLOW_UP,
   OUTCOME_TO_STATUS,
   type Handoff,
   type HandoffDetail,
@@ -53,7 +54,7 @@ export async function takeCandidate(participantId: string, eventId: string): Pro
 /** 매니저 판단으로 넘기기 (요구사항 밖 추가) — 이유 필수 */
 export async function handOver(participantId: string, eventId: string, reason: string): Promise<Result<Handoff>> {
   if (!(await isTeam())) return DENIED;
-  if (!reason.trim()) return { ok: false, message: "넘기는 이유를 적어 주세요." };
+  if (!reason.trim()) return { ok: false, message: "넘기는 이유를 적어 주십시오." };
   return run(() =>
     bFetch<Handoff>("/api/sales/handoffs/manual", {
       method: "POST",
@@ -69,7 +70,8 @@ export async function addResult(handoffId: number, input: ResultInput): Promise<
   if (!status) return { ok: false, message: "결과를 골라 주십시오." };
   if (!input.contacted_at) return { ok: false, message: "연락한 날을 적어 주십시오." };
   if (status === "종료" && !input.memo.trim()) return { ok: false, message: "종료하는 이유를 메모에 적어 주십시오." };
-  if (status === "보류" && !input.follow_up_date) return { ok: false, message: "다시 연락할 날을 적어 주십시오." };
+  if ((status === "보류" || NEEDS_FOLLOW_UP.includes(input.outcome)) && !input.follow_up_date)
+    return { ok: false, message: "다시 연락할 날을 적어 주십시오." };
   return run(() =>
     bFetch<{ id: number; status_after: string }>(`/api/sales/handoffs/${handoffId}/results`, {
       method: "POST",
@@ -78,7 +80,7 @@ export async function addResult(handoffId: number, input: ResultInput): Promise<
         contacted_at: input.contacted_at,
         method: input.method,
         memo: input.memo.trim() || null,
-        follow_up_date: status === "보류" ? input.follow_up_date : null,
+        follow_up_date: status !== "종료" && input.follow_up_date ? input.follow_up_date : null,
       },
     }),
   );
@@ -91,13 +93,15 @@ export async function fetchStatusHistory(handoffId: number): Promise<Result<Stat
 
 /** 인계 상세: FR-138 전달 묶음 + FR-144 연락 결과(역할별, 백엔드가 거름) + FR-141 상태 이력 */
 export async function fetchHandoffDetail(handoffId: number): Promise<Result<HandoffDetail>> {
+  const sales = await isSales();
   return run(async () => {
     const [handoff, results, history] = await Promise.all([
       bFetch<Handoff & { packet: Packet }>(`/api/sales/handoffs/${handoffId}`),
       bFetch<SalesResultRow[]>(`/api/sales/handoffs/${handoffId}/results`),
       bFetch<StatusChange[]>(`/api/sales/handoffs/${handoffId}/status-history`),
     ]);
-    // 이메일은 화면에 보내지 않습니다 (서버에서 거름)
+    // 연락처(이메일)는 연락할 사람인 영업팀장에게만 보냅니다 — 매니저·본부장 화면에는 보내지 않습니다 (플로우 점검 12-03)
+    if (sales) return { handoff, results, history };
     const { 이메일: _omit, ...person } = handoff.packet?.["참가자"] ?? {};
     void _omit;
     return { handoff: { ...handoff, packet: { ...handoff.packet, 참가자: person } }, results, history };
