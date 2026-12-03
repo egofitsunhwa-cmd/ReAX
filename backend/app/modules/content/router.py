@@ -65,6 +65,12 @@ def _rec(r) -> dict:
             "new_topic_suggestion": r.new_topic_suggestion, "edited_by": r.edited_by}
 
 
+@router.get("/ai/status")
+def ai_status(db: Session = Depends(get_db), _: Actor = Depends(require("head", "ops"))):
+    """AI 분석이 켜져 있는지 (꺼져 있으면 규칙만으로 판단한다)."""
+    return service.ai_status(db)
+
+
 @router.post("/interests/run")
 def run(event_id: Optional[str] = None, send_date: Optional[date] = None, db: Session = Depends(get_db),
         src: ParticipantView = Depends(VIEW), _: Actor = Depends(require("head", "ops"))):

@@ -1,5 +1,6 @@
 import { ApiError, bFetch, errorText } from "@/lib/b/api";
 import type {
+  AiStatus,
   Answer,
   Article,
   EventInfo,
@@ -17,6 +18,7 @@ export type InterestsData = {
   unmet: Unmet | null;
   pending: PendingProfile[];
   answers: Answer[];
+  ai?: AiStatus | null;
 };
 
 export type InterestsResult =
@@ -28,6 +30,7 @@ export async function loadInterests(): Promise<InterestsResult> {
   try {
     const records = await bFetch<InterestRecord[]>("/api/interests");
     const ids = [...new Set(records.map((r) => r.event_id))].sort();
+    const ai = await bFetch<AiStatus>("/api/ai/status").catch(() => null);
     const [events, attendeeLists, articles, unmet, pending, answers] =
       await Promise.all([
         Promise.all(ids.map((id) => bFetch<EventInfo>(`/api/events/${id}`))),
@@ -57,6 +60,7 @@ export async function loadInterests(): Promise<InterestsResult> {
         unmet,
         pending,
         answers,
+        ai,
       },
     };
   } catch (e) {
