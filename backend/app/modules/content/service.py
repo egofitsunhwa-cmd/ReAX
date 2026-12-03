@@ -130,10 +130,12 @@ def build_agent(db: Session, send_date: Optional[date] = None) -> InterestAgent:
 
 
 def run_interests(db: Session, src: ParticipantView, event_id: Optional[str] = None,
-                  send_date: Optional[date] = None) -> dict:
+                  send_date: Optional[date] = None, participant_ids: Optional[set] = None) -> dict:
     agent = build_agent(db, send_date)
     stats = Counter()
     for ctx in src.for_event(event_id):
+        if participant_ids is not None and ctx.participant_id not in participant_ids:
+            continue
         r = agent.run(ctx)
         rec = db.scalar(select(InterestRecord).where(InterestRecord.participant_id == ctx.participant_id,
                                                      InterestRecord.event_id == ctx.event_id))
@@ -343,6 +345,45 @@ def auto_analyze(engine, event_id: Optional[str] = None) -> None:
             run_profiles(db, src, event_id=event_id)
     except Exception as e:  # noqa: BLE001
         log.warning("관심사 자동 분석 실패: %s", type(e).__name__)
+
+
+# ---------------------------------------------------------------- 필요한 사람만 분석 (새 참가자·새 행사·새 설문)
+def needing_analysis(db: Session, src: ParticipantView, only: Optional[set] = None) -> set:
+    """분석 결과가 없는 참여 기록이 있거나(새 참가자·새 행사 참석), 질문·설문·참석이 바뀌어 누적 프로필이 낡은 참가자.
+    LLM 실패로 이전 결과를 유지 중인 사람은 자동으로 다시 시도하지 않는다 (화면의 '업데이트'로 처리)."""
+    have = {(str(p), e) for p, e in db.execute(select(InterestRecord.participant_id, InterestRecord.event_id))}
+    need = {r.participant_id for r in src.rows if (r.participant_id, r.event_id) not in have}
+    for item in pending_profiles(db, src):
+        if item["reason"] == "llm_failed":
+            continue
+        row = db.get(InterestProfileRecord, item["participant_id"])
+        if row and any("재분석 필요" in x for x in (row.profile or {}).get("review_reasons", [])):
+            continue
+        need.add(item["participant_id"])
+    return need if only is None else need & only
+
+
+def analyze_needed(db: Session, src: ParticipantView, only: Optional[set] = None) -> dict:
+    """필요한 사람만 분석한다. 이미 최신이면 아무것도 하지 않는다."""
+    need = needing_analysis(db, src, only)
+    if need:
+        run_interests(db, src, participant_ids=need)
+        for pid in sorted(need):
+            run_profiles(db, src, participant_id=pid)
+    return {"analyzed": len(need)}
+
+
+def startup_analyze(engine) -> None:
+    """서버가 뜰 때 빠진 분석을 채운다 (새로 만든 DB 에서도 참가자 상세에 관심사가 보이게). 실패해도 서버는 계속 돈다."""
+    if os.getenv("REAX_STARTUP_ANALYZE", "1") == "0" or os.getenv("REAX_AUTO_ANALYZE", "1") == "0":
+        return
+    try:
+        with Session(engine) as db:
+            done = analyze_needed(db, ParticipantView(db.connection()))
+            if done["analyzed"]:
+                log.warning("관심사 분석이 빠진 참가자 %d명을 분석했습니다", done["analyzed"])
+    except Exception as e:  # noqa: BLE001
+        log.warning("시작 시 관심사 분석을 건너뜁니다: %s", type(e).__name__)
 
 
 def get_profile(db: Session, participant_id: str) -> Optional[InterestProfileRecord]:

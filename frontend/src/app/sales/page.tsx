@@ -36,11 +36,19 @@ async function LoadedScreen({ searchParams }: { searchParams: PageProps<"/sales"
   const pid = typeof query.handover === "string" ? query.handover : "";
   const eid = typeof query.event === "string" ? query.event : "";
   const initial = role !== "sales" && pid && eid ? await handOverTarget(result.data, pid, eid) : null;
+  const focus = pid ? await focusOn(result.data, pid) : null;
   return (
     <Screen>
-      <SalesHandoffs data={result.data} role={role} initialHandOver={initial} />
+      <SalesHandoffs key={`${pid}:${eid}`} data={result.data} role={role} initialHandOver={initial} focus={focus} />
     </Screen>
   );
+}
+
+/** 참가자 상세에서 넘어온 경우: 그 사람만 보이게 하고, 어디에 있는지(인계 목록·영업 후보) 알려 준다. */
+async function focusOn(data: SalesData, pid: string): Promise<{ participantId: string; name: string } | null> {
+  const known = [...data.handoffs, ...data.candidates, ...(data.missing ?? [])].find((x) => x.participant_id === pid);
+  const name = known?.name ?? (await getParticipant(pid).catch(() => null))?.name;
+  return name ? { participantId: pid, name } : null;
 }
 
 /** 참가자 상세의 '영업 인계' 버튼으로 들어온 경우 (매니저 판단 넘기기). 이미 넘어간 사람은 창을 열지 않는다. */

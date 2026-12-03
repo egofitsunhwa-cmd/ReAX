@@ -81,7 +81,12 @@ describe("관심사·콘텐츠 화면", () => {
     expect(refresh).toHaveBeenCalled();
     cleanup();
     render(<InterestContent data={DATA} canEdit={false} isHead={false} />);
-    expect(screen.getByRole("button", { name: "분석 다시 실행" })).toBeDisabled();
+    // 분석 버튼은 업데이트가 필요한 참가자가 있을 때만 보이고, 편집 권한이 없으면 누를 수 없다
+    expect(screen.queryByRole("button", { name: /분석 업데이트/ })).not.toBeInTheDocument();
+    expect(screen.getByText("관심사 분석이 최신입니다")).toBeInTheDocument();
+    cleanup();
+    render(<InterestContent data={{ ...DATA, pending: [{ participant_id: "p1", reason: "stale" }] }} canEdit={false} isHead={false} />);
+    expect(screen.getByRole("button", { name: "분석 업데이트 (1명)" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "초안에 반영" })).toBeDisabled();
   });
 });

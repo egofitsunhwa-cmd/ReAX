@@ -2,5 +2,6 @@
 import os
 
 os.environ.setdefault("REAX_ALLOW_ROLE_HEADER", "1")
+os.environ.setdefault("REAX_STARTUP_ANALYZE", "0")    # 테스트는 필요한 분석을 직접 실행한다
 os.environ.setdefault("REAX_DEV_BOOTSTRAP", "0")      # 테스트는 계정을 직접 만든다 (자동 데모 계정 끔)
 os.environ.setdefault("REAX_AUTH_SECRET", "test-secret-for-pytest-only-0123456789")

@@ -8,6 +8,8 @@ import type { InterestProfile, InterestRecord } from "@/lib/b/types";
 
 import { editInterest } from "../../interests/actions";
 
+const named = (text: string, names: Record<string, string>) => text.replace(/\bE\d{2}\b/g, (c) => names[c] ?? c);
+
 const SOURCE_LABEL: Record<string, string> = {
   pre_question: "사전 질문",
   known_question: "사전 질문",
@@ -17,7 +19,7 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 /** 누적 프로필이 없을 때 행사별 분석 결과를 보여 준다. 질문·설문이 없는 참가자는 직함·참석 행사 추정 (FR-038·039) */
-function InferredInterest({ record }: { record: InterestRecord }) {
+function InferredInterest({ record, eventNames }: { record: InterestRecord; eventNames: Record<string, string> }) {
   const others = [...new Set(record.tags.map((t) => t.topic))].filter((t) => t !== record.primary_topic);
   const inferred = record.tags.every((t) => t.inferred); // 모두 직함·행사에서 나온 추정인가
   return (
@@ -46,32 +48,35 @@ function InferredInterest({ record }: { record: InterestRecord }) {
         <ul className="flex flex-col gap-1">
           {record.tags.map((t) => (
             <li key={`${t.source}-${t.topic}`} className="text-xs text-ds-text">
-              <span className="mr-1.5 text-ds-muted">{SOURCE_LABEL[t.source] ?? t.source} · {record.event_id}</span>
+              <span className="mr-1.5 text-ds-muted">{eventNames[record.event_id] ?? record.event_id} {SOURCE_LABEL[t.source] ?? t.source}</span>
               {t.evidence} → {t.topic}
             </li>
           ))}
         </ul>
       </div>
       {record.review_reasons.map((r) => (
-        <p key={r} className="text-xs text-ds-warn-600">• {r}</p>
+        <p key={r} className="text-xs text-ds-warn-600">• {named(r, eventNames)}</p>
       ))}
     </>
   );
 }
 
-/** 참가자 상세 "관심사 추출 (Q-01)": 대표·보조 관심사, 판단 근거, 담당자 수정 (FR-041~043) */
+/** 참가자 상세 "관심사 추출": 대표·보조 관심사, 판단 근거, 담당자 수정 (FR-041~043) */
 export function InterestCard({
   profile,
   message,
   records,
   topics,
   canEdit,
+  eventNames = {},
 }: {
   profile: InterestProfile | null;
   message: string;
   records: InterestRecord[];
   topics: string[];
   canEdit: boolean;
+  /** 행사 코드 → 행사 이름 */
+  eventNames?: Record<string, string>;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -100,7 +105,7 @@ export function InterestCard({
   return (
     <section aria-label="관심사 추출" className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-xl border border-ds-line bg-ds-surface p-5">
       <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 text-base font-bold text-ds-strong">관심사 추출 (Q-01)</h2>
+        <h2 className="min-w-0 flex-1 text-base font-bold text-ds-strong">관심사 추출</h2>
         {canEdit && target && !editing && (
           <button type="button" className={button.text} onClick={() => setEditing(true)}>
             수정
@@ -110,7 +115,7 @@ export function InterestCard({
 
       {!profile || !main || !shown ? (
         target ? (
-          <InferredInterest record={target} />
+          <InferredInterest record={target} eventNames={eventNames} />
         ) : (
           <p className="text-sm text-ds-muted">{message}</p>
         )
@@ -151,7 +156,7 @@ export function InterestCard({
               <ul className="flex flex-col gap-1.5">
                 {shown.evidence.slice(0, 4).map((e) => (
                   <li key={e.record_id} className="text-xs leading-normal text-ds-text">
-                    <span className="mr-1.5 text-ds-muted">{e.kind === "question" ? "사전 질문" : "설문"} · {e.event_id}</span>
+                    <span className="mr-1.5 text-ds-muted">{eventNames[e.event_id] ?? e.event_id} {e.kind === "question" ? "사전 질문" : "설문"}</span>
                     <q className="text-ds-strong">{e.quote}</q>
                   </li>
                 ))}
@@ -166,9 +171,11 @@ export function InterestCard({
               {shown.repeated_records ? " (반복해서 물음)" : ""}
             </p>
           </div>
-          {[...new Set([...main.review_reasons, ...(profile.review_reasons ?? [])])].map((r) => (
-            <p key={r} className="text-xs text-ds-warn-600">• {r}</p>
-          ))}
+          {[...new Set([...main.review_reasons, ...(profile.review_reasons ?? [])])]
+            .filter((r) => !/답변이 필요한 질문/.test(r)) // 질문은 참가자 요약의 질문 줄에서 처리합니다
+            .map((r) => (
+              <p key={r} className="text-xs text-ds-warn-600">• {named(r, eventNames)}</p>
+            ))}
         </>
       )}
 
@@ -188,7 +195,7 @@ export function InterestCard({
           </button>
         </div>
       )}
-      {editing && target && <p className="text-xs text-ds-muted">{target.event_id} 분석 결과를 수정합니다. 수정 이력이 남습니다.</p>}
+      {editing && target && <p className="text-xs text-ds-muted">{eventNames[target.event_id] ?? target.event_id} 분석 결과를 수정합니다. 수정 이력이 남습니다.</p>}
       {msg && <p role="alert" className="rounded-lg bg-ds-danger-50 px-3 py-2 text-xs text-red-700">{msg}</p>}
       <p className="text-xs text-ds-muted">판단 순서: 사전 질문 → 설문 → 직함 → 참석 행사</p>
     </section>
