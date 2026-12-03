@@ -188,8 +188,10 @@ describe("연락 기준 화면", () => {
     await waitFor(() => expect(actions.decideRequest).toHaveBeenCalledWith(4, true, ""));
     // 반려는 바로 처리하지 않고 이유를 받는다
     actions.decideRequest.mockClear();
+    // 적용 처리 중에는 버튼이 잠기므로 풀릴 때까지 기다린다
+    await waitFor(() => expect(within(box).getByRole("button", { name: "반려" })).toBeEnabled());
     await user.click(within(box).getByRole("button", { name: "반려" }));
-    const dialog = screen.getByRole("dialog", { name: "변경 요청 반려" });
+    const dialog = await screen.findByRole("dialog", { name: "변경 요청 반려" });
     expect(actions.decideRequest).not.toHaveBeenCalled();
     const submit = within(dialog).getByRole("button", { name: "반려" });
     expect(submit).toBeDisabled();
