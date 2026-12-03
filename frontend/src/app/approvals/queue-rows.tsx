@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Chip } from "@/components/chip";
 import { button } from "@/components/ds";
 
 import { ExclusionsToggle } from "./exclusions";
-import { dueLabel, methodLabel, recipientLine } from "./format";
+import { ago, dueDetail, dueLabel, methodLabel, recipientLine } from "./format";
 import type { KindPermission, QueueGroup, QueueItem } from "./types";
 
 const METHOD_TONE = { 공통: "info", 일괄: "violet", 개별: "warn" } as const;
@@ -20,10 +20,17 @@ export function CheckChip({ warnings }: { warnings: number }) {
   return warnings ? <Chip tone="warn">경고 {warnings}</Chip> : <Chip tone="teal">통과</Chip>;
 }
 
+/** 기한: 칩(승인 지연·D-n) 아래에 언제 보낼 예정이었는지와 며칠 지났는지 */
 export function DueChip({ item, asOf }: { item: QueueItem; asOf: string }) {
   const d = dueLabel(item, asOf);
   if (!d) return <span className="text-ds-muted">-</span>;
-  return d.late ? <Chip tone="danger">{d.text}</Chip> : <span className="tabular-nums">{d.text}</span>;
+  const detail = dueDetail(item, asOf);
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      {d.late ? <Chip tone="danger">{d.text}</Chip> : <span className="tabular-nums">{d.text}</span>}
+      {detail && <span className="text-[11px] whitespace-nowrap text-ds-muted tabular-nums">{detail}</span>}
+    </div>
+  );
 }
 
 export type RowActions = {
@@ -32,25 +39,46 @@ export type RowActions = {
   onApproveOne: (item: QueueItem) => void;
 };
 
+/** 체크박스 상태. onCheck 가 없으면 고를 수 없고, hint 로 이유를 보여 준다. */
+export type RowSelect = { checked: boolean; onCheck?: (v: boolean) => void; hint?: string };
+
+export type AllState = "all" | "some" | "none";
+
+/** 전체 선택 체크박스 (일부만 골랐으면 '-' 모양) */
+export function AllCheckbox({ state, disabled, onChange, label }: {
+  state: AllState; disabled: boolean; onChange: (v: boolean) => void; label: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (ref.current) ref.current.indeterminate = state === "some"; }, [state]);
+  return (
+    <input ref={ref} type="checkbox" className="size-4 accent-ds-brand-500 disabled:cursor-not-allowed disabled:opacity-40"
+      checked={state === "all"} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
+  );
+}
+
 const small = "whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50";
 
-/** 메일 한 줄: 체크 · 유형 · 메일·대상 · 승인 방식 · 검사 · 요청자 · 기한 · 미리보기 · 승인/반려 */
+/** 메일 한 줄: 체크 · 유형 · 메일·대상 · 승인 방식 · 검사 · 요청자(언제) · 기한 · 미리보기 · 승인/반려 */
 export function MailRow({
-  item, asOf, perm, checked, onCheck, actions, showEvent,
+  item, asOf, now, perm, select, actions, showEvent, seen,
 }: {
-  item: QueueItem; asOf: string; perm: KindPermission; checked?: boolean;
-  onCheck?: (v: boolean) => void; actions: RowActions; showEvent?: boolean;
+  item: QueueItem; asOf: string; now: string; perm: KindPermission; select?: RowSelect;
+  actions: RowActions; showEvent?: boolean; seen?: boolean;
 }) {
   // 영업 진행 중 보류는 본부장(대리 아님)만 한 통씩 풀 수 있다
   const canAct = item.sales_hold ? perm.individual && !perm.delegated : item.individual ? perm.individual : perm.batch;
   const approveLabel = item.sales_hold ? "영업 중이지만 보내기" : perm.delegated ? "대리 승인" : "승인";
   return (
-    <tr className="border-b border-ds-line align-top last:border-0">
+    <tr className={`border-b border-ds-line align-top last:border-0 ${select?.checked ? "bg-ds-brand-50/60" : ""}`}>
       <td className="w-9 py-3 pl-4">
-        {/* 한 통씩 확인할 메일은 묶어서 고를 수 없다 (FR-113·114) */}
-        <input type="checkbox" className="size-4 accent-ds-brand-500" checked={!!checked}
-          disabled={item.individual || !onCheck} onChange={(e) => onCheck?.(e.target.checked)}
-          aria-label={`${item.subject} 선택`} />
+        {/* 한 통씩 확인할 메일(FR-113·114)은 미리보기로 한 통씩 본 뒤에만 고를 수 있다 */}
+        {select && (
+          <span title={select.onCheck ? undefined : select.hint} className="inline-flex">
+            <input type="checkbox" className="size-4 accent-ds-brand-500 disabled:cursor-not-allowed disabled:opacity-40"
+              checked={select.checked} disabled={!select.onCheck} onChange={(e) => select.onCheck?.(e.target.checked)}
+              aria-label={`${item.subject} 선택`} />
+          </span>
+        )}
       </td>
       <td className="py-3 pr-3 whitespace-nowrap">{item.kind_label}</td>
       <td className="min-w-64 py-3 pr-3">
@@ -70,10 +98,14 @@ export function MailRow({
         </div>
       </td>
       <td className="py-3 pr-3"><CheckChip warnings={item.policy_warnings} /></td>
-      <td className="py-3 pr-3 whitespace-nowrap text-ds-muted">{item.requested_by}</td>
-      <td className="py-3 pr-3 whitespace-nowrap"><DueChip item={item} asOf={asOf} /></td>
-      <td className="py-3 pr-3">
+      <td className="py-3 pr-3 whitespace-nowrap text-ds-muted">
+        {item.requested_by}
+        <span className="block text-[11px] tabular-nums" title={item.requested_at}>{ago(item.requested_at, now)} 요청</span>
+      </td>
+      <td className="py-3 pr-3"><DueChip item={item} asOf={asOf} /></td>
+      <td className="py-3 pr-3 whitespace-nowrap">
         <button type="button" className={`${small} text-ds-brand-600`} onClick={() => actions.onPreview(item)}>미리보기</button>
+        {item.individual && seen && <span className="block px-2.5 text-[11px] text-ds-muted">확인함</span>}
       </td>
       <td className="py-3 pr-4 text-right whitespace-nowrap">
         {canAct ? (
@@ -95,13 +127,21 @@ export function MailRow({
 
 const HEAD = ["", "유형", "메일 · 대상", "승인 방식", "정책 검사", "요청자", "기한", "", ""];
 
-export function MailTable({ children }: { children: React.ReactNode }) {
+/** 표. selectAll 을 주면 맨 앞 칸에 전체 선택 체크박스 (고를 수 있는 메일만 한꺼번에) */
+export function MailTable({ children, selectAll }: {
+  children: React.ReactNode;
+  selectAll?: { state: AllState; disabled: boolean; onChange: (v: boolean) => void; label: string };
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-ds-line text-left text-xs text-ds-muted">
-            {HEAD.map((h, i) => <th key={i} className={`py-2.5 pr-3 font-medium whitespace-nowrap ${i === 0 ? "pl-4" : ""}`}>{h}</th>)}
+            {HEAD.map((h, i) => (
+              <th key={i} className={`py-2.5 pr-3 font-medium whitespace-nowrap ${i === 0 ? "w-9 pl-4" : ""}`}>
+                {i === 0 && selectAll ? <AllCheckbox {...selectAll} /> : h}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>{children}</tbody>
@@ -110,16 +150,19 @@ export function MailTable({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** 행사 + 메일 종류 묶음 한 줄 → 펼치면 한 통씩 (FR-111·112). 체크를 풀면 이번 묶음에서 빠진다. */
+/** 행사 + 메일 종류 묶음 (FR-111·112). 처음부터 펼쳐서 무엇이 승인되는지 보이고, 체크를 풀면 이번 묶음에서 빠진다.
+ *  한 통씩 확인할 메일은 여기 넣지 않고 아래 '한 통씩 확인'에만 보인다 (같은 메일이 두 번 나오지 않게). */
 export function GroupBlock({
-  group, items, asOf, perm, excluded, onToggle, onApproveGroup, actions,
+  group, items, asOf, now, perm, excluded, onToggle, onToggleAll, onApproveGroup, actions,
 }: {
-  group: QueueGroup; items: QueueItem[]; asOf: string; perm: KindPermission; excluded: Set<number>;
-  onToggle: (id: number, keep: boolean) => void; onApproveGroup: () => void; actions: RowActions;
+  group: QueueGroup; items: QueueItem[]; asOf: string; now: string; perm: KindPermission; excluded: Set<number>;
+  onToggle: (id: number, keep: boolean) => void; onToggleAll: (keep: boolean) => void;
+  onApproveGroup: () => void; actions: RowActions;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const batch = items.filter((i) => !i.individual);
   const picked = batch.filter((i) => !excluded.has(i.draft_id)).length;
+  const allState: AllState = picked === 0 ? "none" : picked === batch.length ? "all" : "some";
   const late = items.some((i) => dueLabel(i, asOf)?.late);
   const method = group.kind === "thank_you" ? "공통" : "일괄";
   const issueDates = new Set(items.map((i) => i.issue_date).filter(Boolean));
@@ -127,6 +170,10 @@ export function GroupBlock({
   return (
     <div className="rounded-xl border border-ds-line bg-ds-surface">
       <div className="flex flex-wrap items-center gap-2.5 px-4 py-3.5">
+        {perm.batch && (
+          <AllCheckbox state={allState} disabled={!batch.length} onChange={onToggleAll}
+            label={`${group.event_name ?? "정기"} ${group.kind_label} 묶음 전체 선택`} />
+        )}
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-2 text-left"
           aria-label={`${group.event_name ?? "정기"} ${group.kind_label} ${group.count}통 ${open ? "접기" : "펼치기"}`}>
           <span aria-hidden className="inline-block w-3 text-ds-muted">{open ? "▾" : "▸"}</span>
@@ -134,7 +181,7 @@ export function GroupBlock({
           <span className="text-ds-muted">· {group.kind_label} · {group.count}통</span>
         </button>
         <Chip tone={METHOD_TONE[method]}>{method} {batch.length}</Chip>
-        {group.individual > 0 && <Chip tone="warn">개별 {group.individual}</Chip>}
+        {group.individual > 0 && <Chip tone="warn">개별 {group.individual}통은 아래 한 통씩 확인에</Chip>}
         {late && <Chip tone="danger">지연</Chip>}
         <div className="ml-auto">
           {perm.batch ? (
@@ -146,14 +193,12 @@ export function GroupBlock({
           )}
         </div>
       </div>
-      {open && (
+      {open && batch.length > 0 && (
         <div className="border-t border-ds-line">
           <MailTable>
-            {/* 묶음으로 승인할 메일을 위에, 한 통씩 확인할 메일을 아래에 */}
-            {[...batch, ...items.filter((i) => i.individual)].map((it) => (
-              <MailRow key={it.draft_id} item={it} asOf={asOf} perm={perm} actions={actions}
-                checked={!it.individual && !excluded.has(it.draft_id)}
-                onCheck={it.individual || !perm.batch ? undefined : (v) => onToggle(it.draft_id, v)} />
+            {batch.map((it) => (
+              <MailRow key={it.draft_id} item={it} asOf={asOf} now={now} perm={perm} actions={actions}
+                select={perm.batch ? { checked: !excluded.has(it.draft_id), onCheck: (v) => onToggle(it.draft_id, v) } : undefined} />
             ))}
           </MailTable>
         </div>
