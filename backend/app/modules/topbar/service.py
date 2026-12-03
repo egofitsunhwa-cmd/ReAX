@@ -87,13 +87,13 @@ def notifications(db: Session, src: ParticipantView, role: str) -> dict:
 
     if role == "head":
         q = approval.queue(db, src)
-        add("approval_pending", "승인을 기다리는 메일", q["summary"]["total"], "/approvals", bool(q["summary"].get("delayed")))
-        add("criteria_requests", "연락 기준 변경 요청", criteria.list_requests(db, "pending")["pending_count"], "/contact-criteria")
+        add("approval_pending", "승인 대기", q["summary"]["total"], "/approvals", bool(q["summary"].get("delayed")))
+        add("criteria_requests", "매니저 변경 요청(연락 기준)", criteria.list_requests(db, "pending")["pending_count"], "/contact-criteria")
         add("answer_approval", "승인을 기다리는 답변", len(list(db.scalars(select(AnswerEntry.id).where(AnswerEntry.status == "draft")))), "/drafts?tab=custom")
     if role == "ops":
-        add("answer_needed", "답이 필요한 질문", len(answers.needed(db, src, role="ops")), "/answer-assignments")
+        add("answer_needed", "답변 필요", len(answers.needed(db, src, role="ops")), "/answer-assignments")
         q = approval.queue(db, src)
-        add("approval_rework", "반려·다시 요청이 필요한 메일", len(q.get("rejected", [])) + q["summary"].get("needs_re_request", 0), "/approvals")
+        add("approval_rework", "반려 · 다시 요청 필요", len(q.get("rejected", [])) + q["summary"].get("needs_re_request", 0), "/approvals")
         add("contact_check", "연락처 확인이 필요한 설문", len(contact_check_queue(db.connection(), None)), "/participants")
     if role in ("head", "ops"):
         late = [e for e in thank_you.send_summary(db, src)["events"] if e["due"] and (e["missing"] or e["delayed"])]
@@ -103,6 +103,6 @@ def notifications(db: Session, src: ParticipantView, role: str) -> dict:
     if role == "sales":
         add("handoff_new", "인계 대기", len(sales.list_handoffs(db, status="인계 대기")), "/sales")
         add("handoff_overdue", "기한 초과", len(sales.list_handoffs(db, overdue_on=as_of())), "/sales", True)
-        add("answer_assigned", "나에게 지정된 질문", len(answers.needed(db, src, role="sales")), "/answer-assignments")
+        add("answer_assigned", "영업팀장 담당", len(answers.needed(db, src, role="sales")), "/answer-assignments")
     items.sort(key=lambda x: not x["urgent"])
     return {"role": role, "count": len(items), "items": items}
