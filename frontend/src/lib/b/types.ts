@@ -327,3 +327,13 @@ export interface ThankYouSendSummary {
   /** 발송 예정이 지난 행사의 합계. 대상이 없으면 비율은 null */
   total: SendCounts & { past_sent?: number; sent_rate: number | null; unsent_rate: number | null };
 }
+
+/** GET /api/ai/status — 관심사 분석에서 AI(LLM)를 쓰는지 */
+export interface AiStatus {
+  enabled: boolean;
+  provider: string | null;
+  model: string | null;
+  ai_records: number;
+  /** AI 없이 분석돼, AI 가 켜지면 다시 분석할 결과 수 */
+  rules_only_waiting: number;
+}

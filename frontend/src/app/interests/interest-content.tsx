@@ -105,8 +105,19 @@ export function InterestContent({
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl font-bold text-ds-strong">관심사·콘텐츠</h1>
           <p className="text-xs text-ds-muted">
-            Q-01 관심사 추출 결과와 발행 글 매칭 · 발송일 이전에 발행된 글만 추천
+            관심사 추출 결과와 발행 글 매칭 · 발송일 이전에 발행된 글만 추천
           </p>
+          {data.ai && (
+            <p
+              role="note"
+              aria-label="AI 분석 상태"
+              className={`mt-1 w-fit rounded-full px-2.5 py-1 text-xs font-medium ${data.ai.enabled ? "bg-ds-brand-50 text-ds-brand-600" : "bg-ds-warn-50 text-ds-warn-600"}`}
+            >
+              {data.ai.enabled
+                ? `AI 분석 켜짐 (${data.ai.model}) · AI가 판단한 결과 ${data.ai.ai_records}건`
+                : `AI 꺼짐 · 규칙만으로 판단합니다${data.ai.rules_only_waiting ? ` (AI 확인이 필요한 결과 ${data.ai.rules_only_waiting}건)` : ""}`}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <button

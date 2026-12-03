@@ -663,3 +663,29 @@ def test_analyze_only_when_needed(client):
     assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["ops"]).json() == {"analyzed": 1}
     assert client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).status_code == 200
     assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["ops"]).json() == {"analyzed": 0}
+
+
+def test_rules_only_results_are_reanalyzed_when_ai_is_on(client, monkeypatch):
+    """AI 없이 분석돼 남은 결과는 AI 가 켜지면 다시 분석 대상이 되고, 꺼져 있으면 다시 시도하지 않는다."""
+    from types import SimpleNamespace
+
+    from app.db.orm import session_factory
+    from app.modules.content import service as content
+    from app.modules.content.models import InterestRecord
+    from app.modules.participants.b_view import ParticipantView
+    from sqlalchemy import select
+    client.post("/api/interests/run", headers=H["ops"])
+    client.post("/api/interest-profiles/run", headers=H["ops"])
+    with session_factory()() as db:
+        rec = db.scalar(select(InterestRecord).where(InterestRecord.edited_by.is_(None)).limit(1))
+        pid = str(rec.participant_id)
+        rec.review_reasons = ["사전 질문 분류 신뢰도 낮음 → 담당자 확인 (LLM 미사용)"]
+        db.commit()
+        src = ParticipantView(db.connection())
+        monkeypatch.setattr(content, "LLMClient", lambda *a, **k: SimpleNamespace(available=False))
+        assert pid not in content.needing_analysis(db, src, {pid})
+        monkeypatch.setattr(content, "LLMClient", lambda *a, **k: SimpleNamespace(available=True, provider="openai", model="m"))
+        assert pid in content.needing_analysis(db, src, {pid})
+        assert content.ai_status(db)["rules_only_waiting"] >= 1
+    assert client.get("/api/ai/status", headers=H["sales"]).status_code == 403
+    assert "enabled" in client.get("/api/ai/status", headers=H["ops"]).json()

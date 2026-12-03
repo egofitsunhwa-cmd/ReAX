@@ -350,14 +350,18 @@ def auto_analyze(engine, event_id: Optional[str] = None) -> None:
 # ---------------------------------------------------------------- 필요한 사람만 분석 (새 참가자·새 행사·새 설문)
 def needing_analysis(db: Session, src: ParticipantView, only: Optional[set] = None) -> set:
     """분석 결과가 없는 참여 기록이 있거나(새 참가자·새 행사 참석), 질문·설문·참석이 바뀌어 누적 프로필이 낡은 참가자.
-    LLM 실패로 이전 결과를 유지 중인 사람은 자동으로 다시 시도하지 않는다 (화면의 '업데이트'로 처리)."""
+    AI 가 켜져 있으면 AI 없이(또는 실패해) 규칙만으로 남은 결과도 다시 분석한다. AI 가 꺼져 있으면 그런 사람은 다시 시도하지 않는다."""
+    ai = LLMClient().available
     have = {(str(p), e) for p, e in db.execute(select(InterestRecord.participant_id, InterestRecord.event_id))}
     need = {r.participant_id for r in src.rows if (r.participant_id, r.event_id) not in have}
+    if ai:                                                     # AI 없이 분석된 행사 결과 (담당자가 고친 것은 제외)
+        for rec in db.scalars(select(InterestRecord).where(InterestRecord.edited_by.is_(None))):
+            if any("LLM 미사용" in x for x in (rec.review_reasons or [])):
+                need.add(str(rec.participant_id))
     for item in pending_profiles(db, src):
-        if item["reason"] == "llm_failed":
-            continue
         row = db.get(InterestProfileRecord, item["participant_id"])
-        if row and any("재분석 필요" in x for x in (row.profile or {}).get("review_reasons", [])):
+        stuck = item["reason"] == "llm_failed" or bool(row and any("재분석 필요" in x for x in (row.profile or {}).get("review_reasons", [])))
+        if stuck and not ai:
             continue
         need.add(item["participant_id"])
     return need if only is None else need & only
@@ -371,6 +375,15 @@ def analyze_needed(db: Session, src: ParticipantView, only: Optional[set] = None
         for pid in sorted(need):
             run_profiles(db, src, participant_id=pid)
     return {"analyzed": len(need)}
+
+
+def ai_status(db: Session) -> dict:
+    """AI(LLM)가 켜져 있는지와, AI 없이 분석돼 남아 있는 결과 수."""
+    llm = LLMClient()
+    stale = sum(1 for r in db.scalars(select(InterestRecord)) if any("LLM 미사용" in x for x in (r.review_reasons or [])))
+    ai_used = sum(1 for r in db.scalars(select(InterestRecord.engine)) if r in ("rules+llm",))
+    return {"enabled": llm.available, "provider": llm.provider if llm.available else None,
+            "model": llm.model if llm.available else None, "ai_records": ai_used, "rules_only_waiting": stale}
 
 
 def startup_analyze(engine) -> None:

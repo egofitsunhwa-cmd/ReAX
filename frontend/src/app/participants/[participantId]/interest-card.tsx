@@ -106,6 +106,7 @@ export function InterestCard({
     <section aria-label="관심사 추출" className="flex min-w-0 flex-1 flex-col gap-3.5 rounded-xl border border-ds-line bg-ds-surface p-5">
       <div className="flex items-center gap-2">
         <h2 className="min-w-0 flex-1 text-base font-bold text-ds-strong">관심사 추출</h2>
+        {records.length > 0 && <Badge tone={records.some((r) => r.engine === "rules+llm") ? "info" : "neutral"}>{records.some((r) => r.engine === "rules+llm") ? "AI 판단" : "규칙 판단"}</Badge>}
         {canEdit && target && !editing && (
           <button type="button" className={button.text} onClick={() => setEditing(true)}>
             수정

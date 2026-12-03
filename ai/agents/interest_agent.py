@@ -180,7 +180,7 @@ class InterestAgent:
                 if low_q:
                     review.append("사전 질문 분류 신뢰도 낮음 → 담당자 확인" + ("" if self.llm and self.llm.available else " (LLM 미사용)"))
                 if gray:
-                    review.append("추천 글이 질문에 답하는지 확인 필요")
+                    review.append("추천 글이 질문에 답하는지 확인 필요" + ("" if self.llm and self.llm.available else " (LLM 미사용)"))
 
         # 2-b) 직함 사전에 없는 새 직함: 질문 없이 직함만 보내 대상 독자를 제안받는다
         if unknown_title:
