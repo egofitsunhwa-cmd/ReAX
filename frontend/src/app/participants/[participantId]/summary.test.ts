@@ -55,11 +55,23 @@ describe("buildSummary", () => {
     expect(attention).toEqual(expect.arrayContaining(["q-E01", "repeat", "rv-질문 근거가 부족해 확인 필요"]));
   });
 
-  it("답이 없는 질문 줄에는 답변 작성 화면으로 가는 링크가 붙고, 답이 있으면 붙지 않는다", () => {
-    const q = (lines: ReturnType<typeof buildSummary>) => lines.find((l) => l.key === "q-E01");
-    expect(q(buildSummary(person, profile, history))?.action).toEqual({ label: "답변 작성하기", href: "/interests" });
+  it("질문 줄은 그 행사의 메일 초안 상태를 따르고, 처리할 초안으로 바로 간다", () => {
+    const line = (h: ContactHistory) => buildSummary(person, profile, h).find((l) => l.key === "q-E01");
+    const withMail = (over: object) => ({ ...history, mails: [{ draft_id: 81, kind: "custom", event_id: "E01", sent_at: null, status: "needs_answer", ...over }] }) as unknown as ContactHistory;
+    expect(line(withMail({}))?.action).toEqual({ label: "답변 작성하기", href: "/drafts?tab=custom&draft=81&event=E01" });
+    expect(line(withMail({ status: "ready" }))).toMatchObject({ attention: false, action: { label: "메일 초안 보기" } });
+    expect(line(withMail({ status: "excluded" }))?.text).toContain("발송 대상에서 제외됨");
     const answered = { ...history, questions: [{ ...history.questions[0], answer: "확인한 기준을 정리해 드립니다." }] } as ContactHistory;
-    expect(q(buildSummary(person, profile, answered))?.action).toBeUndefined();
+    expect(line(answered)?.action).toBeUndefined();
+  });
+
+  it("행사 코드 대신 행사 이름을 쓰고, 답이 필요한 질문 안내를 두 번 적지 않는다", () => {
+    const p2 = { ...person, participations: [{ ...person.participations[0], event_id: "E01", event_name: "세미나 B" }] } as ParticipantDetail;
+    const prof = { ...profile, review_reasons: ["담당자 답변이 필요한 질문 1건 (E01)", "설문과 질문이 다름 (E01)"] } as InterestProfile;
+    const lines = buildSummary(p2, prof, history);
+    expect(lines.find((l) => l.key === "q-E01")?.source).toBe("세미나 B 사전 질문");
+    const reviews = lines.filter((l) => l.label === "확인 필요").map((l) => l.text);
+    expect(reviews).toEqual(["설문과 질문이 다름 (세미나 B)"]);
   });
 
   it("질문·설문이 없어 누적 프로필이 없으면 직함·행사로 추정한 관심사를 보여 준다", () => {

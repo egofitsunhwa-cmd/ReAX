@@ -102,9 +102,10 @@ def test_login_closed_without_secret(client, users, monkeypatch):
 
 def test_password_hash_is_salted_and_not_plain():
     from app.security.auth import hash_password, verify_password
-    a, b = hash_password("pw", iterations=1000), hash_password("pw", iterations=1000)
-    assert a != b and "pw" not in a and verify_password("pw", a) and not verify_password("pw2", a)
-    assert not verify_password("pw", "garbage")
+    pw = "plain-password!"          # 짧은 값은 무작위 해시 문자열에 우연히 들어갈 수 있다
+    a, b = hash_password(pw, iterations=1000), hash_password(pw, iterations=1000)
+    assert a != b and pw not in a and verify_password(pw, a) and not verify_password(pw + "2", a)
+    assert not verify_password(pw, "garbage")
 
 
 def test_session_token_works_for_merge_manager_and_note_author(client, users):

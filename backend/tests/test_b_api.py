@@ -643,3 +643,97 @@ def test_merge_with_mail_and_interest_data_moves_everything(client, monkeypatch)
             assert db.execute(text(f"select count(*) from {t} where participant_id=:p"), {"p": gone}).scalar() == 0, t
         assert db.execute(text("select count(*) from drafts where participant_id=:p"), {"p": keeper}).scalar() == before["drafts"]
         assert db.execute(text("select count(*) from interest_records where participant_id=:p"), {"p": keeper}).scalar() == before["interest_records"]
+
+
+def test_analyze_only_when_needed(client):
+    """참가자 상세: 분석이 없는 사람만 분석하고, 이미 최신이면 아무것도 하지 않는다."""
+    from app.db.orm import session_factory
+    from sqlalchemy import text
+    client.post("/api/interests/run", headers=H["ops"])
+    client.post("/api/interest-profiles/run", headers=H["ops"])
+    with session_factory()() as db:
+        pid = str(db.execute(text("select participant_id from interest_profiles limit 1")).scalar())
+    assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["sales"]).status_code == 403
+    assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["ops"]).json() == {"analyzed": 0}
+    with session_factory()() as db:                                  # 새 참가자처럼 결과가 없는 상태
+        db.execute(text("delete from interest_edits where record_id in (select id from interest_records where participant_id=:p)"), {"p": pid})
+        db.execute(text("delete from interest_records where participant_id=:p"), {"p": pid})
+        db.execute(text("delete from interest_profiles where participant_id=:p"), {"p": pid})
+        db.commit()
+    assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["ops"]).json() == {"analyzed": 1}
+    assert client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).status_code == 200
+    assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["ops"]).json() == {"analyzed": 0}
+
+
+def test_rules_only_results_are_reanalyzed_when_ai_is_on(client, monkeypatch):
+    """AI 없이 분석돼 남은 결과는 AI 가 켜지면 다시 분석 대상이 되고, 꺼져 있으면 다시 시도하지 않는다."""
+    from types import SimpleNamespace
+
+    from app.db.orm import session_factory
+    from app.modules.content import service as content
+    from app.modules.content.models import InterestRecord
+    from app.modules.participants.b_view import ParticipantView
+    from sqlalchemy import select
+    client.post("/api/interests/run", headers=H["ops"])
+    client.post("/api/interest-profiles/run", headers=H["ops"])
+    with session_factory()() as db:
+        rec = db.scalar(select(InterestRecord).where(InterestRecord.edited_by.is_(None)).limit(1))
+        pid = str(rec.participant_id)
+        rec.review_reasons = ["사전 질문 분류 신뢰도 낮음 → 담당자 확인 (LLM 미사용)"]
+        db.commit()
+        src = ParticipantView(db.connection())
+        monkeypatch.setattr(content, "LLMClient", lambda *a, **k: SimpleNamespace(available=False))
+        assert pid not in content.needing_analysis(db, src, {pid})
+        monkeypatch.setattr(content, "LLMClient", lambda *a, **k: SimpleNamespace(available=True, provider="openai", model="m"))
+        assert pid in content.needing_analysis(db, src, {pid})
+        assert content.ai_status(db)["rules_only_waiting"] >= 1
+    assert client.get("/api/ai/status", headers=H["sales"]).status_code == 403
+    assert "enabled" in client.get("/api/ai/status", headers=H["ops"]).json()
+
+
+def test_saved_ai_answers_give_same_result_without_key(client, monkeypatch, tmp_path):
+    """저장소에 둔 AI 답을 불러오면 키 없이도 AI 판단 결과가 나오고, 같은 답을 두 번 넣지 않는다."""
+    import json as _json
+
+    from sqlalchemy import delete, select
+
+    from app.db.orm import session_factory
+    from app.modules.content import service as content
+    from app.modules.content.models import InterestRecord, LLMAnalysisCache
+    from app.modules.participants.b_view import ParticipantView
+
+    class FakeAI:
+        model, available, calls = "gpt-4.1-mini", True, 0
+
+        def call_tool(self, *a, **k):
+            FakeAI.calls += 1
+            return {"topics": [{"topic": "개발자 채용 평가", "confidence": 0.9}], "needs_human_answer": True, "reason": "시험"}
+
+    class NoKey(FakeAI):
+        model, available = "", False
+
+        def call_tool(self, *a, **k):
+            raise AssertionError("키가 없으면 AI 를 부르지 않는다")
+
+    def snapshot(db):
+        return {(str(r.participant_id), r.event_id): (r.primary_topic, r.engine) for r in db.scalars(select(InterestRecord))}
+
+    with session_factory()() as db:
+        src = ParticipantView(db.connection())
+        db.execute(delete(LLMAnalysisCache))
+        monkeypatch.setattr(content, "LLMClient", lambda *a, **k: FakeAI())
+        content.run_interests(db, src)
+        with_ai = snapshot(db)
+        assert any(v[1] == "rules+llm" for v in with_ai.values())
+        saved = {r.key: r.result for r in db.scalars(select(LLMAnalysisCache))}
+        path = tmp_path / "llm_cache.json"
+        path.write_text(_json.dumps({"model": "gpt-4.1-mini", "entries": saved}, ensure_ascii=False), encoding="utf-8")
+        db.execute(delete(LLMAnalysisCache))
+        db.commit()
+        monkeypatch.setenv("REAX_LLM_REPLAY", "1")
+        assert content.load_llm_cache(db, path) == len(saved)
+        assert content.load_llm_cache(db, path) == 0
+        db.commit()
+        monkeypatch.setattr(content, "LLMClient", lambda *a, **k: NoKey())
+        content.run_interests(db, src)
+        assert snapshot(db) == with_ai

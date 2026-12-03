@@ -3,6 +3,7 @@
 실행:  cd backend && DATABASE_URL=... uvicorn app.main:app --reload
 문서:  http://localhost:8000/docs
 """
+import asyncio
 import os
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -29,7 +30,7 @@ from app.modules.consent.recheck import auto_recheck
 from app.modules.consent.install import install as install_consent_policy
 from app.modules.consent.router import recheck_router as consent_recheck_router, router as consent_router
 from app.modules.content.router import router as content_router
-from app.modules.content.service import auto_analyze, stored_interest_profile
+from app.modules.content.service import auto_analyze, startup_analyze, stored_interest_profile
 from app.modules.interactions.records import (
     FieldNoteParticipantNotFound,
     add_field_note,
@@ -104,11 +105,13 @@ async def lifespan(app: FastAPI):
     install_consent_policy()                       # 내 영역(수신 동의 판단)을 김선화 코드 자리에 갈아 끼움. REAX_CONSENT_POLICY=legacy 면 건너뜀
     auto_send_task = start_auto_send(engine)      # 감사 메일 예약 자동 발송 (승인된 초안만, REAX_AUTO_SEND=0 으로 끔)
     alert_task = start_approval_alerts(engine)    # C: 승인 지연 알림 점검 (FR-125, REAX_APPROVAL_ALERTS=0 으로 끔)
+    catch_up = asyncio.get_running_loop().run_in_executor(None, startup_analyze, engine)   # 빠진 관심사 분석 채우기 (REAX_STARTUP_ANALYZE=0 으로 끔)
     try:
         yield
     finally:
         if auto_send_task:
             auto_send_task.cancel()
+        await catch_up
         if alert_task:
             alert_task.cancel()
         engine.dispose()

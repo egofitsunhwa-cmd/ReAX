@@ -65,6 +65,12 @@ def _rec(r) -> dict:
             "new_topic_suggestion": r.new_topic_suggestion, "edited_by": r.edited_by}
 
 
+@router.get("/ai/status")
+def ai_status(db: Session = Depends(get_db), _: Actor = Depends(require("head", "ops"))):
+    """AI 분석이 켜져 있는지 (꺼져 있으면 규칙만으로 판단한다)."""
+    return service.ai_status(db)
+
+
 @router.post("/interests/run")
 def run(event_id: Optional[str] = None, send_date: Optional[date] = None, db: Session = Depends(get_db),
         src: ParticipantView = Depends(VIEW), _: Actor = Depends(require("head", "ops"))):
@@ -142,6 +148,13 @@ def pending_profiles(db: Session = Depends(get_db), src: ParticipantView = Depen
                      _: Actor = Depends(require("head", "ops"))):
     """분석이 필요한데 아직 안 된 참가자 (no_profile / stale / llm_failed). 자동 분석이 실패해도 여기에 남는다."""
     return service.pending_profiles(db, src)
+
+
+@router.post("/interest-profiles/{participant_id}/ensure")
+def ensure_profile(participant_id: str, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                   _: Actor = Depends(require("head", "ops"))):
+    """참가자 상세를 열 때: 분석이 없거나 새 행사·설문으로 낡은 경우에만 그 사람을 분석한다 (이미 최신이면 아무것도 안 함)."""
+    return service.analyze_needed(db, src, only={participant_id})
 
 
 @router.get("/interest-profiles/{participant_id}")

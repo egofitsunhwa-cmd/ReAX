@@ -24,9 +24,11 @@ export type ProfileBundle = {
   topics: string[];
 };
 
-export async function loadProfileBundle(participantId: string): Promise<ProfileBundle> {
+export async function loadProfileBundle(participantId: string, canAnalyze = true): Promise<ProfileBundle> {
+  // 새 참가자이거나 새 행사·설문이 들어와 낡은 경우에만 서버가 그 사람을 분석합니다 (이미 최신이면 아무것도 하지 않음).
+  if (canAnalyze) await bFetch(`/api/interest-profiles/${participantId}/ensure`, { method: "POST" }).catch(() => null);
   const [profile, history, all] = await Promise.all([
-    part(() => bFetch<InterestProfile>(`/api/interest-profiles/${participantId}`), "아직 관심사 분석 전입니다. 관심사·콘텐츠 화면에서 분석을 실행해 주세요."),
+    part(() => bFetch<InterestProfile>(`/api/interest-profiles/${participantId}`), "분석할 수 있는 정보가 아직 없습니다."),
     part(() => bFetch<ContactHistory>(`/api/participants/${participantId}/contact-history`), "연락 이력을 찾을 수 없습니다."),
     bFetch<InterestRecord[]>("/api/interests").catch(() => [] as InterestRecord[]),
   ]);

@@ -34,14 +34,24 @@ export function SalesHandoffs({
   data,
   role,
   initialHandOver = null,
+  focus = null,
 }: {
   data: SalesData;
   role: Role;
   /** 참가자 상세의 '영업 인계' 버튼으로 들어오면 넘기기 창을 바로 연다 */
   initialHandOver?: Lead | null;
+  /** 참가자 상세에서 넘어온 사람: 그 사람의 건만 보여 준다 */
+  focus?: { participantId: string; name: string } | null;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("handoffs");
+  const [focused, setFocused] = useState(focus);
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<Tab>(() =>
+    focus && !data.handoffs.some((h) => h.participant_id === focus.participantId) &&
+    data.candidates.some((c) => c.participant_id === focus.participantId)
+      ? "candidates"
+      : "handoffs",
+  );
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [handOverTarget, setHandOverTarget] = useState<Lead | null>(role !== "sales" ? initialHandOver : null);
@@ -67,12 +77,19 @@ export function SalesHandoffs({
       else setMessage({ ok: false, text: r.message });
     });
 
-  const hs = data.handoffs;
+  const word = query.trim().toLowerCase();
+  const match = (x: { participant_id: string; name: string | null; company?: string | null }) =>
+    (!focused || x.participant_id === focused.participantId) &&
+    (!word || `${x.name ?? ""} ${x.company ?? ""}`.toLowerCase().includes(word));
+  const hs = data.handoffs.filter(match);
+  const candidates = data.candidates.filter(match);
+  const missing = data.missing?.filter(match) ?? null;
+  const followUps = data.followUps.filter(match);
   const tabs: { key: Tab; label: string; n: number }[] = [
     { key: "handoffs", label: "인계 목록", n: hs.length },
-    { key: "candidates", label: "영업 후보", n: data.candidates.length },
-    { key: "followups", label: "다시 연락할 날", n: data.followUps.length },
-    ...(data.missing ? [{ key: "missing" as const, label: "인계 누락", n: data.missing.length }] : []),
+    { key: "candidates", label: "영업 후보", n: candidates.length },
+    { key: "followups", label: "다시 연락할 날", n: followUps.length },
+    ...(missing ? [{ key: "missing" as const, label: "인계 누락", n: missing.length }] : []),
   ];
 
   return (
@@ -104,6 +121,24 @@ export function SalesHandoffs({
         </p>
       )}
 
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          aria-label="영업 인계 검색"
+          placeholder="이름, 회사 검색"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="h-9 w-80 rounded-full border border-ds-line bg-ds-surface px-3.5 text-[13px] shadow-sm placeholder:text-ds-muted focus:border-ds-brand-500 focus:outline-none"
+        />
+        {focused && (
+          <p role="status" className="flex items-center gap-2 rounded-full bg-ds-brand-50 px-3 py-1.5 text-xs font-medium text-ds-brand-600">
+            {focused.name} ({focused.participantId.slice(0, 6)}) 님만 보는 중
+            {data.handoffs.some((h) => h.participant_id === focused.participantId) ? " · 이미 영업팀에 넘어간 건이 있습니다" : ""}
+            <button type="button" className="underline" onClick={() => setFocused(null)}>전체 보기</button>
+          </p>
+        )}
+      </div>
+
       <section className="flex flex-col rounded-xl border border-ds-line bg-ds-surface">
         <div role="tablist" aria-label="영업 인계 보기" className="flex gap-1 border-b border-ds-line px-4 pt-3">
           {tabs.map((t) => (
@@ -124,7 +159,7 @@ export function SalesHandoffs({
         )}
         {tab === "candidates" && (
           <LeadTable
-            rows={data.candidates}
+            rows={candidates}
             empty="영업 후보가 없습니다."
             action={(l) =>
               team ? (
@@ -145,11 +180,11 @@ export function SalesHandoffs({
           />
         )}
         {tab === "followups" && (
-          <HandoffTable rows={data.followUps} team={team} busy={pending} onRequest={setRequestTarget} onHistory={openDetail} followUp />
+          <HandoffTable rows={followUps} team={team} busy={pending} onRequest={setRequestTarget} onHistory={openDetail} followUp />
         )}
-        {tab === "missing" && data.missing && (
+        {tab === "missing" && missing && (
           <LeadTable
-            rows={data.missing}
+            rows={missing ?? []}
             empty="인계 누락이 없습니다. 바로 인계 조건에 맞는 사람은 모두 넘어갔습니다."
             action={(l) => (
               <button type="button" className={button.secondary} disabled={pending} onClick={() => setHandOverTarget(l)}>

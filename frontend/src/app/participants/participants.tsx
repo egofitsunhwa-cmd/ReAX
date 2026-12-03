@@ -191,7 +191,7 @@ export function Participants({
           onChange={(e) => update({ query: e.target.value }, 250)}
           placeholder="이름, 회사, 직함, 이메일 검색"
           aria-label="참가자 검색"
-          className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
+          className="h-9 w-80 rounded-full border border-ds-line bg-ds-surface px-3.5 text-[13px] shadow-sm placeholder:text-ds-muted focus:border-ds-brand-500 focus:outline-none"
         />
         <Filter
           label="행사"

@@ -269,4 +269,21 @@ describe("메일 초안 화면", () => {
     await user.click(await screen.findByRole("button", { name: "문안 일괄 승인" }));
     expect(actions.approveBatch).toHaveBeenCalledWith({ kind: "newsletter", issueDate: "2026-11-02" });
   });
+
+  it("답변이 필요한 초안은 답할 부분을 따로 강조해 보여 주고, 저장하면 그 문단만 답변으로 바뀐다", async () => {
+    const user = userEvent.setup();
+    const body = "{{호칭}}, 안녕하십니까.\n\n남겨 주신 질문\n“평가 문항을 만들 수 있나요?”\n\n[담당자 답변 필요] 확인된 근거가 없어 담당자가 이 자리에 답변을 작성해야 합니다.\n\n더 궁금하신 점은 이 메일에 답장해 주세요.";
+    actions.saveDraft.mockResolvedValue(ok(draft(41)));
+    render(<MailDrafts data={{ ...DATA, custom: [draft(41, { kind: "custom", participant_id: "p1aaaaaa", status: "needs_answer", body })] }} canEdit isHead={false} focus={{ tab: "custom", draftId: "41" }} />);
+    const panel = screen.getByRole("region", { name: "담당자 답변" });
+    expect(panel).toHaveTextContent("질문 “평가 문항을 만들 수 있나요?”");
+    const save = within(panel).getByRole("button", { name: "답변 넣고 저장" });
+    expect(save).toBeDisabled();
+    await user.type(within(panel).getByLabelText("답변 입력"), "문항을 따로 구성해 드릴 수 있습니다.");
+    await user.click(save);
+    const [id, , next] = actions.saveDraft.mock.calls.at(-1) as [number, string, string];
+    expect(id).toBe(41);
+    expect(next).toContain("“평가 문항을 만들 수 있나요?”\n\n문항을 따로 구성해 드릴 수 있습니다.\n\n더 궁금하신 점은");
+    expect(next).not.toContain("[담당자 답변 필요]");
+  });
 });

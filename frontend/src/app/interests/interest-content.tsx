@@ -105,8 +105,21 @@ export function InterestContent({
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl font-bold text-ds-strong">관심사·콘텐츠</h1>
           <p className="text-xs text-ds-muted">
-            Q-01 관심사 추출 결과와 발행 글 매칭 · 발송일 이전에 발행된 글만 추천
+            관심사 추출 결과와 발행 글 매칭 · 발송일 이전에 발행된 글만 추천
           </p>
+          {data.ai && (
+            <p
+              role="note"
+              aria-label="AI 분석 상태"
+              className={`mt-1 w-fit rounded-full px-2.5 py-1 text-xs font-medium ${data.ai.enabled || data.ai.saved_answers ? "bg-ds-brand-50 text-ds-brand-600" : "bg-ds-warn-50 text-ds-warn-600"}`}
+            >
+              {data.ai.enabled
+                ? `AI 분석 켜짐 (${data.ai.model}) · AI가 판단한 결과 ${data.ai.ai_records}건`
+                : data.ai.saved_answers
+                  ? `저장된 AI 결과 사용 중 · AI가 판단한 결과 ${data.ai.ai_records}건 (새 질문은 규칙으로 판단${data.ai.rules_only_waiting ? `, AI 확인이 필요한 결과 ${data.ai.rules_only_waiting}건` : ""})`
+                  : `AI 꺼짐 · 규칙만으로 판단합니다${data.ai.rules_only_waiting ? ` (AI 확인이 필요한 결과 ${data.ai.rules_only_waiting}건)` : ""}`}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -135,14 +148,18 @@ export function InterestContent({
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            className={button.primary}
-            onClick={() => void rerun()}
-            disabled={!canEdit || running || !eventId}
-          >
-            {running ? "분석 중…" : "분석 다시 실행"}
-          </button>
+          {data.pending.length > 0 ? (
+            <button
+              type="button"
+              className={button.primary}
+              onClick={() => void rerun()}
+              disabled={!canEdit || running || !eventId}
+            >
+              {running ? "분석 중…" : `분석 업데이트 (${data.pending.length}명)`}
+            </button>
+          ) : (
+            <span className="text-xs text-ds-muted">관심사 분석이 최신입니다</span>
+          )}
         </div>
       </div>
 
@@ -151,7 +168,7 @@ export function InterestContent({
           role="status"
           className="rounded-[10px] bg-ds-warn-50 px-3.5 py-2.5 text-[13px] font-medium text-ds-warn-600"
         >
-          분석이 필요한 참가자 {data.pending.length}명이 있습니다. “분석 다시 실행”으로 처리해 주세요.
+          새로 등록했거나 정보가 바뀐 참가자 {data.pending.length}명이 있습니다. “분석 업데이트”로 반영해 주세요.
         </div>
       )}
 
@@ -232,7 +249,7 @@ function TopicTable({
   if (!rows.length)
     return (
       <div className="rounded-xl border border-ds-line bg-ds-surface px-5 py-7 text-center text-[13px] text-ds-muted">
-        이 행사에는 아직 분석된 관심사가 없습니다. “분석 다시 실행”을 눌러 주세요.
+        이 행사에는 아직 분석된 관심사가 없습니다. 새 명단·설문을 올리면 자동으로 분석합니다.
       </div>
     );
   return (

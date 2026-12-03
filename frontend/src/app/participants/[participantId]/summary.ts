@@ -1,7 +1,7 @@
 // 참가자 요약(FR-183): 이미 저장된 사실만 모아 줄로 만듭니다. 새로운 내용을 지어내지 않고, 줄마다 출처를 붙입니다.
 import type { ContactHistory, InterestProfile, InterestRecord } from "@/lib/b/types";
 
-import type { ParticipantDetail } from "./detail";
+import { withEventNames, type ParticipantDetail } from "./detail";
 
 export type SummaryLine = {
   key: string;
@@ -15,6 +15,25 @@ export type SummaryLine = {
   action?: { label: string; href: string };
 };
 
+export const ANSWER_REASON = /답변이 필요한 질문/;
+
+type Question = ContactHistory["questions"][number];
+
+function questionState(person: ParticipantDetail, history: ContactHistory, q: Question): Pick<SummaryLine, "text" | "attention" | "action"> {
+  const mails = history.mails.filter((m) => m.event_id === q.event_id && (m.kind === "custom" || m.kind === "answer"));
+  const mail = mails.find((m) => m.status !== "excluded") ?? mails[0];
+  const tab = mail?.kind ?? (person.current_consent === "opted_in" ? "custom" : "answer");
+  const href = `/drafts?tab=${tab}${mail ? `&draft=${mail.draft_id}` : ""}&event=${q.event_id}`;
+  const quote = `“${q.question}” → `;
+  if (q.answer)
+    return { text: `${quote}답변 승인됨${q.answered_in_field_by ? ` · 현장에서 ${q.answered_in_field_by}이(가) 답함` : ""}`, attention: false };
+  if (mail?.sent_at) return { text: `${quote}답변 메일 발송됨(가상)`, attention: false };
+  if (mail?.status === "ready") return { text: `${quote}메일 초안에 답변이 준비됨`, attention: false, action: { label: "메일 초안 보기", href } };
+  if (mail?.status === "excluded")
+    return { text: `${quote}답변 필요 · 이 행사의 개별 메일은 발송 대상에서 제외됨`, attention: true, action: { label: "메일 초안 보기", href } };
+  return { text: `${quote}담당자 답변 필요`, attention: true, action: { label: mail ? "답변 작성하기" : "메일 초안으로", href } };
+}
+
 const ADOPTION: Record<string, string> = { yes: "예", considering: "검토 중", no: "아니오" };
 
 export function buildSummary(
@@ -25,6 +44,7 @@ export function buildSummary(
   records: InterestRecord[] = [],
 ): SummaryLine[] {
   const lines: SummaryLine[] = [];
+  const eventName = (id: string) => person.participations.find((p) => p.event_id === id)?.event_name ?? id;
   const attended = person.participations.filter((p) => p.attendance_status === "attended");
   lines.push({
     key: "events",
@@ -58,17 +78,9 @@ export function buildSummary(
     });
   }
 
+  // 질문마다 한 줄: 답변 상태는 그 행사의 개별 메일 초안(맞춤 연락·답변 메일)을 기준으로 하고, 처리할 초안으로 바로 갑니다.
   for (const q of history?.questions ?? []) {
-    lines.push({
-      key: `q-${q.event_id}`,
-      label: `질문 (${q.event_id})`,
-      text: `“${q.question}” → ${
-        q.answer ? `답변 승인됨${q.answered_in_field_by ? ` · 현장에서 ${q.answered_in_field_by}이(가) 답함` : ""}` : "담당자 답변 필요"
-      }`,
-      source: "사전 질문 · 답변 모음",
-      attention: !q.answer,
-      action: q.answer ? undefined : { label: "답변 작성하기", href: "/interests" },
-    });
+    lines.push({ key: `q-${q.event_id}`, label: "질문", source: `${eventName(q.event_id)} 사전 질문`, ...questionState(person, history!, q) });
   }
 
   if (profile) {
@@ -110,7 +122,9 @@ export function buildSummary(
     source: "현장 메모",
   });
 
+  // 답이 필요한 질문은 위의 질문 줄에서 보여 주므로 같은 내용을 다시 적지 않습니다.
   for (const reason of profile?.review_reasons ?? [])
-    lines.push({ key: `rv-${reason}`, label: "확인 필요", text: reason, source: "관심사 분석", attention: true });
+    if (!ANSWER_REASON.test(reason))
+      lines.push({ key: `rv-${reason}`, label: "확인 필요", text: withEventNames(reason, person), source: "관심사 분석", attention: true });
   return lines;
 }
