@@ -13,6 +13,7 @@ class EventDetail(BaseModel):
     event_id: str
     name: str
     event_type: str
+    event_format: Literal["오프라인", "온라인"] | None = None
     event_date: date
     ended_at: datetime | None
     materials_url: str | None
@@ -113,6 +114,7 @@ class LastContact(BaseModel):
 
 class ParticipantListItem(Attendee):
     company_name_normalized: str | None
+    company_size: str | None = None
     job_title: str | None
     updated_at: datetime
     current_consent: ConsentStatus | None
@@ -127,6 +129,10 @@ class UnlinkedSurvey(BaseModel):
     responded_at: datetime
     respondent_email: str | None
     link_issue: str | None
+
+
+class UnlinkedSurveyAnswers(UnlinkedSurvey):
+    raw_answers: dict[str, str | int | None]
 
 
 class RosterImportResult(BaseModel):
@@ -174,6 +180,8 @@ class ImportPreview(BaseModel):
     standardizations: list[Standardization]
     issues: list[ImportIssue]
     contact_checks: list[ImportContactCheck]
+    standardized_xlsx: str | None = None
+    link_review_count: int | None = None
 
 
 class ContactCheckItem(BaseModel):
@@ -185,6 +193,31 @@ class ContactCheckItem(BaseModel):
     source_type: Literal["file", "simulated_sheet"]
     link_issue: Literal["missing_email"]
     status: Literal["연락처 확인 필요"]
+
+
+class RosterContactCheckItem(BaseModel):
+    check_id: UUID
+    event_id: str
+    name: str
+    company: str | None
+    job_title: str | None
+    attendance_status: AttendanceStatus
+    consent_status: ConsentStatus
+
+
+class ManagedContactCheckItem(BaseModel):
+    response_id: UUID
+    event_id: str
+    respondent_email: str | None
+    contact_confirmed_at: datetime | None
+
+
+class ContactEmailUpdate(BaseModel):
+    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=254)]
+
+
+class FieldNoteUpdate(BaseModel):
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class FieldNoteCreate(BaseModel):

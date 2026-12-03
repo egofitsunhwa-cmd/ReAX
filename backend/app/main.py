@@ -5,13 +5,16 @@
 """
 import asyncio
 import os
+import re
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 from uuid import UUID
 
 import app.core.config  # noqa: F401  (ai 패키지 경로)
 from app.db.schema import events
+from app.ingestion.contact_import import import_contacts, preview_contacts
 from app.ingestion.event_roster import (
     RosterValidationError,
     load_roster,
@@ -35,7 +38,9 @@ from app.modules.interactions.records import (
     FieldNoteParticipantNotFound,
     add_field_note,
     recent_field_notes,
+    update_field_note,
 )
+from app.modules.participants.contact_checks import open_checks, resolve_check
 from app.modules.participants.merges import (
     InvalidMergeCandidate,
     MergeCandidateNotFound,
@@ -58,17 +63,23 @@ from app.modules.sales.router import router as sales_router
 from app.modules.topbar.router import router as topbar_router
 from app.security.bootstrap import bootstrap_dev_login
 from app.security.router import router as auth_router
+from app.security.roles import Actor, get_actor, require
 from app.modules.user_admin.router import router as users_router
 from app.workflows.alert_tick import start as start_approval_alerts
 from app.workflows.router import router as approvals_router
 from app.workflows.sending_router import router as sending_router
-from app.modules.surveys.queries import contact_check_queue, unlinked_responses
+from app.modules.surveys.queries import (
+    contact_check_queue, managed_contact_checks, unlinked_responses, update_contact_email,
+)
 from app.read_models import (
     Attendee,
     ContactCheckItem,
+    ContactEmailUpdate,
+    ManagedContactCheckItem,
     EventDetail,
     FieldNote,
     FieldNoteCreate,
+    FieldNoteUpdate,
     ImportPreview,
     MergeCandidate,
     ParticipantDetail,
@@ -77,8 +88,10 @@ from app.read_models import (
     ParticipantMergeResult,
     RecentFieldNote,
     RosterImportResult,
+    RosterContactCheckItem,
     SurveyImportResult,
     UnlinkedSurvey,
+    UnlinkedSurveyAnswers,
 )
 from app.security.field_note_author import get_field_note_author
 from app.security.merge_manager import require_merge_manager
@@ -86,11 +99,13 @@ from fastapi import (
     BackgroundTasks,
     Depends,
     FastAPI,
+    Form,
     HTTPException,
     Query,
     Request,
     UploadFile,
 )
+from pydantic import HttpUrl, StringConstraints
 from sqlalchemy import Connection, create_engine, select
 
 
@@ -148,6 +163,38 @@ def _xlsx_name(file: UploadFile, message: str) -> str:
 @app.get("/api/events", response_model=list[EventDetail])
 def read_events(conn: Database):
     return event_summaries(conn)
+
+
+@app.post("/api/events", response_model=EventDetail, status_code=201)
+def create_event(
+    conn: Database,
+    actor: Annotated[Actor, Depends(require("head", "ops"))],
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200), Form()],
+    event_date: Annotated[date, Form()],
+    event_type: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), Form()],
+    event_format: Annotated[Literal["오프라인", "온라인"], Form()],
+    participant_count: Annotated[int, Form(ge=0, le=2_147_483_647)],
+    materials_url: Annotated[HttpUrl | None, Form()] = None,
+    survey_url: Annotated[HttpUrl | None, Form()] = None,
+):
+    with conn.begin():
+        conn.exec_driver_sql("LOCK TABLE events IN SHARE ROW EXCLUSIVE MODE")
+        event_numbers = (
+            int(value[1:]) for value in conn.scalars(select(events.c.event_id))
+            if re.fullmatch(r"E[0-9]+", value)
+        )
+        event_id = f"E{max(event_numbers, default=0) + 1:02d}"
+        conn.execute(events.insert().values(
+            event_id=event_id,
+            name=name,
+            event_date=event_date,
+            event_type=event_type,
+            event_format=event_format,
+            reported_attendance_count=participant_count,
+            materials_url=str(materials_url) if materials_url else None,
+            survey_url=str(survey_url) if survey_url else None,
+        ))
+        return event_summary(conn, event_id)
 
 
 @app.get("/health")
@@ -222,6 +269,25 @@ def confirm_participant_merge(payload: ParticipantMergeRequest, request: Request
                 "representative_participant_id": str(exc.representative_id),
             },
         ) from exc
+
+
+@app.get("/api/participants/roster-contact-checks", response_model=list[RosterContactCheckItem])
+def read_roster_contact_checks(conn: Database, actor: Annotated[Actor, Depends(require("head", "ops"))]):
+    return open_checks(conn)
+
+
+@app.put("/api/participants/roster-contact-checks/{check_id}")
+def save_roster_contact_email(
+    check_id: UUID, body: ContactEmailUpdate, conn: Database,
+    actor: Annotated[Actor, Depends(require("head", "ops"))],
+):
+    try:
+        with conn.begin():
+            if not resolve_check(conn, check_id, body.email):
+                raise HTTPException(status_code=404, detail="확인할 명단 행을 찾을 수 없습니다.")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"updated": True}
 
 
 @app.get("/api/participants/{participant_id}", response_model=ParticipantDetail)
@@ -314,7 +380,7 @@ def upload_surveys(
         415: {"description": "Expected an XLSX file"},
     },
 )
-def validate_roster(event_id: str, file: UploadFile, request: Request):
+def validate_roster(event_id: str, file: UploadFile, request: Request, include_standardized: bool = False):
     filename = _xlsx_name(file, ".xlsx 명단 파일을 업로드해 주세요.")
     engine = request.app.state.db_engine
     with engine.connect() as conn:
@@ -324,7 +390,7 @@ def validate_roster(event_id: str, file: UploadFile, request: Request):
         ):
             raise HTTPException(status_code=404, detail="Event not found.")
     try:
-        return preview_roster(engine, event_id, file.file, source_name=filename)
+        return preview_roster(engine, event_id, file.file, source_name=filename, include_standardized=include_standardized)
     except RosterValidationError as exc:
         raise HTTPException(
             status_code=422, detail={"message": str(exc), "row": exc.row}
@@ -336,11 +402,11 @@ def validate_roster(event_id: str, file: UploadFile, request: Request):
     response_model=ImportPreview,
     responses={415: {"description": "Expected an XLSX file"}},
 )
-def validate_surveys(file: UploadFile, request: Request):
+def validate_surveys(file: UploadFile, request: Request, include_standardized: bool = False):
     filename = _xlsx_name(file, ".xlsx 설문 파일을 업로드해 주세요.")
     try:
         return preview_survey_workbook(
-            request.app.state.db_engine, file.file, source_name=filename
+            request.app.state.db_engine, file.file, source_name=filename, include_standardized=include_standardized
         )
     except SurveyValidationError as exc:
         raise HTTPException(
@@ -348,14 +414,70 @@ def validate_surveys(file: UploadFile, request: Request):
         ) from exc
 
 
+@app.post("/api/contacts/validate", response_model=ImportPreview)
+def validate_contacts(file: UploadFile, request: Request, actor: Annotated[Actor, Depends(require("head", "ops"))]):
+    filename = _xlsx_name(file, ".xlsx 연락 기록 파일을 업로드해 주세요.")
+    try:
+        return preview_contacts(request.app.state.db_engine, file.file, source_name=filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/contacts/import")
+def upload_contacts(file: UploadFile, request: Request, actor: Annotated[Actor, Depends(require("head", "ops"))]):
+    filename = _xlsx_name(file, ".xlsx 연락 기록 파일을 업로드해 주세요.")
+    try:
+        return import_contacts(request.app.state.db_engine, file.file, source_name=filename, report=ImportReport())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/surveys/unlinked/answers", response_model=list[UnlinkedSurveyAnswers])
+def read_unlinked_survey_answers(conn: Database, actor: Annotated[Actor, Depends(get_actor)]):
+    return unlinked_responses(conn, include_answers=True)
+
+
 @app.get("/api/surveys/contact-check", response_model=list[ContactCheckItem])
 def read_contact_check(conn: Database, event_id: str | None = None):
     return contact_check_queue(conn, event_id)
 
 
+@app.get("/api/surveys/contact-check/managed", response_model=list[ManagedContactCheckItem])
+def read_managed_contacts(conn: Database, actor: Annotated[Actor, Depends(require("head", "ops"))]):
+    return managed_contact_checks(conn)
+
+
+@app.put("/api/surveys/contact-check/{response_id}")
+def save_contact_email(
+    response_id: UUID,
+    body: ContactEmailUpdate,
+    conn: Database,
+    actor: Annotated[Actor, Depends(require("head", "ops"))],
+):
+    try:
+        with conn.begin():
+            if not update_contact_email(conn, response_id, body.email):
+                raise HTTPException(status_code=404, detail="수정할 연락처 확인 건을 찾을 수 없습니다.")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"updated": True}
+
+
 @app.get("/api/field-notes/recent", response_model=list[RecentFieldNote])
 def read_recent_field_notes(conn: Database, limit: Annotated[int, Query(ge=1, le=50)] = 5):
     return recent_field_notes(conn, limit)
+
+
+@app.put("/api/field-notes/{note_id}", response_model=FieldNote)
+def edit_field_note(
+    note_id: UUID, body: FieldNoteUpdate, conn: Database,
+    actor: Annotated[Actor, Depends(require("head", "ops"))],
+):
+    with conn.begin():
+        note = update_field_note(conn, note_id, body.message)
+        if note is None:
+            raise HTTPException(status_code=404, detail="수정할 현장 메모를 찾을 수 없습니다.")
+        return note
 
 
 @app.post(

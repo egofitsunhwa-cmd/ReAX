@@ -16,7 +16,7 @@ from app.db.schema import (
     survey_responses,
 )
 from app.ingestion.event_roster import cell_text, workbook_rows
-from app.ingestion.report import ImportReport
+from app.ingestion.report import ImportReport, standardized_workbook
 from app.modules.participants.merges import lock_participants
 from openpyxl.utils.exceptions import InvalidFileException
 from sqlalchemy import or_, select
@@ -53,13 +53,16 @@ class AnswerError(ValueError):
         self.kind = kind
 
 
-def preview_survey_workbook(engine, source, *, source_name):
+def preview_survey_workbook(engine, source, *, source_name, include_standardized=False):
     """저장하지 않고, 확정했을 때의 건수와 오류 행을 계산합니다."""
-    report = ImportReport(columns=SHEET_HEADERS)
+    report = ImportReport(columns=SHEET_HEADERS, standardized_rows=[] if include_standardized else None)
     counts = import_survey_workbook(
         engine, source, source_name=source_name, report=report, dry_run=True
     )
-    return report.summary(succeeded=counts["inserted"], unchanged=counts["duplicates"])
+    result = report.summary(succeeded=counts["inserted"], unchanged=counts["duplicates"])
+    if report.standardized_rows is not None:
+        result["standardized_xlsx"] = standardized_workbook(SHEET_HEADERS, report.standardized_rows, sheet_name="응답")
+    return result
 
 
 def import_survey_workbook(
@@ -148,6 +151,12 @@ def _import_responses(
                 continue
 
             if report is not None:
+                if report.standardized_rows is not None:
+                    report.standardized_rows.append((
+                        event_id, values["responded_at"].isoformat(),
+                        *(answers[key] for key in QUESTIONS[:5]),
+                        cell_text(answers["q6"]), cell_text(answers["q7"]), values["respondent_email"],
+                    ))
                 for key, column, rule in (
                     ("q6", SHEET_HEADERS[7], "도입 검토 표준화"),
                     ("q7", SHEET_HEADERS[8], "연락 희망 표준화"),
@@ -155,7 +164,7 @@ def _import_responses(
                     answer = cell_text(answers[key])
                     report.add_mapping(column, answer, answer or "미응답", rule)
 
-            participant_id, link_issue = _resolve_participant(
+            participant_id, link_issue = resolve_participant(
                 conn, event_id, values["respondent_email"]
             )
             needs_contact = (
@@ -238,7 +247,7 @@ def _normalize_response(raw_event, raw_timestamp, answers):
     }
 
 
-def _resolve_participant(conn, event_id, email):
+def resolve_participant(conn, event_id, email):
     if email is None:
         return None, "missing_email"
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):

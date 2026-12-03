@@ -7,6 +7,7 @@ export type EventDetail = {
   event_id: string;
   name: string;
   event_type: string;
+  event_format: "오프라인" | "온라인" | null;
   event_date: string;
   ended_at: string | null;
   materials_url: string | null;
@@ -34,12 +35,13 @@ export async function get<T>(path: string, token?: string): Promise<T> {
 export async function postFile<T>(
   path: string,
   file: File,
+  token?: string,
 ): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
   const body = new FormData();
   body.set("file", file, file.name);
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { method: "POST", body });
+    response = await fetch(`${API_URL}${path}`, { method: "POST", body, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
   } catch {
     return { ok: false, message: "백엔드 API 서버에 연결할 수 없습니다." };
   }
