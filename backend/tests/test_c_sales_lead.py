@@ -408,6 +408,10 @@ def test_sales_area_alerts_count_open_work_and_drop_when_done(client):
     assert _patch(client, h["id"], "sales", status="보류", note="예산 확정 뒤", follow_up_date="2026-10-01").status_code == 200
     assert _alert(client, "ops", "sales_request_waiting") == req0                       # 영업팀이 받으면 준다
     assert _alert(client, "sales", "follow_up_due") == due0 + 1                          # 기준일 2026-10-01
+    labels = {i["key"]: i["label"] for i in client.get("/api/notifications", headers=H["sales"]).json()["items"]}
+    assert labels["follow_up_due"] == "다시 연락 필요"                                   # 지원 님 결정 (12-03)
+    labels = {i["key"]: i["label"] for i in client.get("/api/notifications", headers=H["ops"]).json()["items"]}
+    assert labels.get("sales_request_waiting", "영업팀 요청") == "영업팀 요청"
     assert _patch(client, h["id"], "sales", status="연락 완료", note="통화함").status_code == 200
     assert _alert(client, "sales", "follow_up_due") == due0
     keys = {i["key"] for i in client.get("/api/notifications", headers=H["head"]).json()["items"]}
