@@ -24,6 +24,7 @@ def _h(h: SalesHandoff, detail: bool = False) -> dict:
     out = {"id": h.id, "participant_id": h.participant_id, "event_id": h.event_id, "lead_types": h.lead_types,
            "priority": h.priority, "due_date": h.due_date.isoformat() if h.due_date else None, "status": h.status,
            "overdue": bool(h.due_date and h.due_date < as_of() and h.status == "인계 대기"),
+           "overdue_days": (as_of() - h.due_date).days if h.due_date and h.due_date < as_of() and h.status == "인계 대기" else 0,  # C: 며칠 늦었는지 (김선화 확인 필요)
            "name": p.get("참가자", {}).get("이름"), "company": p.get("참가자", {}).get("회사"),
            "job_title": p.get("참가자", {}).get("직함"), "event_name": p.get("행사", {}).get("행사명"),
            "question": p.get("질문"), "interest": (p.get("관심사") or {}).get("대표"),

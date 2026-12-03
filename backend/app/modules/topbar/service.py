@@ -17,6 +17,7 @@ from app.modules.communications.models import AnswerEntry, Draft
 from app.modules.consent import answers, criteria
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales import service as sales
+from app.modules.sales import c_notifications as sales_alerts  # C: 영업 인계 영역 알림 (김선화 확인 필요)
 from app.modules.sales.models import SalesHandoff
 from app.modules.surveys.queries import contact_check_queue
 from app.workflows import approval
@@ -104,5 +105,7 @@ def notifications(db: Session, src: ParticipantView, role: str) -> dict:
         add("handoff_new", "아직 연락하지 않은 영업 인계", len(sales.list_handoffs(db, status="인계 대기")), "/sales")
         add("handoff_overdue", "기한이 지난 영업 인계", len(sales.list_handoffs(db, overdue_on=as_of())), "/sales", True)
         add("answer_assigned", "나에게 지정된 질문", len(answers.needed(db, src, role="sales")), "/answer-assignments")
+    for alert in sales_alerts.for_role(db, role, as_of()):   # C: 영업 인계 영역 알림 (김선화 확인 필요)
+        add(*alert)
     items.sort(key=lambda x: not x["urgent"])
     return {"role": role, "count": len(items), "items": items}
