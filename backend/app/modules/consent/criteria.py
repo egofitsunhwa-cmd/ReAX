@@ -89,7 +89,7 @@ def _int(item: Item, v: Any) -> int:
 
 def _list(v: Any) -> list:
     if not isinstance(v, list) or not v or not all(isinstance(x, str) and x.strip() for x in v):
-        raise CriteriaError("직함을 한 개 이상 적어 주세요")
+        raise CriteriaError("직함을 한 개 이상 적어 주십시오")
     out = list(dict.fromkeys(x.strip() for x in v))
     return out
 
@@ -160,7 +160,7 @@ def describe(db: Session) -> dict:
 # ---------------------------------------------------------------- 쓰기
 def _need_reason(reason: Optional[str]) -> str:
     if not reason or not reason.strip():
-        raise CriteriaError("바꾸는 이유를 적어 주세요")
+        raise CriteriaError("바꾸는 이유를 적어 주십시오")
     return reason.strip()
 
 

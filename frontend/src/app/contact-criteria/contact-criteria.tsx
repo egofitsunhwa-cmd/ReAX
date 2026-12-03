@@ -124,7 +124,7 @@ export function ContactCriteria({ data, role }: { data: CriteriaData; role: Role
       <p className="rounded-[10px] bg-ds-neutral px-3.5 py-2.5 text-[13px] text-ds-muted">
         {head
           ? "본부장만 바꿀 수 있습니다. 바꾼 뒤 새로 만드는 초안부터 적용되고, 이미 승인 요청·승인된 메일은 그대로이며 수신 동의는 보내기 직전에 다시 확인합니다."
-          : "운영 매니저는 볼 수 있고, 바꾸려면 값을 고친 뒤 변경 요청을 보내세요. 본부장에게 알림이 가고 본부장이 적용합니다."}
+          : "운영 매니저는 볼 수 있고, 바꾸려면 값을 고친 뒤 변경 요청을 보내면 됩니다. 본부장에게 알림이 가고 본부장이 적용합니다."}
       </p>
 
       {notice && (
