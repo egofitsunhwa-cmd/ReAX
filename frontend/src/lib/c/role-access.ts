@@ -13,7 +13,7 @@ export const SCREEN_ROLES: { label: string; path?: string; roles: Role[] }[] = [
   { label: "현장 메모", path: "/field-notes", roles: ["head", "ops"] }, // 영업팀은 현장 메모를 쓰지 않음 (v0.9 5.5)
   { label: "관심사·콘텐츠", path: "/interests", roles: ["head", "ops"] },
   { label: "메일 초안", path: "/drafts", roles: ["head", "ops"] }, // 승인 전 초안 본문은 영업팀에 안 보임 (5.4)
-  { label: "승인 큐", path: "/approvals", roles: ["head", "ops"] },
+  { label: "승인 현황", path: "/approvals", roles: ["head", "ops"] },
   { label: "발송 일정", path: "/schedule", roles: ["head", "ops"] },
   { label: "연락 기준", path: "/contact-criteria", roles: ["head", "ops"] },
   { label: "사용자·권한", path: "/users", roles: ["head", "ops"] }, // 4.1 사용자·권한은 매니저·본부장

@@ -21,7 +21,7 @@ export function MailPolicy({ kind }: { kind: DraftKind }) {
         ))}
       </dl>
       <p className="mt-1.5 text-xs text-ds-muted">
-        본부장이 승인을 맡긴 기간에는 운영 매니저가 승인 큐에서 대신 승인합니다. 기한이 지나도 자동 승인하지 않습니다.
+        본부장이 승인을 맡긴 기간에는 운영 매니저가 승인 현황에서 대신 승인합니다. 기한이 지나도 자동 승인하지 않습니다.
       </p>
     </section>
   );

@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { ApprovalQueue } from "./approval-queue";
 import { loadQueue } from "./data";
 
-export const metadata: Metadata = { title: "승인 큐" };
+export const metadata: Metadata = { title: "승인 현황" };
 
 export default function ApprovalsPage() {
   return (
@@ -37,7 +37,7 @@ async function LoadedScreen() {
 
 function Screen({ children }: { children?: React.ReactNode }) {
   return (
-    <AppShell current="승인 큐" breadcrumb="후속 연락 / 승인 큐" eventCount={null}>
+    <AppShell current="승인 현황" breadcrumb="후속 연락 / 승인 현황" eventCount={null}>
       {children}
     </AppShell>
   );

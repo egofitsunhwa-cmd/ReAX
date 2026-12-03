@@ -134,7 +134,7 @@ export function ApprovalQueue({ data }: { data: QueueData }) {
     <>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[22px] font-bold text-ds-strong">승인 큐</h1>
+          <h1 className="text-[22px] font-bold text-ds-strong">승인 현황</h1>
           <p className="text-sm text-ds-muted">승인 요청된 메일을 확인하고 승인하거나 반려해요. 승인하면 발송 대기가 돼요.</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -167,7 +167,7 @@ export function ApprovalQueue({ data }: { data: QueueData }) {
         </div>
       ) : (
         <p className="rounded-[10px] bg-ds-neutral px-3.5 py-3 text-sm text-ds-muted">
-          승인은 본부장이 해요. 지금은 승인 큐를 <b>볼 수만</b> 있어요.
+          승인은 본부장이 해요. 지금은 승인 현황을 <b>볼 수만</b> 있어요.
         </p>
       ))}
       {/* 승인 맡기기 설정 (FR-115·116) — 본부장만 */}
