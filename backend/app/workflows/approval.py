@@ -33,6 +33,9 @@ from app.modules.communications import thank_you
 from app.modules.communications.models import Draft
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import SalesHandoff
+from app.workflows.screen_text import clean, clean_all
+from app.security.models import UserAccount
+from app.security.roles import ROLE_LABEL
 from app.workflows.models import (APPROVED, PENDING, REJECTED, STAGE_LABEL, ApprovalDelegation, ApprovalLog,
                                   ApprovalRequest)
 
@@ -80,7 +83,7 @@ def _is_hold_text(r: str) -> bool:
 def current_reasons(db: Session, d: Draft, req: "ApprovalRequest", kind: str, hold: Optional[bool] = None) -> list[str]:
     """한 통씩 확인할 이유를 지금 기준으로: 요청 때 저장한 이유에서 영업 보류 문구는 빼고,
     지금도 그 행사로 영업팀에 넘어가 있으면 HOLD_REASON 을 붙인다 (인계가 바뀌거나 문구가 바뀌어도 맞게)."""
-    reasons = [r for r in (req.individual_reasons or []) if not _is_hold_text(r)]
+    reasons = [r for r in clean_all(req.individual_reasons) if not _is_hold_text(r)]
     if sales_hold(db, d, kind) if hold is None else hold:
         reasons.append(HOLD_REASON)
     return reasons
@@ -114,10 +117,10 @@ def request_one(db: Session, src: ParticipantView, d: Draft, actor: str, role: s
         return RequestResult(d.id, False, "이미 발송 처리된 메일입니다")
     if d.status != "ready":
         return RequestResult(d.id, False, f"'{STATUS_LABEL.get(d.status, d.status)}' 상태라 승인을 요청할 수 없습니다",
-                             list(d.reasons or []))
+                             clean_all(d.reasons))
     req = db.get(ApprovalRequest, d.id)
     if req and req.stage == REJECTED and req.draft_version == d.version:
-        return RequestResult(d.id, False, "반려된 메일입니다. 문안을 고친 뒤 다시 요청해 주세요 (FR-118)",
+        return RequestResult(d.id, False, "반려된 메일입니다. 문안을 고친 뒤 다시 요청해 주십시오",
                              [req.note] if req.note else [])
     if req and not is_stale(req, d) and req.stage == PENDING:
         return RequestResult(d.id, False, "이미 승인 대기 중입니다")
@@ -227,19 +230,30 @@ def queue(db: Session, src: ParticipantView, kind: Optional[str] = None, event_i
     }
 
 
+def _names(db: Session) -> dict[str, str]:
+    """로그인 아이디 → 화면에 보일 이름. 계정에 없는 아이디(예: 예전 web.head)는 역할 이름으로 보인다."""
+    return {u.login_id: u.display_name for u in db.scalars(select(UserAccount))}
+
+
+def actor_name(names: dict[str, str], actor: str, role: Optional[str]) -> str:
+    return names.get(actor) or ROLE_LABEL.get(role or "", actor)
+
+
 def history(db: Session, draft_id: int) -> list[dict]:
     """FR-120 메일 한 통의 승인 기록 (오래된 것부터)."""
+    names = _names(db)
     return [{"id": x.id, "action": x.action, "from_stage": x.from_stage,
              "from_label": STAGE_LABEL.get(x.from_stage) if x.from_stage else None,
              "to_stage": x.to_stage, "to_label": STAGE_LABEL.get(x.to_stage, x.to_stage), "actor": x.actor,
-             "actor_role": x.actor_role, "draft_version": x.draft_version, "note": x.note,
+             "actor_name": actor_name(names, x.actor, x.actor_role),
+             "actor_role": x.actor_role, "draft_version": x.draft_version, "note": clean(x.note),
              "created_at": x.created_at.isoformat()}
             for x in db.scalars(select(ApprovalLog).where(ApprovalLog.draft_id == draft_id).order_by(ApprovalLog.id))]
 
 
 def recent_logs(db: Session, src: ParticipantView, limit: int = 30) -> list[dict]:
     """H-08 ④ 승인 이력: 최근 승인·반려·요청 기록 (메일 이름·시각·한 사람·결과)."""
-    out = []
+    out, names = [], _names(db)
     rows = db.execute(select(ApprovalLog, Draft).join(Draft, Draft.id == ApprovalLog.draft_id)
                       .order_by(ApprovalLog.id.desc()).limit(min(max(limit, 1), 200)))
     for x, d in rows:
@@ -248,7 +262,8 @@ def recent_logs(db: Session, src: ParticipantView, limit: int = 30) -> list[dict
         out.append({"id": x.id, "draft_id": d.id, "kind": kind, "kind_label": KIND_LABEL.get(kind, kind),
                     "event_name": ev.name if ev else None, "subject": d.subject, "action": x.action,
                     "to_label": STAGE_LABEL.get(x.to_stage, x.to_stage), "actor": x.actor, "actor_role": x.actor_role,
-                    "note": x.note, "created_at": x.created_at.isoformat()})
+                    "actor_name": actor_name(names, x.actor, x.actor_role),
+                    "note": clean(x.note), "created_at": x.created_at.isoformat()})
     return out
 
 
@@ -292,7 +307,7 @@ def create_delegation(db: Session, *, actor: str, role: str, kinds: list[str], s
         raise PermissionError("승인 맡기기는 본부장만 정할 수 있습니다")
     bad = [k for k in kinds if k not in DELEGATABLE]
     if not kinds or bad:
-        raise ApprovalError(f"메일 종류를 골라 주세요 ({', '.join(KIND_LABEL.values())})")
+        raise ApprovalError(f"메일 종류를 골라 주십시오 ({', '.join(KIND_LABEL.values())})")
     if start_date > end_date:
         raise ApprovalError("시작일이 종료일보다 늦을 수 없습니다")
     if end_date < as_of():
@@ -363,7 +378,7 @@ def _check(db: Session, src: ParticipantView, draft_id: int, actor: str, role: s
     if req is None or req.stage != PENDING:
         return None, f"승인 대기 중인 메일이 아닙니다 ({STAGE_LABEL.get(req.stage, '요청 전') if req else '요청 전'})"
     if is_stale(req, d):
-        return None, "요청한 뒤 문안이 바뀌었거나 승인할 수 없는 상태입니다. 다시 요청해 주세요"
+        return None, "요청한 뒤 문안이 바뀌었거나 승인할 수 없는 상태입니다. 다시 요청해 주십시오"
     kind = mail_kind(d, src)
     reasons = current_reasons(db, d, req, kind)
     if batch and reasons:
@@ -388,7 +403,7 @@ def approve(db: Session, src: ParticipantView, draft_ids: list[int], actor: str,
     한 통씩 확인할 메일(FR-113·114)은 여러 통과 함께 승인할 수 없다."""
     ids = list(dict.fromkeys(draft_ids))
     if not ids:
-        raise ApprovalError("승인할 메일을 골라 주세요")
+        raise ApprovalError("승인할 메일을 골라 주십시오")
     batch = len(ids) > 1
     ok, problems = [], []
     for i in ids:
@@ -441,7 +456,7 @@ def reject(db: Session, src: ParticipantView, draft_id: int, reason: str, actor:
     """FR-117 부적절한 문안 반려. 이유 필수. 반려는 한 통씩."""
     reason = (reason or "").strip()
     if len(reason) < 2:
-        raise ApprovalError("반려 이유를 적어 주세요")
+        raise ApprovalError("반려 이유를 적어 주십시오")
     got, why = _check(db, src, draft_id, actor, role, batch=False)
     if not got:
         if "본부장" in why and "대기" in why:

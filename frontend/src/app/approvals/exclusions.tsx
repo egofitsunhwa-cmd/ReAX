@@ -40,11 +40,11 @@ export function ExclusionsToggle({ eventId, issueDate, kind }: { eventId?: strin
         <div className="px-4 pb-3 text-sm">
           {state === "loading" && <p className="text-ds-muted">불러오는 중…</p>}
           {state === "missing" && (
-            <p className="text-ds-muted">제외 사유 목록은 수신 동의 기능(feature/consent-policy)이 합쳐지면 보여요.</p>
+            <p className="text-ds-muted">제외 사유 목록은 수신 동의 기능(feature/consent-policy)이 합쳐지면 보입니다.</p>
           )}
           {state === "error" && <p role="alert" className="text-ds-danger-500">{error}</p>}
           {data && (data.people.length === 0 ? (
-            <p className="text-ds-muted">이 메일에서 빠진 사람이 없어요.</p>
+            <p className="text-ds-muted">이 메일에서 빠진 사람이 없습니다.</p>
           ) : (
             <table className="w-full">
               <thead>

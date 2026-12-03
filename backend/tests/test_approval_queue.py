@@ -417,3 +417,11 @@ def test_summary_counts_approved_and_today(client):
     assert after["approved"] == before["approved"] + 1
     assert after["approved_today"] == before["approved_today"] + 1
     assert after["total"] == before["total"] - 1
+
+
+def test_logs_show_names_and_no_requirement_numbers(client):
+    from app.workflows.approval import actor_name
+    logs = client.get("/api/approvals/logs", params={"limit": 50}, headers=H["head"]).json()
+    assert logs and all(l["actor_name"] and "FR-" not in (l["note"] or "") for l in logs)
+    assert actor_name({"head.kim": "김본부"}, "head.kim", "head") == "김본부"
+    assert actor_name({}, "web.head", "head") == "마케팅본부장"           # 계정에 없는 예전 아이디는 역할 이름으로
