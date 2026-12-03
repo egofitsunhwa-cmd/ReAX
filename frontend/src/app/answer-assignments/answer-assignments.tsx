@@ -17,7 +17,7 @@ import {
   type NeededAnswer,
 } from "@/lib/c/answers";
 
-import { assignAnswer, unassignAnswer } from "./actions";
+import { assignAnswer, unassignAnswer, writeAnswer } from "./actions";
 
 // 답변 담당 (FR-199): 답이 필요한 답변 메일 → 기본은 운영 매니저가 먼저 쓰고, 못 쓰면 본부장이 담당을 지정한다.
 // 쓴 답은 메일 초안의 '답변이 필요한 질문'에서 답변 모음에 저장되고, 승인된 답이 달리면 이 목록에서 사라진다.
@@ -31,6 +31,8 @@ export function AnswerAssignments({ rows, role }: { rows: NeededAnswer[]; role: 
   const [target, setTarget] = useState<NeededAnswer | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);   // 팝업 안에 보여 준다 (팝업 뒤 목록 위에 두면 가려진다)
+  const [writing, setWriting] = useState<NeededAnswer | null>(null);    // 영업팀장이 답을 쓰는 질문
+  const [sent, setSent] = useState<number[]>([]);                      // 이번에 답을 보낸 질문 (본부장 승인 대기)
   const [busy, start] = useTransition();
   const head = role === "head";
   const counts = countAnswers(rows);
@@ -58,6 +60,17 @@ export function AnswerAssignments({ rows, role }: { rows: NeededAnswer[]; role: 
       if (!res.ok) return setDialogError(res.message);
       setNotice({ ok: true, text: `${ASSIGNEE_LABEL[role]}에게 답 작성을 맡겼습니다.` });
       setTarget(null);
+      router.refresh();
+    });
+
+  const submitAnswer = (text: string) =>
+    start(async () => {
+      if (!writing) return;
+      const res = await writeAnswer(writing.question ?? "", writing.event_id, text);
+      if (!res.ok) return setDialogError(res.message);
+      setSent((s) => [...s, writing.draft_id]);
+      setNotice({ ok: true, text: "답을 저장했습니다. 본부장이 승인하면 답변 메일에 들어가고 이 목록에서 빠집니다." });
+      setWriting(null);
       router.refresh();
     });
 
@@ -166,6 +179,15 @@ export function AnswerAssignments({ rows, role }: { rows: NeededAnswer[]; role: 
                           </button>
                         )}
                       </div>
+                    ) : role === "sales" ? (
+                      // 영업팀장은 메일 초안 화면에 못 들어가므로 여기서 바로 답을 쓴다
+                      sent.includes(r.draft_id) ? (
+                        <span className="text-xs text-ds-muted">답 보냄 · 본부장 승인 대기</span>
+                      ) : (
+                        <button type="button" className={button.secondary} disabled={busy} onClick={() => { setDialogError(null); setWriting(r); }}>
+                          답 쓰기
+                        </button>
+                      )
                     ) : (
                       <Link href={`/drafts?tab=answer${r.event_id ? `&event=${r.event_id}` : ""}`} className="text-sm font-medium text-ds-brand-600">
                         답 쓰러 가기
@@ -180,7 +202,63 @@ export function AnswerAssignments({ rows, role }: { rows: NeededAnswer[]; role: 
       </section>
 
       {target && <AssignDialog target={target} busy={busy} error={dialogError} onCancel={() => setTarget(null)} onSave={save} />}
+      {writing && <WriteDialog target={writing} busy={busy} error={dialogError} onCancel={() => setWriting(null)} onSave={submitAnswer} />}
     </>
+  );
+}
+
+/** 영업팀장 답 쓰기: 질문을 보고 답을 적어 답변 모음에 저장한다 (본부장 승인 후 메일에 들어간다) */
+function WriteDialog({
+  target,
+  busy,
+  error,
+  onCancel,
+  onSave,
+}: {
+  target: NeededAnswer;
+  busy: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onSave: (text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={onCancel}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="답 쓰기"
+        onClick={(e) => e.stopPropagation()}
+        className="flex w-[520px] flex-col gap-4 rounded-xl bg-ds-surface p-6 shadow-xl"
+      >
+        <h2 className="text-lg font-bold text-ds-strong">답 쓰기</h2>
+        <p className="rounded-lg bg-ds-neutral px-3.5 py-3 text-[13px] text-ds-text">{target.question ?? "—"}</p>
+        {target.note && <p className="text-xs text-ds-muted">본부장 메모 · {target.note}</p>}
+        <label className="flex flex-col gap-1 text-sm font-medium text-ds-strong">
+          답
+          <textarea
+            rows={6}
+            className="rounded-lg border border-ds-line p-3 text-sm font-normal"
+            placeholder="질문에 대한 답을 합니다체로 적어 주십시오. 서비스 소개는 넣지 않습니다."
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+        {error && (
+          <p role="alert" className="rounded-lg bg-ds-danger-50 px-3.5 py-2.5 text-[13px] text-red-700">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" className={button.secondary} onClick={onCancel}>
+            취소
+          </button>
+          <button type="button" className={button.primary} disabled={busy || !text.trim()} onClick={() => onSave(text)}>
+            답 저장
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
