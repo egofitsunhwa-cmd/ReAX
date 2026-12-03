@@ -73,6 +73,8 @@ def main(argv=None) -> dict:
         if files:                                                    # 과거 감사 메일 발송 기록 (보낸 행사는 다시 보내지 않음)
             out["과거 발송 기록"] = load_history(db, files[0])
         out["발행 글 적재"] = content.seed_articles(db)
+        out["저장된 AI 답 불러오기"] = content.load_llm_cache(db)  # API 키가 없어도 같은 관심사 분석 결과
+        db.commit()
         out["관심사 분석"] = content.run_interests(db, src)
         out["누적 프로필"] = content.run_profiles(db, src)        # 참가자 상세의 관심사 추출·요약이 읽는 프로필
         for ev in sorted(src.events):

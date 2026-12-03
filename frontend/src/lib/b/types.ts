@@ -336,4 +336,6 @@ export interface AiStatus {
   ai_records: number;
   /** AI 없이 분석돼, AI 가 켜지면 다시 분석할 결과 수 */
   rules_only_waiting: number;
+  /** DB 에 저장돼 다시 쓰는 AI 답 수 (키가 없어도 사용) */
+  saved_answers: number;
 }
