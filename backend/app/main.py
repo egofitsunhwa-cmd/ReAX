@@ -54,6 +54,7 @@ from app.modules.reporting.router import router as reports_router
 from app.modules.sales.leads import auto_handoff
 from app.modules.sales.leads_router import router as sales_leads_router
 from app.modules.sales.router import router as sales_router
+from app.modules.topbar.router import router as topbar_router
 from app.security.bootstrap import bootstrap_dev_login
 from app.security.router import router as auth_router
 from app.modules.user_admin.router import router as users_router
@@ -130,6 +131,7 @@ app.include_router(approvals_router)
 app.include_router(sending_router)
 app.include_router(sales_leads_router)
 app.include_router(reports_router)
+app.include_router(topbar_router)
 Database = Annotated[Connection, Depends(get_connection)]
 
 

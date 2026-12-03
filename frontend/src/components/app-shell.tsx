@@ -1,13 +1,15 @@
 // Figma 노드 12:233(Sidebar), 12:299(Topbar)
 import Image from "next/image";
+import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { logout } from "@/app/login/actions";
 import { NotificationButton } from "@/components/notification-button";
+import { bFetch } from "@/lib/b/api";
 import { ROLE_LABEL } from "@/lib/b/role";
 import { getRole, getUserName } from "@/lib/b/role-server";
-import { pendingCriteriaRequests } from "@/lib/c/alerts";
+import type { Notifications } from "@/lib/b/topbar";
 import { canSeeMenu } from "@/lib/c/role-access";
 
 /** href가 없는 메뉴는 화면이 아직 구현되지 않았습니다. */
@@ -121,13 +123,17 @@ function Topbar({ breadcrumb }: { breadcrumb: string }) {
   return (
     <header className="flex h-16 shrink-0 items-center gap-3 border-b border-ds-line bg-ds-surface px-7">
       <p className="min-w-0 flex-1 text-xs text-ds-muted">{breadcrumb}</p>
-      <input
-        type="search"
-        placeholder="참가자, 행사, 메일 검색"
-        aria-label="전체 검색"
-        className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
-      />
-      <Suspense fallback={<NotificationButton pending={0} />}>
+      <Form action="/search" role="search" className="shrink-0">
+        <input
+          type="search"
+          name="q"
+          placeholder="참가자, 행사, 메일 검색 (Enter)"
+          aria-label="전체 검색"
+          maxLength={100}
+          className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
+        />
+      </Form>
+      <Suspense fallback={<NotificationButton />}>
         <TopbarAlerts />
       </Suspense>
       <Link
@@ -207,11 +213,10 @@ async function SidebarUser() {
   );
 }
 
-// 본부장에게는 대기 중인 연락 기준 변경 요청 수(FR-105), 다른 역할은 시안의 고정 모양 그대로
+// 역할별로 지금 처리해야 하는 일. 상단바는 모든 화면에 있으므로 실패해도 화면을 막지 않습니다.
 async function TopbarAlerts() {
-  const role = await getRole();
-  if (role !== "head") return <NotificationButton />;
-  return <NotificationButton pending={await pendingCriteriaRequests()} />;
+  const data = await bFetch<Notifications>("/api/notifications").catch(() => null);
+  return <NotificationButton data={data} />;
 }
 
 /** 상단바 우측: 현재 역할과 로그아웃 */

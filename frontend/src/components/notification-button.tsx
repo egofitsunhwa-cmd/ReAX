@@ -1,31 +1,35 @@
-// 상단바 알림 버튼 (Figma 12:299 Topbar). 본부장에게는 대기 중인 연락 기준 변경 요청 수를 보여 주고 연락 기준 화면으로 보낸다 (FR-105).
-// 다른 역할은 아직 알림 종류가 없어 시안의 고정 모양(숫자 3)을 그대로 둔다. C 파트(한지원)
+// 상단바 알림: "지금 내가 처리해야 하는 일"을 역할별로 보여 주고, 누르면 처리 화면으로 보냅니다.
+// 숫자는 처리할 일의 종류 수입니다. 읽음 표시는 없고, 일을 처리하면 사라집니다.
 import Link from "next/link";
 
-const base = "flex items-center gap-1.5 rounded-lg border border-ds-line px-2.5 py-[7px] text-xs font-medium";
+import type { Notifications } from "@/lib/b/topbar";
+
+const base = "flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-ds-line px-2.5 py-[7px] text-xs font-medium";
 const badge = "rounded-full bg-ds-danger-500 px-1.5 py-px text-[11px] text-white";
 
-/**
- * pending: 본부장의 대기 중인 변경 요청 수. 없으면(undefined) 시안의 고정 모양.
- * 요청이 0 이면 숫자 없이 버튼만 보이고, 있으면 `알림 N` 으로 연락 기준 화면에 간다.
- */
-export function NotificationButton({ pending }: { pending?: number }) {
-  if (pending === undefined) {
-    return (
-      <button type="button" className={base}>
-        알림
-        <span className={badge}>3</span>
-      </button>
-    );
-  }
+/** data 가 없으면(불러오는 중·실패) 숫자 없이 버튼만 보입니다. */
+export function NotificationButton({ data }: { data?: Notifications | null }) {
+  const count = data?.count ?? 0;
   return (
-    <Link
-      href="/contact-criteria"
-      className={base}
-      aria-label={pending > 0 ? `알림 ${pending}건: 연락 기준 변경 요청` : "알림"}
-    >
-      알림
-      {pending > 0 && <span className={badge}>{pending}</span>}
-    </Link>
+    <details className="relative">
+      <summary className={base} aria-label={count ? `알림 ${count}건` : "알림"}>
+        알림
+        {count > 0 && <span className={badge}>{count}</span>}
+      </summary>
+      <div role="menu" aria-label="알림 목록" className="absolute right-0 z-40 mt-2 w-[300px] rounded-xl border border-ds-line bg-ds-surface p-2 shadow-lg">
+        {!data ? (
+          <p className="px-3 py-2 text-xs text-ds-muted">알림을 불러오지 못했습니다.</p>
+        ) : data.items.length === 0 ? (
+          <p className="px-3 py-2 text-xs text-ds-muted">지금 처리할 일이 없습니다.</p>
+        ) : (
+          data.items.map((i) => (
+            <Link key={i.key} role="menuitem" href={i.href} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ds-text hover:bg-ds-neutral">
+              <span className="min-w-0 flex-1">{i.label}</span>
+              <span className={`text-xs font-medium ${i.urgent ? "text-ds-danger-500" : "text-ds-strong"}`}>{i.count}건</span>
+            </Link>
+          ))
+        )}
+      </div>
+    </details>
   );
 }
