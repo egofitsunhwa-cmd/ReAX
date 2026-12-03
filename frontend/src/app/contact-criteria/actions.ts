@@ -61,9 +61,10 @@ export async function resetCriterion(key: string, reason: string): Promise<Resul
   return run(() => bFetch(`/api/contact-criteria/${encodeURIComponent(key)}/reset`, { method: "POST", body: { reason } }));
 }
 
-/** 매니저 변경 요청 적용·반려 (본부장) */
+/** 매니저 변경 요청 적용·반려 (본부장). 반려는 이유가 꼭 있어야 한다 */
 export async function decideRequest(id: number, apply: boolean, note: string): Promise<Result<ChangeRequest>> {
   if ((await getRole()) !== "head") return DENIED;
+  if (!apply && !note.trim()) return { ok: false, message: "반려 이유를 적어 주십시오." };
   return run(() =>
     bFetch<ChangeRequest>(`/api/contact-criteria/change-requests/${id}/${apply ? "apply" : "reject"}`, {
       method: "POST",

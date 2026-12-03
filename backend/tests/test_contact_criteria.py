@@ -86,8 +86,28 @@ def test_manager_change_request_flow(client):
     assert last["action"] == "request_applied" and last["requested_by"] == "ops.lee"
     assert client.post(f"{BASE}/change-requests/{rid}/apply", headers=H["head"], json={}).status_code == 422   # 두 번 처리 불가
     r2 = client.post(url, headers=H["ops"], json={"value": ["대표"], "reason": "줄이자"}).json()["id"]
+    # 본부장이 판단할 정보: 지금 값 → 새 값, 요청한 사람, 시각, 이유
+    pend = client.get(f"{BASE}/change-requests", params={"status": "pending"}, headers=H["head"]).json()["requests"]
+    p = next(x for x in pend if x["id"] == r2)
+    assert p["current_value"] == ["대표", "대표이사", "이사"] and p["proposed_value"] == ["대표"]
+    assert p["requested_by"] == "ops.lee" and p["requested_by_name"] and p["created_at"] and p["reason"] == "줄이자"
+    # 반려는 이유가 꼭 있어야 한다
+    assert client.post(f"{BASE}/change-requests/{r2}/reject", headers=H["head"], json={}).status_code == 422
+    assert client.post(f"{BASE}/change-requests/{r2}/reject", headers=H["head"], json={"note": "  "}).status_code == 422
     rej = client.post(f"{BASE}/change-requests/{r2}/reject", headers=H["head"], json={"note": "유지"})
     assert rej.json()["status"] == "rejected" and _items(client)[0]["exec_titles"]["value"] == ["대표", "대표이사", "이사"]
+    # 반려한 건도 변경 이력에 남는다 (값은 그대로)
+    last = client.get(f"{BASE}/history", params={"key": "exec_titles"}, headers=H["head"]).json()[0]
+    assert last["action"] == "request_rejected" and last["reason"] == "유지" and last["requested_by"] == "ops.lee"
+    assert last["new_value"] == ["대표"] and last["old_value"] == ["대표", "대표이사", "이사"]
+    # 매니저는 '내 변경 요청'에서 결과와 반려 이유를 보고, 상단 알림으로도 안다
+    mine = client.get(f"{BASE}/change-requests", params={"mine": "true"}, headers=H["ops"]).json()["requests"]
+    m = next(x for x in mine if x["id"] == r2)
+    assert m["status"] == "rejected" and m["decision_note"] == "유지" and m["decided_by_name"]
+    assert all(x["requested_by"] == "ops.lee" for x in mine)
+    alerts = {i["key"]: i for i in client.get("/api/notifications", headers=H["ops"]).json()["items"]}
+    assert alerts["criteria_request_results"]["count"] >= 2 and alerts["criteria_request_results"]["href"].startswith("/contact-criteria")
+    assert "criteria_request_results" not in {i["key"] for i in client.get("/api/notifications", headers=H["head"]).json()["items"]}
     client.post(f"{BASE}/exec_titles/reset", headers=H["head"], json={"reason": "정리"})
 
 

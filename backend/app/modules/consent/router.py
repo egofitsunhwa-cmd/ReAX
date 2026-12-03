@@ -33,7 +33,7 @@ class ReasonIn(BaseModel):
 
 
 class DecideIn(BaseModel):
-    note: Optional[str] = None
+    note: Optional[str] = None   # 반려할 때는 반려 이유(필수)
 
 
 def _guard(fn, *a, **kw):
@@ -64,8 +64,10 @@ def get_history(key: Optional[str] = None, db: Session = Depends(get_db), _: Act
 
 
 @router.get("/change-requests")
-def get_requests(status: Optional[str] = None, db: Session = Depends(get_db), _: Actor = Depends(viewer)):
-    return criteria.list_requests(db, status)
+def get_requests(status: Optional[str] = None, mine: bool = False, db: Session = Depends(get_db),
+                 actor: Actor = Depends(viewer)):
+    """mine=true: 내가 보낸 요청만 (매니저 화면의 '내 변경 요청' — 대기·적용·반려와 그 이유)."""
+    return criteria.list_requests(db, status, requested_by=actor.name if mine else None)
 
 
 @router.post("/change-requests/{request_id}/apply")

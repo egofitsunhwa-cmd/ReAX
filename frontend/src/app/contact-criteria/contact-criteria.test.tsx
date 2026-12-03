@@ -176,12 +176,44 @@ describe("연락 기준 화면", () => {
   it("본부장은 매니저 변경 요청을 적용·반려한다", async () => {
     const user = userEvent.setup();
     actions.decideRequest.mockResolvedValue({ ok: true, data: {} });
-    const req = { id: 4, key: "exec_titles", label: "대표·임원 직함", proposed_value: ["대표", "이사"], reason: "이사도 결정권자", requested_by: "web.ops", status: "pending" as const, decided_by: null, decision_note: null, created_at: "", decided_at: null };
+    const req = { id: 4, key: "exec_titles", label: "대표·임원 직함", current_value: ["대표", "상무"], proposed_value: ["대표", "이사"], reason: "이사도 결정권자", requested_by: "web.ops", requested_by_name: "이운영", status: "pending" as const, decided_by: null, decided_by_name: null, decision_note: null, created_at: "2026-12-03T00:30:00+00:00", decided_at: null };
     render(<ContactCriteria data={DATA({ requests: { pending_count: 1, requests: [req] } })} role="head" />);
     const box = screen.getByRole("region", { name: "변경 요청" });
+    // 판단 정보: 지금 값 → 새 값, 요청한 사람(이름)과 시각, 이유
+    expect(within(box).getByText("대표, 상무")).toBeInTheDocument();
+    expect(within(box).getByText("대표, 이사")).toBeInTheDocument();
+    expect(within(box).getByText("요청 이운영 · 12월 3일 09:30")).toBeInTheDocument();
     expect(within(box).getByText(/이사도 결정권자/)).toBeInTheDocument();
     await user.click(within(box).getByRole("button", { name: "적용" }));
     await waitFor(() => expect(actions.decideRequest).toHaveBeenCalledWith(4, true, ""));
+    // 반려는 바로 처리하지 않고 이유를 받는다
+    actions.decideRequest.mockClear();
+    await user.click(within(box).getByRole("button", { name: "반려" }));
+    const dialog = screen.getByRole("dialog", { name: "변경 요청 반려" });
+    expect(actions.decideRequest).not.toHaveBeenCalled();
+    const submit = within(dialog).getByRole("button", { name: "반려" });
+    expect(submit).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/반려 이유/), "이사는 결정권자가 아닙니다");
+    await user.click(submit);
+    await waitFor(() => expect(actions.decideRequest).toHaveBeenCalledWith(4, false, "이사는 결정권자가 아닙니다"));
+  });
+
+  it("매니저는 내 변경 요청의 결과와 반려 이유를 본다", () => {
+    const base = { key: "exec_titles", label: "대표·임원 직함", current_value: null, reason: "이사도 결정권자", requested_by: "web.ops", requested_by_name: "이운영", created_at: "2026-12-02T01:00:00+00:00" };
+    const mine = [
+      { ...base, id: 7, proposed_value: ["대표"], status: "rejected" as const, decided_by: "web.head", decided_by_name: "김본부", decision_note: "지금 범위를 유지합니다", decided_at: "2026-12-03T02:00:00+00:00" },
+      { ...base, id: 8, proposed_value: ["대표", "이사"], status: "pending" as const, decided_by: null, decided_by_name: null, decision_note: null, decided_at: null },
+    ];
+    render(<ContactCriteria data={DATA({ mine: { pending_count: 1, requests: mine } })} role="ops" />);
+    const box = screen.getByRole("region", { name: "내 변경 요청" });
+    expect(box.id).toBe("my-requests");                                  // 상단 알림이 여기로 온다
+    expect(within(box).getByText("반려")).toBeInTheDocument();
+    expect(within(box).getByText("대기")).toBeInTheDocument();
+    expect(within(box).getByText(/반려 이유: 지금 범위를 유지합니다/)).toBeInTheDocument();
+    expect(within(box).getByText(/김본부 님이 12월 3일 11:00에 반려/)).toBeInTheDocument();
+    // 값을 바꾸기 전에는 버튼이 왜 꺼져 있는지 안내한다
+    expect(screen.getByRole("button", { name: /^변경 요청/ })).toBeDisabled();
+    expect(screen.getByText("아래에서 값을 바꾸면 변경 요청을 보낼 수 있습니다.")).toBeInTheDocument();
   });
 
   it("변경 이력 창에 이전·새 값, 누가, 이유가 나온다", async () => {
