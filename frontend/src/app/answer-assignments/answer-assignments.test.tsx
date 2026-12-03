@@ -7,7 +7,7 @@ import { assigneeText, countAnswers, eventsOf, filterAnswers, type NeededAnswer 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 
-const actions = vi.hoisted(() => ({ assignAnswer: vi.fn(), unassignAnswer: vi.fn() }));
+const actions = vi.hoisted(() => ({ assignAnswer: vi.fn(), unassignAnswer: vi.fn(), writeAnswer: vi.fn() }));
 vi.mock("./actions", () => actions);
 
 import { AnswerAssignments } from "./answer-assignments";
@@ -115,6 +115,22 @@ describe("답변 담당 화면", () => {
     expect(screen.queryByRole("columnheader", { name: "보낸 사람" })).not.toBeInTheDocument();
     expect(screen.getByText(/보낸 사람은 가려집니다/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /담당/ })).not.toBeInTheDocument();
+  });
+
+  it("영업팀장: 메일 초안으로 가지 않고 이 화면에서 바로 답을 쓴다", async () => {
+    const user = userEvent.setup();
+    actions.writeAnswer.mockResolvedValue({ ok: true, data: { id: 9 } });
+    const hidden = [row(2, { assigned: true, assignee_role: "sales", participant_id: undefined, name: undefined, company: undefined })];
+    render(<AnswerAssignments rows={hidden} role="sales" />);
+    expect(screen.queryByRole("link", { name: "답 쓰러 가기" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "답 쓰기" }));
+    const dialog = screen.getByRole("dialog", { name: "답 쓰기" });
+    expect(within(dialog).getByRole("button", { name: "답 저장" })).toBeDisabled();       // 비어 있으면 저장 불가
+    await user.type(within(dialog).getByLabelText("답"), "1인당 비용은 과정마다 다릅니다.");
+    await user.click(within(dialog).getByRole("button", { name: "답 저장" }));
+    expect(actions.writeAnswer).toHaveBeenCalledWith("교육 비용은 얼마인가요 2?", "E01", "1인당 비용은 과정마다 다릅니다.");
+    await waitFor(() => expect(screen.getByText(/본부장이 승인하면/)).toBeInTheDocument());
+    expect(screen.getByText("답 보냄 · 본부장 승인 대기")).toBeInTheDocument();
   });
 
   it("답이 필요한 질문이 없으면 안내한다", () => {

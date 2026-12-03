@@ -69,7 +69,7 @@ export function subText(d: Draft, rec?: InterestRecord): string {
   const q = rec ? questionOf(rec) : null;
   const first = d.reasons.find((r) => !r.startsWith('발표 자료 링크 제외') && !r.startsWith(INDIVIDUAL));
   if (kind === 'sent') return '가상 발송 완료';
-  if (kind === 'held') return '영업팀에 넘어감 · 승인 큐에서 한 통씩';
+  if (kind === 'held') return '영업팀에 넘어감 · 승인 현황에서 한 통씩';
   if (kind === 'individual') return `${why} · 개별 승인`;
   if (kind === 'limited') return first ? first.replace(/\s*\(.*?\)\s*$/, '') : '담당자 확인 필요';
   if (kind === 'excluded') return first ?? '발송 제외';

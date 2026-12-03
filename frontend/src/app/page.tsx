@@ -5,10 +5,12 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/ds";
+import { getRole } from "@/lib/b/role-server";
 
 import { ApprovalKpis } from "./approvals/approval-kpis";
 import { type Dashboard, loadDashboard } from "./dashboard-data";
 import { type InterestInsightResult, loadInterestInsight } from "./interest-insight";
+import { SalesLeadFunnel } from "./sales-lead-funnel"; // 영업 리드 퍼널 연결 — 김선화 확인 필요
 import { type ThankYouSummaryResult, completionKpi, loadThankYouSummary, rowState } from "./thank-you-summary";
 
 export const metadata: Metadata = { title: "대시보드" };
@@ -24,6 +26,21 @@ export default function DashboardPage() {
 }
 
 async function LoadedScreen() {
+  // C(한지원) FR-168: 영업팀장은 승인·감사 메일·관심사 카드를 쓸 수 없어(권한정책 v0.9 5.4) 그 카드들을 뺀다. 영업 숫자는 Kpis 의 영업 리드 퍼널(feat/sales-lead-funnel)이 보여 준다.
+  if ((await getRole()) === "sales") {
+    const [data, thankYou] = await Promise.all([loadDashboard(), loadThankYouSummary()]);
+    return (
+      <Screen eventCount={data.events.length} today={data.today}>
+        <Kpis data={data} thankYou={thankYou} />
+        <div className="flex items-start gap-4">
+          <EventChart data={data} />
+          <div className="flex w-[520px] shrink-0 flex-col gap-4">
+            <Consent data={data} />
+          </div>
+        </div>
+      </Screen>
+    );
+  }
   // 관심사 분석은 별도 API 라 실패해도 나머지 대시보드는 그대로 보입니다.
   const [data, insight, thankYou] = await Promise.all([
     loadDashboard(),
@@ -103,13 +120,12 @@ function Card({
 }
 
 function Kpis({ data, thankYou }: { data: Dashboard; thankYou: ThankYouSummaryResult }) {
-  // 후속 연락 완료율 = 감사 메일 발송률. 영업 리드는 아직 연결하지 않았습니다.
+  // 후속 연락 완료율 = 감사 메일 발송률. 영업 리드는 퍼널 칸(sales-lead-funnel)이 따로 그립니다 — 김선화 확인 필요
   const completion = completionKpi(thankYou);
   const items = [
     { label: "진행 중 행사", value: `${data.events.length}건`, sub: "" },
     { label: "누적 참석자", value: `${data.attended.toLocaleString("ko-KR")}명`, sub: "" },
     { label: "후속 연락 완료율", value: completion.value, sub: completion.sub },
-    { label: "영업 리드", value: EMPTY, sub: "" },
   ];
   return (
     <div className="flex items-stretch gap-4">
@@ -123,6 +139,7 @@ function Kpis({ data, thankYou }: { data: Dashboard; thankYou: ThankYouSummaryRe
           {sub && <dd className="text-xs text-ds-muted">{sub}</dd>}
         </dl>
       ))}
+      <SalesLeadFunnel />
     </div>
   );
 }
