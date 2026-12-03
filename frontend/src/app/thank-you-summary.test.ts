@@ -23,5 +23,6 @@ describe("대시보드 감사 메일 지표", () => {
     expect(rowState(event()).label).toBe("미발송");
     expect(rowState(event({ sent: 80, unsent: 0 })).label).toBe("완료");
     expect(rowState(event({ due: false })).label).toBe("예정 전");
+    expect(rowState(event({ past_sent_on: "2026-07-12", past_lag_days: 3, unsent: 0 })).label).toBe("과거 발송 +3일");
   });
 });

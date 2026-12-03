@@ -20,7 +20,7 @@ from ai.clients.llm import LLMClient
 from ai.context.reference import normalize_text
 from ai.validators.writing_policy import NEEDS_ANSWER_MARK, check
 from app.core.config import as_of
-from app.modules.communications import schedule
+from app.modules.communications import history, schedule
 from app.modules.communications.models import AnswerEntry, ContentDelivery, Draft, DraftRevision, MaterialsApproval
 from app.modules.content.models import Article, InterestRecord
 from app.modules.participants.b_view import ParticipantView
@@ -143,6 +143,9 @@ def generate_thank_you(db: Session, src: ParticipantView, event_id: str, actor: 
             continue
         c = W.write_thank_you(ev, src.recipient(ctx), src.sender_name, companies, materials_approved=ok)
         c.reasons += individual_reasons(ctx, c.policy)                    # 대표·임원 등은 한 통씩 확인 (정책 §6)
+        past = history.past_sent_on(db, event_id)
+        if past:                                                          # 이 시스템 전에 이미 보낸 행사는 다시 보내지 않는다 (FR-059 한 번만)
+            c.status, c.reasons = "excluded", [history.past_reason(past)]
         d = _save(db, c, participant_id=ctx.participant_id, email=ctx.email, event_id=event_id, issue=None,
                   actor=actor, action=action, scheduled_at=at)
         stats["sent_kept" if d and d.sent_at else (d.status if d else "kept_manual")] += 1

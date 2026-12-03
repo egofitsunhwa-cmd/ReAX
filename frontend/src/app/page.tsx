@@ -165,7 +165,7 @@ function HBar({
   );
 }
 
-const columns = "grid grid-cols-[minmax(0,1fr)_44px_44px_52px_40px_40px_60px] items-center gap-2";
+const columns = "grid grid-cols-[minmax(0,1fr)_36px_36px_46px_32px_32px_92px] items-center gap-2";
 
 /** 감사 메일 지연·누락(FR-062·063·155): 행사별 감사 메일 건수. 행을 누르면 그 행사의 메일 초안으로 갑니다. */
 function ThankYouMails({ summary }: { summary: ThankYouSummaryResult }) {

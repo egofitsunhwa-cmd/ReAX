@@ -313,7 +313,17 @@ export interface SendCounts {
 }
 export interface ThankYouSendSummary {
   as_of: string;
-  events: (SendCounts & { event_id: string; name: string; event_date: string; due: boolean; scheduled_send_at: string; excluded: number })[];
+  events: (SendCounts & {
+    event_id: string;
+    name: string;
+    event_date: string;
+    due: boolean;
+    scheduled_send_at: string;
+    excluded: number;
+    /** 이 시스템 전에 감사 메일을 보낸 기록(원본 행사 목록) */
+    past_sent_on?: string | null;
+    past_lag_days?: number | null;
+  })[];
   /** 발송 예정이 지난 행사의 합계. 대상이 없으면 비율은 null */
-  total: SendCounts & { sent_rate: number | null; unsent_rate: number | null };
+  total: SendCounts & { past_sent?: number; sent_rate: number | null; unsent_rate: number | null };
 }

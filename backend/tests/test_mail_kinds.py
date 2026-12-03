@@ -160,3 +160,34 @@ def test_email_change_does_not_create_second_event_mail(client):
     assert again["approved_at"] is None                              # 받는 주소가 바뀌면 다시 승인
     after = client.get("/api/thank-you/summary", headers=H["ops"]).json()
     assert after["total"]["sent"] == before["total"]["sent"] and after["total"]["target"] == before["total"]["target"]
+
+
+def test_past_thank_you_history_from_event_list(client, monkeypatch):
+    """원본 행사 목록의 감사 메일 발송일: 보낸 행사는 발송으로 세고 다시 보내지 않으며, 못 보낸 행사만 남는다."""
+    from pathlib import Path
+    from app.db.orm import session_factory
+    from app.modules.communications.history import load_history
+    from sqlalchemy import text
+    monkeypatch.setenv("REAX_AS_OF", "2026-10-01")
+    f = next((Path(__file__).resolve().parents[2] / "data" / "raw" / "가상데이터").glob("00_행사목록*.xlsx"))
+    try:
+        with session_factory()() as db:
+            assert load_history(db, f) == {"sent": 4, "not_sent": 2}
+            assert load_history(db, f) == {"sent": 4, "not_sent": 2}                     # 다시 읽어도 같다
+        r = client.get("/api/thank-you/summary", headers=H["ops"]).json()
+        by = {e["event_id"]: e for e in r["events"]}
+        assert (by["E02"]["past_sent_on"], by["E02"]["past_lag_days"], by["E02"]["unsent"]) == ("2026-07-28", 5, 0)
+        assert by["E03"]["past_sent_on"] is None and by["E05"]["past_sent_on"] is None
+        assert r["total"]["past_sent"] == sum(by[e]["target"] for e in ("E01", "E02", "E04", "E06"))
+        assert r["total"]["sent_rate"] + r["total"]["unsent_rate"] == 100
+        gen = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E02"}).json()
+        left = [d for d in _drafts(client, kind="thank_you", event_id="E02") if not d["sent_at"]]
+        assert left and all(d["status"] == "excluded" and "과거에 이미 보낸" in d["reasons"][0] for d in left), gen
+        v = client.post("/api/thank-you/E02/virtual-send", headers=H["head"]).json()
+        assert v.get("sent", 0) == 0
+        m = next(x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json() if x["event_id"] == "E02")
+        assert m["state"] == "과거 발송" and not m["issues"] and m["missing"] == 0
+    finally:
+        with session_factory()() as db:
+            db.execute(text("delete from event_mail_history"))
+            db.commit()

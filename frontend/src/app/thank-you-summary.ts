@@ -21,7 +21,7 @@ export function completionKpi(s: ThankYouSummaryResult): { value: string; sub: s
   if (t.sent_rate === null) return { value: "—", sub: "발송 예정이 지난 감사 메일이 없습니다" };
   return {
     value: `${t.sent_rate}%`,
-    sub: `감사 메일 발송 ${t.sent}/${t.target} · 미발송 ${t.unsent_rate}% (${t.unsent}건)`,
+    sub: `감사 메일 발송 ${t.sent}/${t.target} · 미발송 ${t.unsent_rate}% (${t.unsent}건)${t.past_sent ? ` · 과거 발송 기록 ${t.past_sent}건 포함` : ""}`,
   };
 }
 
@@ -29,6 +29,7 @@ export type RowState = { label: string; tone: "danger" | "warn" | "brand" | "neu
 
 /** 행사별 상태: 누락 > 지연 > 미발송 > 완료. 발송 예정 전인 행사는 '예정 전'. */
 export function rowState(e: ThankYouSendSummary["events"][number]): RowState {
+  if (e.past_sent_on) return { label: `과거 발송 +${e.past_lag_days}일`, tone: "neutral" };
   if (!e.due) return { label: "예정 전", tone: "neutral" };
   if (e.missing > 0) return { label: "누락", tone: "danger" };
   if (e.delayed > 0) return { label: "지연", tone: "warn" };
