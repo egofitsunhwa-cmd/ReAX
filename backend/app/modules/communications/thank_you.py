@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ai.agents import draft_writer as W
 from app.core.config import as_of
-from app.modules.communications import schedule, service
+from app.modules.communications import history, schedule, service
 from app.modules.communications.models import Draft, MaterialsApproval, ThankYouAutoSend
 from app.modules.participants.b_view import ParticipantView
 
@@ -140,7 +140,11 @@ def monitor(db: Session, src: ParticipantView, event_id: Optional[str] = None, o
         alert_due = bool(unapproved) and today >= at.astimezone(schedule.TZ).date()
         materials_ok = service.materials_approved(db, ev_id)
 
-        if not ended:
+        past = history.past_sent_on(db, ev_id)
+        if past:
+            missing, unsent, unapproved, overdue, reasons, alert_due = [], [], [], [], Counter(), False
+            state = "과거 발송"
+        elif not ended:
             state = "종료 전"
         elif not attendees:
             state = "참석자 없음"
@@ -160,7 +164,7 @@ def monitor(db: Session, src: ParticipantView, event_id: Optional[str] = None, o
             state = "발송 완료"
 
         issues: list[str] = []
-        if ended and attendees:
+        if ended and attendees and not past:
             if state == "미생성":
                 issues.append(f"참석자 {len(attendees)}명의 감사 메일 초안이 아직 없음 (FR-062)")
             elif missing:
@@ -183,8 +187,56 @@ def monitor(db: Session, src: ParticipantView, event_id: Optional[str] = None, o
             "overdue_days": schedule.overdue_days(at, today) if overdue else 0,
             "missing": len(missing), "missing_participants": missing[:50], "materials_approved": materials_ok, "issues": issues,
             "auto_send": get_auto_send(db, ev_id),
+            "past_sent_on": past.isoformat() if past else None,
         })
     return [r for r in out if r["issues"]] if only_issues else out
+
+
+# ---------------------------------------------------------------- 대시보드: 후속 연락 완료율(감사 메일 발송률)
+def send_summary(db: Session, src: ParticipantView) -> dict:
+    """행사별 감사 메일 건수와 발송률·미발송률 (후속 연락 = 감사 메일).
+
+    - 대상: 발송 예정 시각(행사 다음 날 09:00)이 지난 행사의 참석자 전원. 발송 제외(excluded) 처리된 사람은 대상에서 뺀다.
+    - 발송: 가상 발송이 끝난 사람. 미발송 = 대상 - 발송 (승인 전·막힘·초안 없음 모두 포함).
+    - 지연: 미발송 초안 중 예정 시점이 지난 것. 누락: 대상인데 초안이 없는 사람.
+    - 예정 시각 전인 행사는 표에는 보이지만 합계·비율에는 넣지 않는다.
+    """
+    today, events = as_of(), []
+    total = Counter()
+    for ev_id, ev in sorted(src.events.items()):
+        attendees = {r.participant_id for r in src.for_event(ev_id) if r.attended is True}
+        at = schedule.scheduled_send_at(ev.event_date)
+        ended = schedule.event_ended(ev.event_date, ev.ended_at, today)
+        due = ended and at <= schedule.now()
+        mine: dict[str, list[Draft]] = {}              # 사람 기준으로 묶는다 (한 사람에게 초안이 둘이어도 한 번만 센다)
+        for d in db.scalars(select(Draft).where(Draft.kind == "thank_you", Draft.event_id == ev_id)):
+            if d.participant_id in attendees:
+                mine.setdefault(d.participant_id, []).append(d)
+        done = {pid for pid, ds in mine.items() if any(d.sent_at for d in ds)}
+        excluded = {pid for pid, ds in mine.items() if pid not in done and all(d.status == "excluded" for d in ds)}
+        past = history.past_sent_on(db, ev_id)
+        if past:                                       # 원본 행사 목록의 발송 기록: 그 행사 참석자 전원에게 보낸 것으로 센다
+            target, excluded, due = set(attendees), set(), True
+            sent, missing, delayed = len(target), 0, 0
+        else:
+            target = attendees - excluded
+            sent = len(target & done)
+            missing = sum(1 for pid in target if pid not in mine)
+            delayed = sum(1 for pid in target - done if any(delay_reason(d, today) for d in mine.get(pid, [])))
+        row = {"event_id": ev_id, "name": ev.name, "event_date": ev.event_date.isoformat(), "due": due,
+               "scheduled_send_at": at.isoformat(), "target": len(target), "sent": sent, "unsent": len(target) - sent,
+               "delayed": delayed, "missing": missing, "excluded": len(excluded),
+               "past_sent_on": past.isoformat() if past else None,
+               "past_lag_days": (past - ev.event_date).days if past else None}
+        events.append(row)
+        if due:
+            total.update({k: row[k] for k in ("target", "sent", "unsent", "delayed", "missing")})
+            total["past_sent"] += row["sent"] if past else 0
+    t = total["target"]
+    sent_rate = round(total["sent"] * 100 / t) if t else None
+    return {"as_of": today.isoformat(), "events": events,
+            "total": {**{k: total[k] for k in ("target", "sent", "unsent", "delayed", "missing", "past_sent")},
+                      "sent_rate": sent_rate, "unsent_rate": None if sent_rate is None else 100 - sent_rate}}
 
 
 # ---------------------------------------------------------------- 가상 발송
@@ -198,6 +250,9 @@ def virtual_send(db: Session, src: ParticipantView, event_id: str, actor: str, d
         stmt = stmt.where(Draft.id.in_(draft_ids))
     for d in db.scalars(stmt):
         if d.status == "excluded":
+            continue
+        if not d.sent_at and history.past_sent_on(db, event_id):
+            stats["past_sent"] += 1                        # 과거에 이미 보낸 행사 (다시 보내지 않음)
             continue
         if d.sent_at:
             stats["already_sent"] += 1

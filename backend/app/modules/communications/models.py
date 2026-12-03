@@ -110,3 +110,14 @@ class ThankYouAutoSend(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
     last_run_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_result: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+
+
+class EventMailHistory(Base):
+    """이 시스템을 쓰기 전의 감사 메일 발송 기록 (원본 행사 목록의 '감사 메일 발송일').
+    발송일이 있으면 그 행사의 참석자에게 이미 보낸 것이고, 비어 있으면 보내지 못한 행사다. 시스템의 가상 발송(drafts.sent_at)과 구분해 둔다 (EX-018)."""
+    __tablename__ = "event_mail_history"
+    event_id: Mapped[str] = mapped_column(Text, ForeignKey("events.event_id"), primary_key=True)
+    thank_you_sent_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    source: Mapped[str] = mapped_column(String(200))
+    loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -17,6 +17,7 @@ import {
 
 const STATE_TONE: Record<string, ChipTone> = {
   "발송 완료": "teal",
+  "과거 발송": "teal",
   "발송 대기": "brand",
   "승인 대기": "warn",
   "승인 지연": "danger",

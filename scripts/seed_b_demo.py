@@ -68,6 +68,10 @@ def main(argv=None) -> dict:
         src = ParticipantView(db.connection())
         if not src.events:
             raise SystemExit("행사 데이터가 없습니다. 먼저 python scripts/seed_demo_data.py 를 실행하세요.")
+        from app.modules.communications.history import load_history
+        files = sorted((ROOT / "data" / "raw" / "가상데이터").glob("00_행사목록*.xlsx"))
+        if files:                                                    # 과거 감사 메일 발송 기록 (보낸 행사는 다시 보내지 않음)
+            out["과거 발송 기록"] = load_history(db, files[0])
         out["발행 글 적재"] = content.seed_articles(db)
         out["관심사 분석"] = content.run_interests(db, src)
         out["누적 프로필"] = content.run_profiles(db, src)        # 참가자 상세의 관심사 추출·요약이 읽는 프로필
