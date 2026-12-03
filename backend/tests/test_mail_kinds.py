@@ -119,3 +119,75 @@ def test_legacy_approvals_are_recorded_in_approval_history(client):
     logs = client.get("/api/approvals/logs", headers=H["head"]).json()
     logs = logs if isinstance(logs, list) else logs.get("items", logs)
     assert any(x["draft_id"] == d["id"] and x["action"] == "approve" and x["actor"] for x in logs)
+
+
+def test_thank_you_send_summary_counts_by_event(client, monkeypatch):
+    """대시보드: 행사별 감사 메일 건수와 발송률. 대상 = 발송 예정이 지난 행사의 참석자, 미발송 = 대상 - 발송."""
+    assert client.get("/api/thank-you/summary", headers=H["sales"]).status_code == 403
+    monkeypatch.setenv("REAX_AS_OF", "2026-10-01")
+    r = client.get("/api/thank-you/summary", headers=H["ops"]).json()
+    due = [e for e in r["events"] if e["due"]]
+    assert due and all(e["unsent"] == e["target"] - e["sent"] and e["missing"] <= e["unsent"] for e in r["events"])
+    t = r["total"]
+    assert t["target"] == sum(e["target"] for e in due) and t["sent"] == sum(e["sent"] for e in due)
+    assert t["sent_rate"] + t["unsent_rate"] == 100 and t["sent_rate"] == round(t["sent"] * 100 / t["target"])
+    attended = {a["participant_id"] for a in client.get("/api/events/E01/attendees", headers=H["ops"]).json()}
+    e1 = next(e for e in r["events"] if e["event_id"] == "E01")
+    assert e1["target"] + e1["excluded"] == len(attended)                              # 참석자 전원이 대상
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-09")                                     # E01 행사 당일: 아직 보낼 때가 아니다
+    early = client.get("/api/thank-you/summary", headers=H["ops"]).json()
+    assert early["total"]["target"] == 0 and early["total"]["sent_rate"] is None
+
+
+def test_email_change_does_not_create_second_event_mail(client):
+    """동일인 병합 등으로 이메일이 바뀌어도 같은 행사에 감사 메일이 두 통 생기지 않고, 발송 집계도 사람 기준이다."""
+    from app.db.orm import session_factory
+    from sqlalchemy import text
+    drafts = _drafts(client, kind="thank_you", event_id="E01")
+    sent = next((d for d in drafts if d["sent_at"]), None)
+    pending = next(d for d in drafts if not d["sent_at"] and d["status"] == "ready")
+    picked = [x for x in (sent, pending) if x]
+    with session_factory()() as db:                                 # 초안의 받는 주소를 예전 것으로 바꿔 '이메일이 바뀐 상황'을 만든다
+        for d in picked:
+            db.execute(text("update drafts set recipient_email = 'old-' || recipient_email where id = :i"), {"i": d["id"]})
+        db.commit()
+    before = client.get("/api/thank-you/summary", headers=H["ops"]).json()
+    client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E01"})
+    after_drafts = _drafts(client, kind="thank_you", event_id="E01")
+    for d in picked:
+        assert sum(1 for x in after_drafts if x["participant_id"] == d["participant_id"]) == 1
+    again = next(x for x in after_drafts if x["id"] == pending["id"])
+    assert again["approved_at"] is None                              # 받는 주소가 바뀌면 다시 승인
+    after = client.get("/api/thank-you/summary", headers=H["ops"]).json()
+    assert after["total"]["sent"] == before["total"]["sent"] and after["total"]["target"] == before["total"]["target"]
+
+
+def test_past_thank_you_history_from_event_list(client, monkeypatch):
+    """원본 행사 목록의 감사 메일 발송일: 보낸 행사는 발송으로 세고 다시 보내지 않으며, 못 보낸 행사만 남는다."""
+    from pathlib import Path
+    from app.db.orm import session_factory
+    from app.modules.communications.history import load_history
+    from sqlalchemy import text
+    monkeypatch.setenv("REAX_AS_OF", "2026-10-01")
+    f = next((Path(__file__).resolve().parents[2] / "data" / "raw" / "가상데이터").glob("00_행사목록*.xlsx"))
+    try:
+        with session_factory()() as db:
+            assert load_history(db, f) == {"sent": 4, "not_sent": 2}
+            assert load_history(db, f) == {"sent": 4, "not_sent": 2}                     # 다시 읽어도 같다
+        r = client.get("/api/thank-you/summary", headers=H["ops"]).json()
+        by = {e["event_id"]: e for e in r["events"]}
+        assert (by["E02"]["past_sent_on"], by["E02"]["past_lag_days"], by["E02"]["unsent"]) == ("2026-07-28", 5, 0)
+        assert by["E03"]["past_sent_on"] is None and by["E05"]["past_sent_on"] is None
+        assert r["total"]["past_sent"] == sum(by[e]["target"] for e in ("E01", "E02", "E04", "E06"))
+        assert r["total"]["sent_rate"] + r["total"]["unsent_rate"] == 100
+        gen = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "thank_you", "event_id": "E02"}).json()
+        left = [d for d in _drafts(client, kind="thank_you", event_id="E02") if not d["sent_at"]]
+        assert left and all(d["status"] == "excluded" and "과거에 이미 보낸" in d["reasons"][0] for d in left), gen
+        v = client.post("/api/thank-you/E02/virtual-send", headers=H["head"]).json()
+        assert v.get("sent", 0) == 0
+        m = next(x for x in client.get("/api/thank-you/monitor", headers=H["ops"]).json() if x["event_id"] == "E02")
+        assert m["state"] == "과거 발송" and not m["issues"] and m["missing"] == 0
+    finally:
+        with session_factory()() as db:
+            db.execute(text("delete from event_mail_history"))
+            db.commit()
