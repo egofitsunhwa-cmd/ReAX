@@ -140,7 +140,7 @@ export function ContactCriteria({ data, role }: { data: CriteriaData; role: Role
 
       {/* 발송 시각·기한·업무 시간은 김선화 요구사항(FR-059·063·069·070·076)이라 이 화면에서 바꾸지 않는다 */}
       <p className="text-[13px] text-ds-muted">
-        감사 메일 발송 시각, 맞춤 연락 기한, 업무 시간·쉬는 날, 2주 글 요일은 김선화 요구사항이라 이 화면에서 바꾸지 않고 각 규칙이 그대로 갖고 있습니다.
+        감사 메일 발송 시각, 맞춤 연락 기한, 업무 시간·쉬는 날, 정기 콘텐츠 요일은 김선화 요구사항이라 이 화면에서 바꾸지 않고 각 규칙이 그대로 갖고 있습니다.
       </p>
 
       <div className="grid grid-cols-[2fr_1fr] gap-5">

@@ -228,7 +228,7 @@ describe("메일 초안 화면", () => {
     const ops = await screen.findByRole("region", { name: "메일 운영" });
     await waitFor(() => expect(ops).toHaveTextContent("발송 예정 07.14 09:00 · 기한 07.16 18:00"));
     expect(ops).toHaveTextContent("승인 지연");
-    expect(ops).toHaveTextContent("행사 후 영업일 3일째 09:00");
+    expect(screen.getByRole("region", { name: "발송 정책" })).toHaveTextContent("행사 후 영업일 3일째 09:00");
     expect(within(ops).getByRole("list", { name: "담당자 확인 필요" })).toHaveTextContent("알림 대상");
     await user.click(within(screen.getByRole("list", { name: "발송 대상 목록" })).getByText(/반복 연락 제한/));
     const history = await screen.findByRole("region", { name: "연락 이력" });
@@ -258,7 +258,40 @@ describe("메일 초안 화면", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent("이설문 (p3aaaa)");
     expect(rows[0]).toHaveTextContent("서비스 소개 없음");
-    expect(screen.getByRole("button", { name: "문안 일괄 승인" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "문안 일괄 승인" })).not.toBeInTheDocument(); // 답변 메일은 한 통씩 (FR-199)
+    expect(screen.getByRole("region", { name: "발송 정책" })).toHaveTextContent("본부장이 한 통씩");
+    expect(screen.getByRole("button", { name: "승인 요청" })).toBeInTheDocument();
+  });
+
+  it("대상자를 이름으로 검색하고, 탭을 바꾸면 검색어가 지워진다", async () => {
+    const user = userEvent.setup();
+    view({ isHead: true });
+    const list = () => within(screen.getByRole("list", { name: "발송 대상 목록" }));
+    const all = list().getAllByRole("listitem").length;
+    await user.type(screen.getByRole("searchbox", { name: "대상자 이름 검색" }), "홍길");
+    expect(list().getAllByRole("listitem")).toHaveLength(1);
+    expect(list().getByText(/홍길동/)).toBeInTheDocument();
+    expect(screen.getByText("검색 결과 1명")).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "대상자 이름 검색" }), "없는이름");
+    expect(screen.getByText("조건에 맞는 대상이 없습니다.")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /맞춤 연락/ }));
+    expect(screen.getByRole("searchbox", { name: "대상자 이름 검색" })).toHaveValue("");
+    await user.click(screen.getByRole("tab", { name: /감사 메일/ }));
+    expect(list().getAllByRole("listitem")).toHaveLength(all);
+  });
+
+  it("영업팀에 넘어간 고객의 메일은 보류로 보이고, 본부장도 여기서 승인하지 않고 승인 큐로 보낸다", async () => {
+    const user = userEvent.setup();
+    approvals.requestAgain.mockResolvedValue({ ok: true, data: { results: [{ message: "승인 대기로 올렸습니다" }] } });
+    render(<MailDrafts data={{ ...DATA, custom: [draft(51, { kind: "custom", participant_id: "p1aaaaaa", sales_hold: true })] }} canEdit isHead focus={{ tab: "custom", draftId: "51" }} />);
+    const row = within(screen.getByRole("list", { name: "발송 대상 목록" })).getByText(/홍길동/).closest("[role=listitem]") as HTMLElement;
+    expect(row).toHaveTextContent("보류");
+    expect(row).toHaveTextContent("영업팀에 넘어감 · 승인 큐에서 한 통씩");
+    expect(within(row).getByRole("checkbox")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "승인 큐로 보내기" }));
+    await waitFor(() => expect(approvals.requestAgain).toHaveBeenCalledWith(51));
+    expect(actions.approveDraft).not.toHaveBeenCalled();
   });
 
   it("뉴스레터: 회차 단위로 승인하고, 구독자(아이디 없음)도 보인다", async () => {

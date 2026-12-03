@@ -357,7 +357,7 @@ def generate_regular(db: Session, src: ParticipantView, issue: date, actor: str)
         if monthly and d and d.status != "excluded":      # 같은 날 뉴스레터는 이 메일에 합쳤으므로 따로 만들지 않는다
             for n in db.scalars(select(Draft).where(Draft.kind == "newsletter", Draft.recipient_email == email,
                                                     Draft.issue_date == issue, Draft.sent_at.is_(None))):
-                n.status, n.reasons = "excluded", ["같은 날 2주 글에 합쳐 한 통으로 보냄 (정책 §3.6)"]
+                n.status, n.reasons = "excluded", ["같은 날 정기 콘텐츠에 합쳐 한 통으로 보냄 (정책 §3.6)"]
         stats[d.status if d else "kept_manual"] += 1
     db.commit()
     stats["window"] = f"{start} ~ {issue - timedelta(days=1)} 발행 {len(window)}편"  # type: ignore[assignment]
@@ -366,7 +366,7 @@ def generate_regular(db: Session, src: ParticipantView, issue: date, actor: str)
 
 def generate_newsletter(db: Session, src: ParticipantView, issue: date, actor: str) -> Counter:
     """정책 §3.5 뉴스레터: 매월 첫째 월요일 09:00, 전월에 발행한 글(최대 5편), 모두 같은 내용.
-    받는 사람 = 기존 구독자 + 수신 동의 참가자 (같은 이메일은 한 통, FR-079). 같은 날 2주 글을 받는 사람은 그 메일에 합쳐 따로 만들지 않는다."""
+    받는 사람 = 기존 구독자 + 수신 동의 참가자 (같은 이메일은 한 통, FR-079). 같은 날 정기 콘텐츠를 받는 사람은 그 메일에 합쳐 따로 만들지 않는다."""
     if not schedule.is_newsletter_day(issue):
         raise ValueError("뉴스레터 회차는 매월 첫째 월요일이어야 합니다 (정책 §3.5)")
     ns, ne = schedule.newsletter_window(issue)

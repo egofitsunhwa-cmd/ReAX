@@ -109,7 +109,7 @@ export function formatValue(type: Criterion["type"], v: CriterionValue | null, k
 
 /** FR-106 발송 제외 사유 9개와 뜻. 이름은 백엔드 consent/reasons.py 와 같다 (메일 종류별 쓰임은 /rules 응답). */
 export const EXCLUSION_REASONS: { reason: string; meaning: string }[] = [
-  { reason: "불참", meaning: "행사에 오지 않은 사람 (동의한 불참자는 2주 글·뉴스레터는 받음)" },
+  { reason: "불참", meaning: "행사에 오지 않은 사람 (동의한 불참자는 정기 콘텐츠·뉴스레터는 받음)" },
   { reason: "수신 미동의", meaning: "마케팅 수신에 동의하지 않음 (질문이 있으면 답변 메일, 없으면 감사 메일만)" },
   { reason: "동의 미확인", meaning: "동의 여부를 알 수 없어 미동의로 보고 확인이 필요함" },
   { reason: "연락처 확인 필요", meaning: "이메일이 없거나 형식이 틀려 어떤 메일도 보내지 않음" },

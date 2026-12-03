@@ -107,9 +107,9 @@ def custom_alert_at(scheduled: datetime) -> datetime:
 REPEAT_BLOCK_DAYS = _CUSTOM["repeat_block_days"]
 
 
-# ---------------------------------------------------------------- 2주 글·뉴스레터 (정책 §3.4·3.5)
+# ---------------------------------------------------------------- 정기 콘텐츠·뉴스레터 (정책 §3.4·3.5)
 def regular_send_at(issue: date) -> datetime:
-    """2주 글 회차(월요일) 09:00. 그날이 휴일이면 다음 영업일."""
+    """정기 콘텐츠 회차(월요일) 09:00. 그날이 휴일이면 다음 영업일."""
     d = next_business_day(issue)
     return datetime.combine(d, time(_REGULAR["hour"], _REGULAR["minute"]), tzinfo=TZ)
 

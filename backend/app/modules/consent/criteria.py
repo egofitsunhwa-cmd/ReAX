@@ -1,7 +1,7 @@
 """연락 기준 정의 · 값 검사 · 저장 (FR-105).
 
 한지원 담당 항목만 둔다: 수신 동의 규칙(FR-100~104·107·108·199), 대표·임원 직함(FR-113·132), 영업 인계 기한(FR-137).
-다른 사람 요구사항의 값(발송 시각·맞춤 연락 기한·업무 시간·쉬는 날·2주 글 요일·미승인 알림·회신 기한)은 여기서 다루지 않는다
+다른 사람 요구사항의 값(발송 시각·맞춤 연락 기한·업무 시간·쉬는 날·정기 콘텐츠 요일·미승인 알림·회신 기한)은 여기서 다루지 않는다
 — 그 값은 각자의 코드가 그대로 갖는다. 다른 코드는 get_value 로 읽어 갈 수 있다(덮어쓰지 않음, hooks.py 참고).
 값은 바꾼 뒤 새로 만드는 초안부터 적용된다.
 """
@@ -48,7 +48,7 @@ ITEMS: tuple[Item, ...] = (
     Item("decliner_answer_max_articles", GROUP_CONSENT, "답변 메일에 넣는 관련 글 최대", "int", 1, "FR-102", editable=False,
          note="직접 관련 글 최대 1편, 홍보 내용 금지. 정책으로 고정"),
     Item("exclude_absentees", GROUP_CONSENT, "불참자 제외", "bool", True, "FR-104", editable=False,
-         note="감사·맞춤·답변 메일 없음. 동의한 불참자는 2주 글·뉴스레터는 받음"),
+         note="감사·맞춤·답변 메일 없음. 동의한 불참자는 정기 콘텐츠·뉴스레터는 받음"),
     Item("hold_unconfirmed_consent", GROUP_CONSENT, "동의 미확인 보류", "bool", True, "FR-107", editable=False,
          note="미동의로 보고 '확인 필요'"),
     Item("recheck_before_send", GROUP_CONSENT, "보내기 직전 재확인", "bool", True, "FR-108", editable=False,

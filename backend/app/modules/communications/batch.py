@@ -1,8 +1,8 @@
-"""맞춤 연락 · 답변 메일 · 2주 글 · 뉴스레터의 승인·가상 발송·현황 (메일 정책 v1.0 §1·§3.2~3.6·§6).
+"""맞춤 연락 · 답변 메일 · 정기 콘텐츠 · 뉴스레터의 승인·가상 발송·현황 (메일 정책 v1.0 §1·§3.2~3.6·§6).
 
 감사 메일(thank_you.py)과 같은 원칙: 승인된 초안만 나가고, 기한이 지나도 저절로 승인되지 않는다.
 - 맞춤 연락·답변 메일: 행사 단위. 행사 후 영업일 3일째 09:00 목표, 7일을 넘기면 보내지 않고 담당자 확인.
-- 2주 글·뉴스레터: 회차(issue_date) 단위. 회차마다 문안 1번 승인, 직전 금요일 15:00까지 미승인이면 알림 대상.
+- 정기 콘텐츠·뉴스레터: 회차(issue_date) 단위. 회차마다 문안 1번 승인, 직전 금요일 15:00까지 미승인이면 알림 대상.
 실제 메일은 보내지 않는다 (NFR-013). 가상 발송은 sent_at 만 기록한다.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _check(kind: str, event_id: Optional[str], issue_date: Optional[date]) -> No
     if kind in ("custom", "answer") and not event_id:
         raise ValueError("맞춤 연락·답변 메일은 event_id 가 필요합니다")
     if kind in ("regular", "newsletter") and not issue_date:
-        raise ValueError("2주 글·뉴스레터는 issue_date 가 필요합니다")
+        raise ValueError("정기 콘텐츠·뉴스레터는 issue_date 가 필요합니다")
 
 
 def _drafts(db: Session, kind: str, event_id: Optional[str], issue_date: Optional[date],
@@ -49,9 +49,22 @@ def _expired(d: Draft) -> bool:
     return bool(d.deadline_at and not d.sent_at and d.status != "excluded" and schedule.now() > d.deadline_at)
 
 
+HELD_HOW = "보류 · 영업팀에 넘어감: 승인 큐에서 본부장이 '영업 중이지만 보내기'로 한 통씩 승인해야 합니다"
+
+
+def held(db: Session, d: Draft) -> bool:
+    """메일 정책 §3.2·§7: 영업팀에 넘어간 고객의 맞춤 연락·답변 메일은 보류. 승인 큐에서 풀어 승인한 것만 예외."""
+    from app.workflows import approval as A                      # 승인 모듈이 이 모듈 묶음을 읽으므로 여기서 불러온다
+    from app.workflows.models import APPROVED, ApprovalRequest
+    if not A.sales_hold(db, d):
+        return False
+    req = db.get(ApprovalRequest, d.id)
+    return not (req and req.stage == APPROVED and A.HOLD_RELEASE in (req.note or "") and not A.is_stale(req, d))
+
+
 def approve_batch(db: Session, src: ParticipantView, kind: str, actor: str, *, event_id: Optional[str] = None,
                   issue_date: Optional[date] = None, draft_ids: Optional[list[int]] = None) -> dict:
-    """문안을 한 번에 승인한다 (2주 글·뉴스레터는 회차마다 1번). draft_ids 로 선택한 것만 승인할 수도 있다.
+    """문안을 한 번에 승인한다 (정기 콘텐츠·뉴스레터는 회차마다 1번). draft_ids 로 선택한 것만 승인할 수도 있다.
     대표·임원, 연락을 요청한 분, 검사 경고가 난 메일은 한 통씩 확인하도록 남기고, 준비 완료(ready)가 아닌 것은 승인하지 않는다."""
     _check(kind, event_id, issue_date)
     stats, individual = Counter(), []
@@ -64,6 +77,8 @@ def approve_batch(db: Session, src: ParticipantView, kind: str, actor: str, *, e
             stats["expired"] += 1
         elif d.approved_at:
             stats["already_approved"] += 1
+        elif held(db, d):
+            stats["held"] += 1
         elif service.individual_reasons(src.get(d.participant_id, d.event_id) if d.participant_id and d.event_id else None, d.policy):
             individual.append(d.id)
             stats["needs_individual"] += 1
@@ -107,6 +122,8 @@ def virtual_send_batch(db: Session, src: ParticipantView, kind: str, actor: str,
             if EXPIRED_NOTE not in (d.reasons or []):
                 d.reasons = [*(d.reasons or []), EXPIRED_NOTE]
             d.approved_by = d.approved_at = None
+        elif held(db, d):
+            stats["held"] += 1                               # 승인 뒤에 영업팀에 넘어갔어도 보내지 않는다
         elif not schedule.is_due(d.scheduled_send_at):
             stats["not_due"] += 1
         elif not _recheck(db, src, d):
@@ -146,6 +163,9 @@ def status(db: Session, src: ParticipantView, kind: str, *, event_id: Optional[s
         issues.append(f"승인됐지만 예정 시점이 지나도 발송 처리되지 않은 초안 {delays['발송 지연']}건")
     if expired:
         issues.append(f"행사 후 7일이 지나 보내지 않는 초안 {len(expired)}건 → 담당자 확인 (FR-070)")
+    on_hold = sum(1 for d in unsent if held(db, d))
+    if on_hold:
+        issues.append(f"영업팀에 넘어간 고객 {on_hold}건 보류 → 보내려면 승인 큐에서 본부장이 한 통씩 승인")
     by_status = Counter(d.status for d in live)
     if by_status.get("blocked"):
         issues.append(f"연락처 오류·반복 연락 제한 등으로 승인할 수 없는 초안 {by_status['blocked']}건 → 담당자 확인")
