@@ -406,3 +406,14 @@ def test_can_send_rule(client):
         assert can_send(db, db.get(Draft, pending)) == (True, "")
     finally:
         gen.close()
+
+
+def test_summary_counts_approved_and_today(client):
+    """숫자 카드: 승인하면 '승인 완료'와 '오늘 승인'이 한 통씩 늘고, 승인 대기는 한 통 준다."""
+    before = client.get("/api/approvals", headers=H["head"]).json()["summary"]
+    target = _pending(client)[0]["draft_id"]
+    assert client.post("/api/approvals/approve", json={"draft_ids": [target]}, headers=H["head"]).status_code == 200
+    after = client.get("/api/approvals", headers=H["head"]).json()["summary"]
+    assert after["approved"] == before["approved"] + 1
+    assert after["approved_today"] == before["approved_today"] + 1
+    assert after["total"] == before["total"] - 1
