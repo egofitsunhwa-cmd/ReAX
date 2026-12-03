@@ -36,7 +36,7 @@ const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
       { label: "관심사·콘텐츠", href: "/interests" },
       { label: "메일 초안", href: "/drafts" },
       { label: "답변 담당", href: "/answer-assignments" },
-      { label: "승인 큐", href: "/approvals" },
+      { label: "승인 현황", href: "/approvals" },
       { label: "발송 일정", href: "/sending" },
     ],
   },

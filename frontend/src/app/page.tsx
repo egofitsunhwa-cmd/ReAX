@@ -150,7 +150,7 @@ function Approvals() {
         {EMPTY}
       </p>
       <span className="self-start px-4 py-2 text-sm font-medium text-ds-brand-600">
-        승인 큐로 이동 →
+        승인 현황으로 이동 →
       </span>
     </Card>
   );

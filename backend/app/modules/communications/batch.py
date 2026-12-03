@@ -49,7 +49,7 @@ def _expired(d: Draft) -> bool:
     return bool(d.deadline_at and not d.sent_at and d.status != "excluded" and schedule.now() > d.deadline_at)
 
 
-HELD_HOW = "보류 · 영업팀에 넘어감: 승인 큐에서 본부장이 '영업 중이지만 보내기'로 한 통씩 승인해야 합니다"
+HELD_HOW = "보류 · 영업팀에 넘어감: 승인 현황에서 본부장이 '영업 중이지만 보내기'로 한 통씩 승인해야 합니다"
 
 
 def held(db: Session, d: Draft) -> bool:
@@ -165,7 +165,7 @@ def status(db: Session, src: ParticipantView, kind: str, *, event_id: Optional[s
         issues.append(f"행사 후 7일이 지나 보내지 않는 초안 {len(expired)}건 → 담당자 확인 (FR-070)")
     on_hold = sum(1 for d in unsent if held(db, d))
     if on_hold:
-        issues.append(f"영업팀에 넘어간 고객 {on_hold}건 보류 → 보내려면 승인 큐에서 본부장이 한 통씩 승인")
+        issues.append(f"영업팀에 넘어간 고객 {on_hold}건 보류 → 보내려면 승인 현황에서 본부장이 한 통씩 승인")
     by_status = Counter(d.status for d in live)
     if by_status.get("blocked"):
         issues.append(f"연락처 오류·반복 연락 제한 등으로 승인할 수 없는 초안 {by_status['blocked']}건 → 담당자 확인")
