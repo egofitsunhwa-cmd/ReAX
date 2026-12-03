@@ -5,12 +5,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { logout } from "@/app/login/actions";
+import { DeniedNotice } from "@/components/denied-notice";
 import { NotificationButton } from "@/components/notification-button";
 import { bFetch } from "@/lib/b/api";
 import { ROLE_LABEL } from "@/lib/b/role";
 import { getRole, getUserName } from "@/lib/b/role-server";
 import type { Notifications } from "@/lib/b/topbar";
-import { canSeeMenu } from "@/lib/c/role-access";
+import { canSeeMenu, canVisit } from "@/lib/c/role-access";
 
 /** href가 없는 메뉴는 화면이 아직 구현되지 않았습니다. */
 const NAV: { section: string; items: { label: string; href?: string }[] }[] = [
@@ -64,7 +65,13 @@ export function AppShell({
       <Sidebar current={current} eventCount={eventCount} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar breadcrumb={breadcrumb} />
-        <main className="flex flex-col gap-5 px-7 py-6">{children}</main>
+        <main className="flex flex-col gap-5 px-7 py-6">
+          {/* C(한지원) FR-168: 막힌 화면 주소로 왔을 때 안내 */}
+          <Suspense fallback={null}>
+            <DeniedNotice />
+          </Suspense>
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -136,12 +143,9 @@ function Topbar({ breadcrumb }: { breadcrumb: string }) {
       <Suspense fallback={<NotificationButton />}>
         <TopbarAlerts />
       </Suspense>
-      <Link
-        href="/field-notes"
-        className="rounded-[10px] px-4 py-2 text-sm font-medium text-ds-brand-600"
-      >
-        + 현장 메모
-      </Link>
+      <Suspense fallback={null}>
+        <FieldNoteButton />
+      </Suspense>
       <Suspense fallback={<span className="h-6 w-[78px]" />}>
         <TopbarRole />
       </Suspense>
@@ -210,6 +214,17 @@ async function SidebarUser() {
       <p className="text-sm font-medium text-ds-strong">{name}</p>
       <p className="text-xs text-ds-muted">{ROLE_LABEL[role]}</p>
     </div>
+  );
+}
+
+// C(한지원) FR-168: 현장 메모 화면에 못 들어가는 역할(영업팀장)에게는 버튼을 숨긴다
+async function FieldNoteButton() {
+  const role = await getRole();
+  if (!canVisit(role, "/field-notes")) return null;
+  return (
+    <Link href="/field-notes" className="rounded-[10px] px-4 py-2 text-sm font-medium text-ds-brand-600">
+      + 현장 메모
+    </Link>
   );
 }
 
