@@ -61,9 +61,12 @@ ITEMS: tuple[Item, ...] = (
          note="연락 희망·직접 요청·결정권자 재참석은 바로 넘기고, 이 기한까지 연락을 시작하지 않으면 놓친 고객"),
 )
 BY_KEY = {i.key: i for i in ITEMS}
-# 이 값을 실제로 읽는 코드가 연결된 항목. 연결 전 항목은 값만 저장되고 화면에 "연결 전"으로 보인다.
+# 이 값을 실제로 읽는 코드가 연결된 항목. 여기 없는 바꿀 수 있는 항목은 화면에서 '준비 중'으로 흐리게 막는다.
 # 연결은 각 코드 주인이 hooks.py 의 함수를 불러서 한다 (이 브랜치는 남의 코드를 고치지 않는다).
-APPLIED_KEYS: frozenset = frozenset({"exec_titles", "handoff_due_days"})   # 영업 인계 규칙(sales-lead)이 get_value 로 읽는다
+APPLIED_KEYS: frozenset = frozenset({
+    "exec_titles", "handoff_due_days",   # 영업 인계 규칙(sales-lead)이 get_value 로 읽는다
+    "decliner_answer",                   # install.py 가 개별 메일 만들 때 hooks.answer_enabled 로 읽는다 (main.py 시작 시 설치)
+})
 GROUPS = tuple(dict.fromkeys(i.group for i in ITEMS))
 
 

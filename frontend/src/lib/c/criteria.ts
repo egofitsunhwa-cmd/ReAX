@@ -91,7 +91,7 @@ export const sameValue = (a: CriterionValue, b: CriterionValue): boolean => JSON
 /** 화면에서 고친 값 중 지금 값과 다른 것만 */
 export function pendingChanges(items: Criterion[], draft: Record<string, CriterionValue>): { item: Criterion; value: CriterionValue }[] {
   return items
-    .filter((i) => i.editable && i.key in draft && !sameValue(draft[i.key], i.value))
+    .filter((i) => i.editable && i.applied && i.key in draft && !sameValue(draft[i.key], i.value))
     .map((item) => ({ item, value: draft[item.key] }));
 }
 

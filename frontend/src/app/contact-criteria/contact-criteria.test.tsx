@@ -29,7 +29,7 @@ const ITEMS: Criterion[] = [
   bool("decliner_thank_you", "미동의자에게 감사 메일 허용", { editable: false, note: "참석자 전원에게 보냄" }),
   bool("decliner_materials", "미동의자에게 발표 자료 허용", { editable: false }),
   bool("decliner_survey", "미동의자에게 설문 허용", { editable: false }),
-  bool("decliner_answer", "미동의자 질문 답변", { applied: false }),
+  bool("decliner_answer", "미동의자 질문 답변"),
   bool("exclude_absentees", "불참자 제외", { editable: false }),
   bool("hold_unconfirmed_consent", "동의 미확인 보류", { editable: false }),
   bool("recheck_before_send", "보내기 직전 재확인", { editable: false }),
@@ -77,8 +77,18 @@ describe("연락 기준 화면", () => {
     expect(screen.queryByText(/김선화 요구사항이라 이 화면에서 바꾸지 않고/)).not.toBeInTheDocument(); // 안내 문구는 뺐다 (12-03)
     expect(screen.queryByText(/본부장만 바꿀 수 있습니다/)).not.toBeInTheDocument();
     expect(screen.getAllByText("정책 고정").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("연결 전").length).toBeGreaterThan(0); // 아직 규칙에 연결 안 된 항목
+    expect(screen.queryByText("연결 전")).not.toBeInTheDocument(); // 개발용 표시는 화면에 없다
+    expect(screen.queryByText("준비 중")).not.toBeInTheDocument(); // 바꿀 수 있는 항목은 모두 실제로 적용된다
+    expect(screen.queryByText(/FR-\d/)).not.toBeInTheDocument(); // 요구사항 번호는 화면에 찍지 않는다
     expect(screen.getByRole("button", { name: /^저장/ })).toBeDisabled(); // 바꾼 게 없으면 저장 불가
+  });
+
+  it("아직 메일 규칙에 반영되지 않은 항목은 '준비 중'으로 막고 변경으로 세지 않는다", () => {
+    const items = ITEMS.map((i) => (i.key === "decliner_answer" ? { ...i, applied: false } : i));
+    render(<ContactCriteria data={DATA({ page: { ...PAGE, groups: [{ group: "전체", items }] } })} role="head" />);
+    expect(screen.getByRole("switch", { name: "미동의자 질문 답변" })).toBeDisabled();
+    expect(screen.getByText("준비 중")).toHaveAttribute("title", "아직 메일 규칙에 반영되지 않아 바꿀 수 없습니다");
+    expect(pendingChanges(items, { decliner_answer: false })).toEqual([]);
   });
 
   it("발송 제외 사유 9개와 뜻, 쓰는 메일 종류를 보여 준다 (FR-106)", () => {
