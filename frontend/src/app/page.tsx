@@ -311,12 +311,12 @@ function Interests({ insight }: { insight: InterestInsightResult }) {
           ))}
           {insight.data.gap && (
             <Link
-              href="/interests"
+              href={insight.data.gap.reason === "no_article" ? "/interests" : "/drafts?tab=custom"}
               className="text-xs font-medium text-ds-warn-600 hover:underline"
             >
               {insight.data.gap.reason === "no_article"
                 ? `${insight.data.gap.topic} 관련 발행 글 없음 → 콘텐츠 기획 제안`
-                : `${insight.data.gap.topic} 질문에 답하는 글 부족 → 콘텐츠 기획 제안`}
+                : `${insight.data.gap.topic} 질문에 답하는 글 부족 → 답변이 필요한 질문 보기`}
             </Link>
           )}
           <p className="text-xs text-ds-muted">

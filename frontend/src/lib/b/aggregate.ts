@@ -19,13 +19,22 @@ export function questionOf(r: InterestRecord): string | null {
 // ---- 관심사 추출 결과 표 -------------------------------------------------------------------------------------
 export type Judgement = 'confirmed' | 'estimated' | 'needs_check';
 
+/** 답변 말고 따로 확인할 것(관심사 분류 등). 답변이 필요한 항목은 메일 초안의 '답변이 필요한 질문'에서 처리한다. */
+export function interestReviewReasons(r: InterestRecord): string[] {
+  return r.review_reasons.filter((x) => !x.startsWith('담당자 답변 필요'));
+}
+export function needsInterestCheck(r: InterestRecord): boolean {
+  // 사유가 적혀 있지 않은 확인 항목도 사라지지 않게 남긴다
+  return r.needs_review && (r.review_reasons.length === 0 || interestReviewReasons(r).length > 0);
+}
+
 export interface TopicRow {
   topic: string;
   count: number;
   byQuestion: number;
   bySurvey: number;
   byInference: number;
-  reviewCount: number; // 담당자 확인이 필요한 항목 수 (needs_review)
+  reviewCount: number; // 관심사 확인이 필요한 항목 수 (답변이 필요한 항목은 제외)
   judgement: Judgement;
   basis: string;
 }
@@ -54,48 +63,35 @@ export function summarizeTopics(records: InterestRecord[]): TopicRow[] {
       if (t?.inferred) inferred++;
     }
     const judgement: Judgement = topic === UNCLASSIFIED ? 'needs_check' : inferred * 2 > rs.length ? 'estimated' : 'confirmed';
-    const row = { topic, count: rs.length, byQuestion, bySurvey, byInference, reviewCount: rs.filter((r) => r.needs_review).length };
+    const row = { topic, count: rs.length, byQuestion, bySurvey, byInference, reviewCount: rs.filter(needsInterestCheck).length };
     rows.push({ ...row, judgement, basis: basisText(row) });
   }
   return rows.sort((a, b) => (a.topic === UNCLASSIFIED ? 1 : b.topic === UNCLASSIFIED ? -1 : b.count - a.count));
 }
 
-// ---- 콘텐츠 매칭 --------------------------------------------------------------------------------------------
+// ---- 발행 글 목록 --------------------------------------------------------------------------------------------
 export interface ArticleRow {
   article: Article;
   recommendedCount: number;
-  rank: number | null; // 추천 순위 (추천된 글만)
   excluded: boolean; // 발송일 이후 등 확인 필요한 글 (FR-194)
-  basis: string;
 }
 
-export function articleRows(topic: string, records: InterestRecord[], articles: Article[], limit = 6): ArticleRow[] {
-  const recs = records.filter((r) => r.primary_topic === topic && r.recommendation.article_id);
+/** 발행 글 전체(주제를 주면 그 주제만). 추천이 많은 글, 새 글 순서이고 추천에서 빠진 글은 뒤에 둔다. */
+export function articleList(articles: Article[], records: InterestRecord[], topic: string | null = null): ArticleRow[] {
   const count = new Map<string, number>();
-  const reasons = new Map<string, string[]>();
-  for (const r of recs) {
-    const id = r.recommendation.article_id as string;
-    count.set(id, (count.get(id) ?? 0) + 1);
-    reasons.set(id, [...(reasons.get(id) ?? []), r.recommendation.reason]);
+  for (const r of records) {
+    const id = r.recommendation.article_id;
+    if (id) count.set(id, (count.get(id) ?? 0) + 1);
   }
-  const rows = articles
-    .filter((a) => a.topic === topic)
-    .map<ArticleRow>((a) => {
-      const rs = reasons.get(a.article_id) ?? [];
-      const basis = ['관심사', ...(rs.some((x) => x.includes('유사도')) ? ['질문'] : []), ...(rs.some((x) => x.includes('대상 독자')) ? ['대상 독자'] : [])];
-      return {
-        article: a,
-        recommendedCount: count.get(a.article_id) ?? 0,
-        rank: null,
-        excluded: a.status !== 'active',
-        basis: `${basis.join('·')} 일치`,
-      };
-    });
-  const ranked = rows.filter((r) => !r.excluded && r.recommendedCount > 0).sort((a, b) => b.recommendedCount - a.recommendedCount);
-  ranked.forEach((r, i) => (r.rank = i + 1));
-  const candidates = rows.filter((r) => !r.excluded && r.recommendedCount === 0).sort((a, b) => b.article.published_at.localeCompare(a.article.published_at));
-  const excluded = rows.filter((r) => r.excluded).sort((a, b) => a.article.published_at.localeCompare(b.article.published_at));
-  return [...ranked, ...candidates, ...excluded].slice(0, limit);
+  return articles
+    .filter((a) => !topic || a.topic === topic)
+    .map<ArticleRow>((a) => ({ article: a, recommendedCount: count.get(a.article_id) ?? 0, excluded: a.status !== 'active' }))
+    .sort(
+      (a, b) =>
+        Number(a.excluded) - Number(b.excluded) ||
+        b.recommendedCount - a.recommendedCount ||
+        b.article.published_at.localeCompare(a.article.published_at),
+    );
 }
 
 export function mmdd(date: string): string {
@@ -128,6 +124,28 @@ export function questionGroups(records: InterestRecord[]): QuestionGroup[] {
     by.set(norm, g);
   }
   return [...by.values()].sort((a, b) => Number(b.needsAnswer) - Number(a.needsAnswer) || b.records.length - a.records.length);
+}
+
+// ---- 관심사 확인 사유 -----------------------------------------------------------------------------------------
+export interface ReviewGroup {
+  key: string;
+  question: string | null;
+  why: string;
+  records: InterestRecord[];
+}
+
+/** 관심사 확인이 필요한 항목을 '어떤 질문, 어떤 사유'로 묶는다. */
+export function reviewGroups(records: InterestRecord[]): ReviewGroup[] {
+  const by = new Map<string, ReviewGroup>();
+  for (const r of records) {
+    const question = questionOf(r);
+    const why = `관심사 분류가 확실하지 않습니다${interestReviewReasons(r)[0] ? `: ${interestReviewReasons(r)[0]}` : '.'}`;
+    const key = `${question ? normalizeText(question) : ''}|${why}`;
+    const g = by.get(key) ?? { key, question, why, records: [] };
+    g.records.push(r);
+    by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => b.records.length - a.records.length);
 }
 
 export function approvedAnswerFor(group: QuestionGroup, answers: Answer[]): Answer | null {

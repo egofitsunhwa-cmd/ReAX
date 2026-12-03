@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,6 @@ const actions = vi.hoisted(() => ({
   runAnalysis: vi.fn(),
   editInterest: vi.fn(),
   fetchProfile: vi.fn(),
-  submitAnswer: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
 
@@ -33,60 +32,68 @@ const DATA: InterestsData = {
   ],
   events: [{ event_id: "E01", name: "테스트 세미나", event_type: "t", event_date: "2026-07-09", applications: 3, attended: 3, absent: 0, unknown: 0 }],
   attendees: { E01: ["p1", "p2", "p3"] },
+  names: { p1: "홍길동", p2: "김설문", p3: "박대표" },
   articles: [
     { article_id: "A1", published_at: "2026-09-10", channel: "블로그", title: "사내 AI 교육 도입 체크리스트", topic: "AI 교육", audience: "경영진", url: "https://x", status: "active", status_reason: null },
     { article_id: "A2", published_at: "2026-12-05", channel: "블로그", title: "AI 교육 ROI 측정법", topic: "AI 교육", audience: "HR", url: "https://y", status: "needs_check", status_reason: "미래" },
   ],
-  unmet: { "답하는 글이 없는 질문": [{ question: "교육 비용은 어느 정도인가요?", topic: "AI 교육", participants: 1, events: ["E01"], related_article: null, reason: null }], "주제별 미충족 질문 수": [["AI 교육", 1]], "추천 글 없는 관심사": [], "발행 글이 없는 주제": [], "새 주제 제안": [] },
   pending: [],
-  answers: [],
 };
 
 describe("관심사·콘텐츠 화면", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    actions.submitAnswer.mockResolvedValue({ ok: true, data: { approved: true, refreshed: 2, resolved: 1 } });
     actions.runAnalysis.mockResolvedValue({ ok: true, data: { changed: 5 } });
   });
   afterEach(() => cleanup());
 
-  it("관심사 표·콘텐츠 매칭·미충족·답변 초안을 데이터로 보여 주고 담당자 확인 건수를 남긴다", async () => {
-    render(<InterestContent data={DATA} canEdit isHead />);
-    expect(screen.getByText(/관심사 추출 결과 · 참석자 3명/)).toBeInTheDocument();
-    const table = screen.getByRole("table", { name: "관심사 추출 결과" });
+  it("관심사 분포와 발행 글을 보여 주고, 답변이 필요한 질문과 답변 작성은 여기에 없다", () => {
+    render(<InterestContent data={DATA} canEdit />);
+    expect(screen.getByText(/관심사 분포 · 전체 행사 참석 3건/)).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "관심사 분포" });
     expect(within(table).getByText("사전 질문 1 · 설문 1")).toBeInTheDocument();
     expect(within(table).getByText("직함·행사 유형 추론")).toBeInTheDocument();
-    expect(screen.getByText("콘텐츠 매칭 · AI 교육")).toBeInTheDocument();
-    expect(screen.getByText("추천 1")).toBeInTheDocument();
-    expect(screen.getByText("제외")).toBeInTheDocument();                      // 발송일 이후 글
-    expect(screen.getByText(/AI 교육 관심 1명 · 질문에 답하는 글 없음/)).toBeInTheDocument();
-    expect(screen.getByText("확인 1")).toBeInTheDocument();                    // 담당자 확인이 필요한 항목은 항상 보인다
-    expect((screen.getByLabelText("답변 초안") as HTMLTextAreaElement).value).toContain("「사내 AI 교육 도입 체크리스트」");
+    const articles = screen.getByRole("table", { name: "발행 글" });
+    expect(within(articles).getByText("1건")).toBeInTheDocument();
+    expect(within(articles).getByText("제외")).toBeInTheDocument(); // 발송일 이후 글
+    expect(screen.queryByText(/답할 글이 부족한 질문/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
-  it("행을 누르면 그 관심사의 콘텐츠 매칭으로 바뀐다", async () => {
+  it("관심사 행을 누르면 발행 글이 그 주제로 좁혀진다", async () => {
     const user = userEvent.setup();
-    render(<InterestContent data={DATA} canEdit isHead />);
-    await user.click(screen.getByText("보안"));
-    expect(screen.getByText("콘텐츠 매칭 · 보안")).toBeInTheDocument();
-    expect(screen.getByText(/이 관심사로 발행된 글이 없습니다/)).toBeInTheDocument();
+    render(<InterestContent data={DATA} canEdit />);
+    await user.click(within(screen.getByRole("table", { name: "관심사 분포" })).getByText("보안"));
+    expect(screen.getByText("발행 글 · 0편")).toBeInTheDocument();
+    expect(screen.getByText(/이 주제로 발행한 글이 없습니다/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("글 주제 선택"), "");
+    expect(screen.getByText("발행 글 · 2편")).toBeInTheDocument();
   });
 
-  it("답변 등록은 서버 액션으로 하고, 본부장은 바로 승인되며 영업팀장은 편집할 수 없다", async () => {
-    const user = userEvent.setup();
-    render(<InterestContent data={DATA} canEdit isHead />);
-    await user.click(screen.getByRole("button", { name: "초안에 반영" }));
-    await waitFor(() => expect(actions.submitAnswer).toHaveBeenCalledWith(expect.objectContaining({ question: "교육 비용은 어느 정도인가요?", eventId: "E01" })));
-    await screen.findByText(/승인 완료 · 메일 초안 2건 갱신, 담당자 확인 1건 해소/);
-    expect(refresh).toHaveBeenCalled();
-    cleanup();
-    render(<InterestContent data={DATA} canEdit={false} isHead={false} />);
-    // 분석 버튼은 업데이트가 필요한 참가자가 있을 때만 보이고, 편집 권한이 없으면 누를 수 없다
+  it("분석 업데이트 버튼은 필요한 참가자가 있을 때만 보이고, 편집 권한이 없으면 누를 수 없다", () => {
+    render(<InterestContent data={DATA} canEdit={false} />);
     expect(screen.queryByRole("button", { name: /분석 업데이트/ })).not.toBeInTheDocument();
     expect(screen.getByText("관심사 분석이 최신입니다")).toBeInTheDocument();
     cleanup();
-    render(<InterestContent data={{ ...DATA, pending: [{ participant_id: "p1", reason: "stale" }] }} canEdit={false} isHead={false} />);
+    render(<InterestContent data={{ ...DATA, pending: [{ participant_id: "p1", reason: "stale" }] }} canEdit={false} />);
     expect(screen.getByRole("button", { name: "분석 업데이트 (1명)" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "초안에 반영" })).toBeDisabled();
+  });
+
+  it("답변이 필요한 항목은 여기서 세지 않고(메일 초안에서 처리), 관심사 확인 항목만 이름으로 보여 준다", async () => {
+    const user = userEvent.setup();
+    render(<InterestContent data={DATA} canEdit />);
+    expect(screen.queryByRole("button", { name: /관심사 확인/ })).not.toBeInTheDocument(); // p1 은 답변만 필요
+    cleanup();
+    const unsure = rec("p3", "보안", [tag("보안", "job_title", "대표 → 경영진", true)], { needs_review: true, review_reasons: ["새 직함 매핑 확인 필요"] });
+    render(<InterestContent data={{ ...DATA, records: [DATA.records[0], DATA.records[1], unsure] }} canEdit />);
+    await user.click(screen.getByRole("button", { name: /관심사 확인 1/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/관심사 분류가 확실하지 않습니다: 새 직함 매핑 확인 필요/)).toBeInTheDocument();
+    expect(within(dialog).getByText("박대표")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/교육 비용은 어느 정도인가요/)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "사람별 근거 보기" }));
+    expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument(); // 관심사 수정은 참가자 상세에서 한다
+    expect(within(dialog).getByRole("link", { name: "참가자 상세에서 관심사 수정" })).toHaveAttribute("href", "/participants/p3");
+    expect(dialog.textContent).not.toMatch(/참가자 p3/);
   });
 });
