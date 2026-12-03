@@ -74,9 +74,12 @@ const checkbox =
 export function Participants({
   events,
   initial,
+  canManage = true,
 }: {
   events: { event_id: string; name: string }[];
   initial: ParticipantPage;
+  /** C(한지원): 내보내기·수동 병합 — 영업팀장에게는 숨김 (플로우 점검 12-03, 이예림 확인 필요) */
+  canManage?: boolean;
 }) {
   const [filters, setFilters] = useState<Filters>(INITIAL_FILTERS);
   const [data, setData] = useState(initial);
@@ -150,7 +153,7 @@ export function Participants({
             이메일 기준으로 동일인을 묶어 참가자별 통합 프로필을 만듭니다
           </p>
         </div>
-        {!isSurvey && (
+        {!isSurvey && canManage && (
           <div className="flex items-center gap-2">
             <button type="button" className={button.secondary}>
               내보내기

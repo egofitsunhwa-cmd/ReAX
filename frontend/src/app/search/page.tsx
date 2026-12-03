@@ -39,7 +39,7 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/search">["se
     return <Screen><p role="alert" className="rounded-[10px] bg-ds-danger-50 px-3.5 py-3 text-sm text-red-700">{errorText(e)}</p></Screen>;
   }
   if (result.too_short)
-    return <Screen><p className="text-sm text-ds-muted">검색어를 두 글자 이상 입력해 주세요. 참가자(이름·회사·직함·이메일), 행사, 메일 제목·받는 사람을 찾습니다.</p></Screen>;
+    return <Screen><p className="text-sm text-ds-muted">검색어를 두 글자 이상 입력해 주십시오. 참가자(이름·회사·직함·이메일), 행사, 메일 제목·받는 사람을 찾습니다.</p></Screen>;
   const { participants, events, mails } = result;
   const total = participants.total + events.total + mails.total;
   return (
@@ -50,7 +50,7 @@ async function Loaded({ searchParams }: { searchParams: PageProps<"/search">["se
       {total === 0 && <p className="text-sm text-ds-muted">일치하는 항목이 없습니다.</p>}
       <Section title="참가자" total={participants.total} shown={participants.items.length}>
         {participants.items.map((p) => (
-          <Row key={p.participant_id} href={`/participants/${p.participant_id}`} title={`${p.name} (${p.participant_id.slice(0, 6)})`}
+          <Row key={p.participant_id} href={`/participants/${p.participant_id}`} title={role === "sales" ? p.name : `${p.name} (${p.participant_id.slice(0, 6)})`} /* C: 영업팀장에게 ID 조각 숨김 (김선화 확인 필요) */
             detail={`${[p.company, p.job_title].filter(Boolean).join(" · ")} · ${p.email} · 참석 ${p.attended}/${p.events}회 · 최근 ${p.last_event}`} />
         ))}
       </Section>

@@ -169,19 +169,19 @@ def monitor(db: Session, src: ParticipantView, event_id: Optional[str] = None, o
         issues: list[str] = []
         if ended and attendees and not past:
             if state == "미생성":
-                issues.append(f"참석자 {len(attendees)}명의 감사 메일 초안이 아직 없음 (FR-062)")
+                issues.append(f"참석자 {len(attendees)}명의 감사 메일 초안이 아직 없음")
             elif missing:
-                issues.append(f"참석자 {len(attendees)}명 중 {len(missing)}명의 감사 메일 초안이 없음 (FR-062)")
+                issues.append(f"참석자 {len(attendees)}명 중 {len(missing)}명의 감사 메일 초안이 없음")
             if reasons.get("승인 지연"):
-                issues.append(f"예정 시점({at.strftime('%m.%d %H:%M')})이 지났는데 승인되지 않은 초안 {reasons['승인 지연']}건 → 승인 지연 (FR-063, 정책 §6)")
+                issues.append(f"예정 시점({at.strftime('%m.%d %H:%M')})이 지났는데 승인되지 않은 초안 {reasons['승인 지연']}건 → 승인 지연 (정책 §6)")
             if reasons.get("발송 지연"):
-                issues.append(f"승인됐지만 예정 시점({at.strftime('%m.%d %H:%M')})이 지나도 발송 처리되지 않은 초안 {reasons['발송 지연']}건 (FR-063)")
+                issues.append(f"승인됐지만 예정 시점({at.strftime('%m.%d %H:%M')})이 지나도 발송 처리되지 않은 초안 {reasons['발송 지연']}건")
             if alert_due and not reasons.get("승인 지연"):
                 issues.append(f"{alert_at.strftime('%m.%d %H:%M')}까지 미승인 초안 {len(unapproved)}건 → 매니저·본부장 알림 대상 (정책 §3.1)")
             if by_status.get("blocked"):
                 issues.append(f"링크 누락·연락처 오류 등으로 승인할 수 없는 초안 {by_status['blocked']}건 → 담당자 확인 필요")
             if not materials_ok:
-                issues.append("발표 자료: 강사 승인 전이라 자료 없이 보내도록 되어 있음 (FR-060, 정책 §3.1)")
+                issues.append("발표 자료: 강사 승인 전이라 자료 없이 보내도록 되어 있음 (정책 §3.1)")
         out.append({
             "event_id": ev_id, "name": ev.name, "event_date": ev.event_date.isoformat(), "ended": ended, "state": state,
             "scheduled_send_at": at.isoformat(), "approval_alert_at": alert_at.isoformat(), "approval_alert_due": alert_due,

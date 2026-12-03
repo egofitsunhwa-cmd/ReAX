@@ -61,9 +61,12 @@ ITEMS: tuple[Item, ...] = (
          note="연락 희망·직접 요청·결정권자 재참석은 바로 넘기고, 이 기한까지 연락을 시작하지 않으면 놓친 고객"),
 )
 BY_KEY = {i.key: i for i in ITEMS}
-# 이 값을 실제로 읽는 코드가 연결된 항목. 연결 전 항목은 값만 저장되고 화면에 "연결 전"으로 보인다.
+# 이 값을 실제로 읽는 코드가 연결된 항목. 여기 없는 바꿀 수 있는 항목은 화면에서 '준비 중'으로 흐리게 막는다.
 # 연결은 각 코드 주인이 hooks.py 의 함수를 불러서 한다 (이 브랜치는 남의 코드를 고치지 않는다).
-APPLIED_KEYS: frozenset = frozenset({"exec_titles", "handoff_due_days"})   # 영업 인계 규칙(sales-lead)이 get_value 로 읽는다
+APPLIED_KEYS: frozenset = frozenset({
+    "exec_titles", "handoff_due_days",   # 영업 인계 규칙(sales-lead)이 get_value 로 읽는다
+    "decliner_answer",                   # install.py 가 개별 메일 만들 때 hooks.answer_enabled 로 읽는다 (main.py 시작 시 설치)
+})
 GROUPS = tuple(dict.fromkeys(i.group for i in ITEMS))
 
 
@@ -213,10 +216,14 @@ def history(db: Session, key: Optional[str] = None, limit: int = 100) -> list:
     stmt = select(ContactCriteriaHistory).order_by(ContactCriteriaHistory.id.desc()).limit(limit)
     if key:
         stmt = stmt.where(ContactCriteriaHistory.key == key)
+    rows = list(db.scalars(stmt))
+    names = _names(db)
     return [{"id": h.id, "key": h.key, "label": BY_KEY[h.key].label if h.key in BY_KEY else h.key, "action": h.action,
              "old_value": h.old_value, "new_value": h.new_value, "reason": h.reason, "actor": h.actor,
-             "actor_role": h.actor_role, "requested_by": h.requested_by, "changed_at": h.changed_at.isoformat()}
-            for h in db.scalars(stmt)]
+             "actor_name": names.get(h.actor, h.actor), "actor_role": h.actor_role, "requested_by": h.requested_by,
+             "requested_by_name": names.get(h.requested_by, h.requested_by) if h.requested_by else None,
+             "changed_at": h.changed_at.isoformat()}
+            for h in rows]
 
 
 # ---------------------------------------------------------------- 매니저 변경 요청
@@ -232,20 +239,50 @@ def request_change(db: Session, key: str, value: Any, reason: Optional[str], act
     return req
 
 
-def _req_dict(r: ContactCriteriaRequest) -> dict:
+def _names(db: Session) -> dict:
+    """로그인 아이디 → 화면에 보일 이름. 계정 표가 없거나 못 읽으면 아이디 그대로."""
+    try:
+        from app.security.models import UserAccount
+        return {u.login_id: u.display_name for u in db.scalars(select(UserAccount))}
+    except Exception:  # noqa: BLE001 - 이름은 보조 정보라 화면을 막지 않는다
+        db.rollback()
+        return {}
+
+
+def _req_dict(r: ContactCriteriaRequest, names: Optional[dict] = None, current: Optional[dict] = None) -> dict:
+    names = names or {}
     return {"id": r.id, "key": r.key, "label": BY_KEY[r.key].label if r.key in BY_KEY else r.key,
-            "proposed_value": r.proposed_value, "reason": r.reason, "requested_by": r.requested_by, "status": r.status,
-            "decided_by": r.decided_by, "decision_note": r.decision_note, "created_at": r.created_at.isoformat(),
+            "current_value": (current or {}).get(r.key),
+            "proposed_value": r.proposed_value, "reason": r.reason, "requested_by": r.requested_by,
+            "requested_by_name": names.get(r.requested_by, r.requested_by), "status": r.status,
+            "decided_by": r.decided_by, "decided_by_name": names.get(r.decided_by, r.decided_by) if r.decided_by else None,
+            "decision_note": r.decision_note, "created_at": r.created_at.isoformat(),
             "decided_at": r.decided_at.isoformat() if r.decided_at else None}
 
 
-def list_requests(db: Session, status: Optional[str] = None) -> dict:
+def list_requests(db: Session, status: Optional[str] = None, requested_by: Optional[str] = None) -> dict:
+    """status 로 거르고, requested_by 를 주면 그 사람이 보낸 요청만 (매니저의 '내 변경 요청')."""
     stmt = select(ContactCriteriaRequest).order_by(ContactCriteriaRequest.id.desc())
     if status:
         stmt = stmt.where(ContactCriteriaRequest.status == status)
+    if requested_by:
+        stmt = stmt.where(ContactCriteriaRequest.requested_by == requested_by)
     rows = list(db.scalars(stmt))
     pending = db.scalars(select(ContactCriteriaRequest).where(ContactCriteriaRequest.status == "pending")).all()
-    return {"pending_count": len(pending), "requests": [_req_dict(r) for r in rows]}
+    names, cur = _names(db), current_values(db)
+    return {"pending_count": len(pending), "requests": [_req_dict(r, names, cur) for r in rows]}
+
+
+RESULT_ALERT_DAYS = 7
+
+
+def recent_results(db: Session, now: Optional[datetime] = None) -> int:
+    """매니저 상단 알림 '연락 기준 요청 결과': 최근 7일 안에 적용·반려된 요청 수.
+    알림에는 읽음 기록이 없어(저장 구조를 바꾸지 않음) 처리된 뒤 7일이 지나면 사라진다."""
+    from datetime import timedelta
+    since = (now or datetime.now(timezone.utc)) - timedelta(days=RESULT_ALERT_DAYS)
+    return len(db.scalars(select(ContactCriteriaRequest.id).where(
+        ContactCriteriaRequest.status != "pending", ContactCriteriaRequest.decided_at >= since)).all())
 
 
 def decide_request(db: Session, request_id: int, apply: bool, actor: str, role: str, note: Optional[str] = None) -> dict:
@@ -254,11 +291,19 @@ def decide_request(db: Session, request_id: int, apply: bool, actor: str, role: 
         raise LookupError("변경 요청을 찾을 수 없습니다")
     if r.status != "pending":
         raise CriteriaError("이미 처리된 요청입니다")
+    note = note.strip() if note and note.strip() else None
     if apply:
         # 요청한 값은 본부장이 적용하므로 이유에는 요청 이유를 그대로 쓰고, 이력에 요청자를 남긴다
         change(db, r.key, r.proposed_value, r.reason, actor, role, action="request_applied", requested_by=r.requested_by)
         r = db.get(ContactCriteriaRequest, request_id)
+    else:
+        # 반려는 이유를 꼭 받고, 값은 그대로지만 변경 이력에도 남긴다 (지금 값 → 요청 값, 이유 = 반려 이유)
+        if note is None:
+            raise CriteriaError("반려 이유를 적어 주십시오")
+        db.add(ContactCriteriaHistory(key=r.key, old_value=get_value(db, r.key), new_value=r.proposed_value,
+                                      action="request_rejected", reason=note, actor=actor, actor_role=role,
+                                      requested_by=r.requested_by))
     r.status, r.decided_by, r.decision_note = ("applied" if apply else "rejected"), actor, note
     r.decided_at = datetime.now(timezone.utc)
     db.commit()
-    return _req_dict(r)
+    return _req_dict(r, _names(db), current_values(db))

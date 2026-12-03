@@ -43,7 +43,7 @@ async function approveCall<T>(path: string, body: unknown): Promise<Result<T>> {
   const data = await res.json().catch(() => null);
   if (res.ok) return { ok: true, data: data as T };
   const d = data?.detail;
-  if (res.status === 401) return { ok: false, message: "로그인이 만료되었습니다. 다시 로그인해 주세요." };
+  if (res.status === 401) return { ok: false, message: "로그인이 만료되었습니다. 다시 로그인해 주십시오." };
   if (res.status === 403) return { ok: false, message: typeof d === "string" ? d : "이 권한으로는 승인할 수 없습니다." };
   if (d && typeof d === "object" && "problems" in d) return { ok: false, message: d.message, problems: d.problems };
   return { ok: false, message: typeof d === "string" ? d : "요청을 처리하지 못했습니다." };
@@ -72,6 +72,12 @@ export async function approveGroup(eventId: string | null, kind: MailKind, exclu
 export async function approveDrafts(draftIds: number[]): Promise<Result<{ approved: number }>> {
   if (!(await isStaff())) return DENIED;
   return approveCall("/api/approvals/approve", { draft_ids: draftIds });
+}
+
+/** 보낼 수 없는 메일(이미 보낸 행사의 감사 메일 · 7일 지난 맞춤·답변)을 한 번에 발송 제외로 정리 */
+export async function excludeUnsendable(draftIds: number[]): Promise<Result<{ excluded: number }>> {
+  if (!(await isStaff())) return DENIED;
+  return run(() => bFetch<{ excluded: number }>("/api/approvals/exclude-unsendable", { method: "POST", body: { draft_ids: draftIds } }));
 }
 
 export async function rejectDraft(draftId: number, reason: string): Promise<Result<unknown>> {

@@ -41,7 +41,7 @@ def test_batch_approval_expiry_and_send(client, monkeypatch):
     # 승인 안 된 초안이 기한(7/16 18:00)을 넘기면 보내지 않고 담당자 확인으로 남는다
     monkeypatch.setenv("REAX_AS_OF", "2026-07-20")
     st2 = client.get("/api/drafts/batch/status", params=body, headers=H["ops"]).json()
-    assert st2["expired"] == st2["unsent"] and any("FR-070" in i for i in st2["issues"]) or st2["unsent"] == 0
+    assert st2["expired"] == st2["unsent"] and any("행사 후 7일이 지나" in i for i in st2["issues"]) or st2["unsent"] == 0
 
 
 def test_repeat_contact_is_blocked_and_history_shows_it(client, monkeypatch):
@@ -92,7 +92,7 @@ def test_biweekly_cadence_is_enforced(client):
     """FR-077: 이미 만든 회차와 14일 미만이면 새 회차를 만들지 않는다. 같은 회차 재생성·14일 이상 간격은 허용."""
     assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-12-14"}).status_code == 200
     near = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-12-21"})
-    assert near.status_code == 422 and "FR-077" in near.json()["detail"]
+    assert near.status_code == 422 and "2주에 한 번만" in near.json()["detail"]
     assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-12-14"}).status_code == 200
     assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-12-28"}).status_code == 200
 

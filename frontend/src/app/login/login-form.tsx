@@ -16,7 +16,7 @@ export function LoginForm({ next, expired }: { next: string; expired: boolean })
       <input type="hidden" name="next" value={next} />
       {expired && !state && (
         <p role="status" className="rounded-lg bg-ds-warn-50 px-3 py-2 text-xs text-ds-warn-600">
-          로그인이 만료되었습니다. 다시 로그인해 주세요.
+          로그인이 만료되었습니다. 다시 로그인해 주십시오.
         </p>
       )}
       <label className="flex flex-col gap-1.5 text-xs font-medium text-ds-text">

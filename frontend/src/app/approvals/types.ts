@@ -34,6 +34,10 @@ export interface RejectedItem extends QueueItem {
   fixed: boolean;
 }
 
+export interface UnsendableItem extends QueueItem {
+  blocked_reason: string;
+}
+
 export interface QueueGroup {
   event_id: string | null;
   event_name: string | null;
@@ -55,10 +59,14 @@ export interface Queue {
     /** 승인된 초안 수(어느 화면에서 승인했든)와 그중 오늘 승인한 수. 옛 서버에는 없다. */
     approved?: number;
     approved_today?: number;
+    /** 승인해도 보낼 수 없어 따로 묶은 메일 수. 옛 서버에는 없다 */
+    unsendable?: number;
   };
   groups: QueueGroup[];
   items: QueueItem[];
   rejected: RejectedItem[];
+  /** 보낼 수 없음: 이미 감사 메일을 보낸 행사 · 행사 후 7일이 지난 맞춤·답변. 승인 대기 숫자에 넣지 않는다. 옛 서버에는 없다 */
+  unsendable?: UnsendableItem[];
   needs_re_request_draft_ids: number[];
 }
 
@@ -69,9 +77,17 @@ export interface KindPermission {
   reason: string | null;
 }
 
+/** 승인을 맡길 수 있는 운영 매니저 (GET /api/approvals/delegates) */
+export interface Delegate {
+  login_id: string;
+  name: string;
+}
+
 export interface Delegation {
   id: number;
   delegate: string | null;
+  /** 맡긴 사람의 계정 이름. 옛 서버에는 없다 */
+  delegate_name?: string | null;
   kinds: MailKind[];
   kind_labels: string[];
   include_individual: boolean;
@@ -96,9 +112,11 @@ export interface ApprovalLog {
   kind_label: string;
   event_name: string | null;
   subject: string;
-  action: "request" | "approve" | "reject" | "cancel";
+  action: "request" | "approve" | "reject" | "cancel" | "send" | "send_blocked" | "exclude";
   to_label: string;
   actor: string;
+  /** 화면에 보일 이름 (계정 이름, 없으면 역할 이름). 옛 서버에는 없다 */
+  actor_name?: string;
   actor_role: string;
   note: string | null;
   created_at: string;

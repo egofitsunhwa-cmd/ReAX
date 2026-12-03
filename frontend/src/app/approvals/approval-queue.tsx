@@ -5,7 +5,7 @@
 // 데이터는 서버(page.tsx → data.ts)가 읽고, 바꾼 뒤에는 router.refresh() 로 다시 읽는다.
 //
 // 고르기 규칙
-// - 묶음 메일: 처음부터 골라져 있고(묶음은 펼쳐서 보임) 체크를 풀면 빠진다.
+// - 묶음 메일: 처음에는 아무것도 골라져 있지 않다. 체크하거나 '전체 선택'으로 고른 메일만 승인한다.
 // - 한 통씩 확인할 메일(FR-113·114): 미리보기로 한 통씩 본 메일만 고를 수 있다. 승인할 때는 한 통씩 따로 승인 요청을
 //   보내서 백엔드의 '한 통씩' 규칙을 그대로 지킨다. 영업 보류 메일은 고를 수 없고 '영업 중이지만 보내기'로만.
 import { useRouter } from "next/navigation";
@@ -14,10 +14,11 @@ import { useMemo, useState, useTransition } from "react";
 import { Chip } from "@/components/chip";
 import { button } from "@/components/ds";
 
-import { approveDrafts, approveGroup, previewGroup, requestAgain } from "./actions";
+import { approveDrafts, approveGroup, excludeUnsendable, previewGroup, requestAgain } from "./actions";
 import type { QueueData } from "./data";
 import { DelegationPanel } from "./delegation-panel";
 import { ApproveDialog, PreviewDialog, RejectDialog } from "./dialogs";
+import { UnsendableList } from "./unsendable";
 import { ACTION_LABEL, groupLogs, recipientLine, shortTime } from "./format";
 import { type AllState, GroupBlock, MailRow, MailTable, type RowActions } from "./queue-rows";
 import { inTab, type Tab, TABS } from "./tabs";
@@ -26,7 +27,7 @@ import type { GroupPreview, KindPermission, MailKind, Problem, QueueGroup, Queue
 const groupKey = (g: { event_id: string | null; kind: MailKind }) => `${g.event_id ?? "-"}|${g.kind}`;
 
 type Pending =
-  | { mode: "group"; group: QueueGroup; preview: GroupPreview }
+  | { mode: "group"; group: QueueGroup; exclude: number[]; preview: GroupPreview }
   | { mode: "selected"; batch: number[]; single: number[] }
   | { mode: "one"; item: QueueItem };
 
@@ -48,7 +49,8 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
   const [refreshing, startRefresh] = useTransition();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [mine, setMine] = useState(initialMine && perms.role === "ops");
-  const [excluded, setExcluded] = useState<Map<string, Set<number>>>(new Map());
+  // 묶음마다 고른 메일. 처음에는 비어 있다(아무것도 미리 고르지 않음).
+  const [chosen, setChosen] = useState<Map<string, Set<number>>>(new Map());
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [seen, setSeen] = useState<Set<number>>(new Set());
   const [pending, setPending] = useState<Pending | null>(null);
@@ -82,8 +84,11 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
   }, [queue, tab, mine]);
 
   // 지금 화면에서 골라진 메일
+  const batchOf = (items: QueueItem[]) => items.filter((i) => !i.individual);
+  const excludedOf = (group: QueueGroup, items: QueueItem[]) =>
+    new Set(batchOf(items).filter((i) => !chosen.get(groupKey(group))?.has(i.draft_id)).map((i) => i.draft_id));
   const batchIds = view.groups.flatMap(({ group, items }) => perms.kinds[group.kind].batch
-    ? items.filter((i) => !i.individual && !excluded.get(groupKey(group))?.has(i.draft_id)).map((i) => i.draft_id)
+    ? batchOf(items).filter((i) => chosen.get(groupKey(group))?.has(i.draft_id)).map((i) => i.draft_id)
     : []);
   const selectable = view.singles.filter((i) => singleSelect(i, perms.kinds[i.kind], seen.has(i.draft_id))?.ok);
   const singleIds = view.singles.filter((i) => picked.has(i.draft_id)).map((i) => i.draft_id);
@@ -93,35 +98,34 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
   const seenSingles = view.singles.filter((i) => seen.has(i.draft_id)).length;
 
   function toggle(group: QueueGroup, id: number, keep: boolean) {
-    setExcluded((prev) => {
+    setChosen((prev) => {
       const next = new Map(prev);
       const set = new Set(next.get(groupKey(group)) ?? []);
-      if (keep) set.delete(id); else set.add(id);
+      if (keep) set.add(id); else set.delete(id);
       next.set(groupKey(group), set);
       return next;
     });
   }
   function toggleGroup(group: QueueGroup, items: QueueItem[], keep: boolean) {
-    setExcluded((prev) => new Map(prev).set(groupKey(group),
-      keep ? new Set() : new Set(items.filter((i) => !i.individual).map((i) => i.draft_id))));
+    setChosen((prev) => new Map(prev).set(groupKey(group), keep ? new Set(batchOf(items).map((i) => i.draft_id)) : new Set()));
   }
   function pick(id: number, on: boolean) {
     setPicked((prev) => { const n = new Set(prev); if (on) n.add(id); else n.delete(id); return n; });
   }
   function clearSelection() {
     setPicked(new Set());
-    setExcluded(new Map(view.groups.map(({ group, items }) =>
-      [groupKey(group), new Set(items.filter((i) => !i.individual).map((i) => i.draft_id))])));
+    setChosen(new Map());
   }
   function openPreview(item: QueueItem) {
     setPreviewing(item);
     setSeen((prev) => new Set(prev).add(item.draft_id));
   }
 
-  async function openGroup(group: QueueGroup) {
+  async function openGroup(group: QueueGroup, items: QueueItem[]) {
     setProblems([]);
-    const r = await previewGroup(group.event_id, group.kind, [...(excluded.get(groupKey(group)) ?? [])]);
-    if (r.ok) setPending({ mode: "group", group, preview: r.data });
+    const exclude = [...excludedOf(group, items)];
+    const r = await previewGroup(group.event_id, group.kind, exclude);
+    if (r.ok) setPending({ mode: "group", group, exclude, preview: r.data });
     else setMsg({ tone: "error", text: r.message });
   }
 
@@ -131,7 +135,7 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
     let approved = 0;
     let failed: { message: string; problems?: Problem[] } | null = null;
     if (pending.mode === "group") {
-      const r = await approveGroup(pending.group.event_id, pending.group.kind, [...(excluded.get(groupKey(pending.group)) ?? [])]);
+      const r = await approveGroup(pending.group.event_id, pending.group.kind, pending.exclude);
       if (r.ok) approved = r.data.approved; else failed = r;
     } else if (pending.mode === "one") {
       const r = await approveDrafts([pending.item.draft_id]);
@@ -152,7 +156,7 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
     }
     setBusy(false);
     if (approved) {
-      setPicked(new Set()); setExcluded(new Map());
+      setPicked(new Set()); setChosen(new Map());
       refresh();
     }
     if (!failed) {
@@ -167,11 +171,19 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
     }
   }
 
+  async function cleanUp(ids: number[]) {
+    const r = await excludeUnsendable(ids);
+    setMsg(r.ok
+      ? { tone: "ok", text: `보낼 수 없는 메일 ${r.data.excluded}통을 발송 제외로 정리했습니다. 승인 이력에 남습니다.` }
+      : { tone: "error", text: r.message });
+    refresh();
+  }
+
   async function reRequest(id: number) {
     const r = await requestAgain(id);
     setMsg(r.ok && r.data.requested
-      ? { tone: "ok", text: "다시 승인 요청했어요." }
-      : { tone: "error", text: r.ok ? r.data.results[0]?.message ?? "요청하지 못했어요" : r.message });
+      ? { tone: "ok", text: "다시 승인 요청했습니다." }
+      : { tone: "error", text: r.ok ? r.data.results[0]?.message ?? "요청하지 못했습니다" : r.message });
     refresh();
   }
 
@@ -203,13 +215,14 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-[22px] font-bold text-ds-strong">승인 현황</h1>
-          <p className="text-sm text-ds-muted">승인 요청된 메일을 확인하고 승인하거나 반려해요. 승인하면 발송 대기가 돼요.</p>
+          <p className="text-sm text-ds-muted">승인 요청된 메일을 확인하고 승인하거나 반려합니다. 승인하면 발송 대기가 됩니다.</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Chip tone="brand">승인 대기 {s.total}</Chip>
           <Chip tone="warn">한 통씩 {s.individual}</Chip>
           {s.delayed > 0 && <Chip tone="danger">지연 {s.delayed}</Chip>}
           {s.needs_re_request > 0 && <Chip tone="warn">다시 요청 필요 {s.needs_re_request}</Chip>}
+          {(queue.unsendable?.length ?? 0) > 0 && <Chip tone="danger">보낼 수 없음 {queue.unsendable?.length}</Chip>}
           <button type="button" className={button.text} onClick={refresh} disabled={refreshing}>
             {refreshing ? "불러오는 중…" : "새로고침"}
           </button>
@@ -219,7 +232,7 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
       {/* 가상 발송 안내 (FR-119 · NFR-013) */}
       <p className="flex items-center gap-2.5 rounded-[10px] bg-ds-info-50 px-3.5 py-3 text-sm text-ds-info-500">
         <Chip tone="info">가상 발송</Chip>
-        승인 전에는 어떤 메일도 발송 대기열에 들어가지 않아요. 지금은 실제 메일을 보내지 않고 화면에서만 발송 처리해요.
+        승인 전에는 어떤 메일도 발송 대기열에 들어가지 않습니다. 지금은 실제 메일을 보내지 않고 화면에서만 발송 처리합니다.
       </p>
 
       {/* 운영 매니저: 내 요청 현황 + 대리 승인 기간 (FR-109·117·118, FR-115·116) */}
@@ -255,7 +268,7 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
       )}
       {/* 승인 맡기기 설정 (FR-115·116) — 본부장만 */}
       {perms.role === "head" && (
-        <DelegationPanel delegations={data.delegations} asOf={queue.as_of}
+        <DelegationPanel delegations={data.delegations} delegates={data.delegates} asOf={queue.as_of}
           onChanged={(text) => { setMsg({ tone: "ok", text }); refresh(); }} />
       )}
 
@@ -303,9 +316,9 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
               <h2 className="text-sm font-bold text-ds-strong">행사별 묶음</h2>
               {view.groups.map(({ group, items }) => (
                 <GroupBlock key={groupKey(group)} group={group} items={items} asOf={queue.as_of} now={now}
-                  perm={perms.kinds[group.kind]} excluded={excluded.get(groupKey(group)) ?? new Set()}
+                  perm={perms.kinds[group.kind]} excluded={excludedOf(group, items)}
                   onToggle={(id, keep) => toggle(group, id, keep)} onToggleAll={(keep) => toggleGroup(group, items, keep)}
-                  onApproveGroup={() => openGroup(group)} actions={actions} />
+                  onApproveGroup={() => openGroup(group, items)} actions={actions} />
               ))}
             </section>
           )}
@@ -337,6 +350,9 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
               </div>
             </section>
           )}
+          {tab === "all" && !mine && (queue.unsendable?.length ?? 0) > 0 && (
+            <UnsendableList items={queue.unsendable ?? []} onPreview={openPreview} onCleanUp={cleanUp} />
+          )}
           {!view.groups.length && !view.singles.length && (
             <p className="rounded-xl border border-ds-line bg-ds-surface p-6 text-center text-sm text-ds-muted">
               {mine ? "내가 요청한 메일 중 승인 대기인 메일이 없습니다." : "승인 대기 중인 메일이 없습니다."}
@@ -350,19 +366,19 @@ export function ApprovalQueue({ data, initialTab = "all", initialMine = false }:
         <h2 className="text-sm font-bold text-ds-strong">최근 승인 이력</h2>
         <div className="rounded-xl border border-ds-line bg-ds-surface">
           {logs.length === 0 ? (
-            <p className="p-4 text-sm text-ds-muted">아직 기록이 없어요.</p>
+            <p className="p-4 text-sm text-ds-muted">아직 기록이 없습니다.</p>
           ) : (
             <ul className="divide-y divide-ds-line text-sm">
               {groupLogs(logs).slice(0, 15).map(({ first: l, items }) => (
                 <li key={l.id} className="px-4 py-2.5">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="w-24 text-ds-muted tabular-nums">{shortTime(l.created_at)}</span>
-                    <Chip tone={l.action === "reject" ? "danger" : l.action === "approve" ? "teal" : "neutral"}>
+                    <Chip tone={l.action === "reject" || l.action === "send_blocked" ? "danger" : l.action === "approve" ? "teal" : "neutral"}>
                       {ACTION_LABEL[l.action] ?? l.action}
                     </Chip>
                     <span className="min-w-0 flex-1 truncate">{l.kind_label} · {l.subject}</span>
                     {items.length > 1 && <Chip tone="brand">{items.length}통</Chip>}
-                    <span className="text-ds-muted">{l.actor}</span>
+                    <span className="text-ds-muted">{l.actor_name ?? l.actor}</span>
                   </div>
                   {l.note && <p className="pl-27 text-xs text-ds-muted">{l.note}</p>}
                 </li>
@@ -391,7 +407,7 @@ function RejectedList({ items, onReRequest, onPreview }: {
   items: QueueData["queue"]["rejected"]; onReRequest: (id: number) => void; onPreview: (it: QueueItem) => void;
 }) {
   if (!items.length) {
-    return <p className="rounded-xl border border-ds-line bg-ds-surface p-6 text-center text-sm text-ds-muted">반려된 메일이 없어요.</p>;
+    return <p className="rounded-xl border border-ds-line bg-ds-surface p-6 text-center text-sm text-ds-muted">반려된 메일이 없습니다.</p>;
   }
   return (
     <ul className="divide-y divide-ds-line rounded-xl border border-ds-line bg-ds-surface text-sm">

@@ -40,7 +40,7 @@ def hand_over(body: HandOverIn, db: Session = Depends(get_db), src: ParticipantV
               actor: Actor = Depends(require("ops", "head"))):
     """매니저 판단으로 넘기기 (요구사항 밖 추가). 이유 필수, 상태는 '영업팀 요청'."""
     try:
-        return _h(leads.hand_over(db, src, body.participant_id, body.event_id, body.reason, actor.name), detail=True)
+        return _h(leads.hand_over(db, src, body.participant_id, body.event_id, body.reason, actor.name, actor.role), detail=True)
     except LookupError as e:
         raise HTTPException(404, str(e))
     except ValueError as e:
@@ -74,8 +74,9 @@ def today(_: Actor = Depends(get_actor)):
 
 @router.get("/follow-ups")
 def follow_ups(db: Session = Depends(get_db), _: Actor = Depends(get_actor)):
-    """보류했다가 다시 연락할 날이 된 건 — 영업팀 할 일 (FR-141 ④)."""
-    return [{**_h(h), "follow_up_date": d.isoformat()} for h, d in status_rules.follow_ups_due(db, as_of())]
+    """다시 연락할 날이 잡힌 건 — 오늘까지(due=True)와 예정(due=False) 모두 (FR-141 ④, 플로우 점검 12-03)."""
+    on = as_of()
+    return [{**_h(h), "follow_up_date": d.isoformat(), "due": d <= on} for h, d in status_rules.follow_ups(db)]
 
 
 @router.get("/missing")

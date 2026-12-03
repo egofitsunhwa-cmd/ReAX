@@ -1,5 +1,6 @@
 // 서버 전용: 대시보드에 보일 값을 API 응답에서 계산합니다.
 import { type EventDetail, get, getEvents } from "@/lib/api";
+import { getAsOf } from "@/lib/as-of";
 
 import { getCandidates, getParticipants } from "./participants/data";
 
@@ -14,17 +15,18 @@ export type Dashboard = {
     unlinked: number;
     contact: number;
   };
-  /** `YYYY.MM.DD` (Asia/Seoul) */
+  /** `YYYY.MM.DD` — 백엔드 기준일(REAX_AS_OF) */
   today: string;
 };
 
 export async function loadDashboard(): Promise<Dashboard> {
-  const [events, people, candidates, contact, unlinked] = await Promise.all([
+  const [events, people, candidates, contact, unlinked, asOf] = await Promise.all([
     getEvents(),
     getParticipants(),
     getCandidates(),
     get<unknown[]>("/api/surveys/contact-check"),
     get<unknown[]>("/api/surveys/unlinked"),
+    getAsOf(),
   ]);
   events.sort((a, b) => a.event_id.localeCompare(b.event_id));
 
@@ -58,21 +60,6 @@ export async function loadDashboard(): Promise<Dashboard> {
       unlinked: unlinked.length,
       contact: contact.length,
     },
-    today: seoulDate(new Date()),
+    today: asOf.replaceAll("-", "."),
   };
-}
-
-/** `YYYY.MM.DD` (Asia/Seoul) */
-function seoulDate(date: Date) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: "Asia/Seoul",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    })
-      .formatToParts(date)
-      .map((part) => [part.type, part.value]),
-  );
-  return `${parts.year}.${parts.month}.${parts.day}`;
 }

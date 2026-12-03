@@ -28,7 +28,7 @@ class ContactCriteriaHistory(Base):
     key: Mapped[str] = mapped_column(String(64))
     old_value: Mapped[object] = mapped_column(JSONB, nullable=True)
     new_value: Mapped[object] = mapped_column(JSONB, nullable=True)
-    action: Mapped[str] = mapped_column(String(16))                    # change | reset | request_applied
+    action: Mapped[str] = mapped_column(String(16))                    # change | reset | request_applied | request_rejected
     reason: Mapped[str] = mapped_column(Text)
     actor: Mapped[str] = mapped_column(String(64))
     actor_role: Mapped[str] = mapped_column(String(16))

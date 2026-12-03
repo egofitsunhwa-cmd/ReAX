@@ -18,6 +18,7 @@
 """
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -29,10 +30,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import as_of
 from app.modules.communications import service as comm
-from app.modules.communications import thank_you
+from app.modules.communications import history as mail_history, schedule, thank_you
 from app.modules.communications.models import Draft
 from app.modules.participants.b_view import ParticipantView
 from app.modules.sales.models import SalesHandoff
+from app.workflows.screen_text import clean, clean_all
+from app.security.models import UserAccount
+from app.security.roles import ROLE_LABEL
 from app.workflows.models import (APPROVED, PENDING, REJECTED, STAGE_LABEL, ApprovalDelegation, ApprovalLog,
                                   ApprovalRequest)
 
@@ -80,7 +84,7 @@ def _is_hold_text(r: str) -> bool:
 def current_reasons(db: Session, d: Draft, req: "ApprovalRequest", kind: str, hold: Optional[bool] = None) -> list[str]:
     """한 통씩 확인할 이유를 지금 기준으로: 요청 때 저장한 이유에서 영업 보류 문구는 빼고,
     지금도 그 행사로 영업팀에 넘어가 있으면 HOLD_REASON 을 붙인다 (인계가 바뀌거나 문구가 바뀌어도 맞게)."""
-    reasons = [r for r in (req.individual_reasons or []) if not _is_hold_text(r)]
+    reasons = [r for r in clean_all(req.individual_reasons) if not _is_hold_text(r)]
     if sales_hold(db, d, kind) if hold is None else hold:
         reasons.append(HOLD_REASON)
     return reasons
@@ -102,6 +106,24 @@ def _log(db: Session, d: Draft, action: str, from_stage: Optional[str], to_stage
                        actor_role=role, draft_version=d.version, note=note))
 
 
+def cannot_send(db: Session, d: Draft) -> Optional[str]:
+    """승인해도 보낼 수 없는 메일이면 그 이유. 승인 대기에서 '보낼 수 없음'으로 따로 묶고 승인·발송을 막는다.
+    - 이미 감사 메일을 보낸 행사(과거 발송 기록)의 감사 메일 → 승인하면 한 번 더 나간다
+    - 행사 후 7일(최대 기한)이 지난 맞춤·답변 메일 → 메일 정책 §3.2 로 보내지 않는다"""
+    if d.sent_at:
+        return None
+    if d.kind == "thank_you" and d.event_id:
+        past = mail_history.past_sent_on(db, d.event_id)
+        if past:
+            return f"이미 보냄: {past.month:02d}.{past.day:02d}에 이 행사 감사 메일을 보낸 기록이 있습니다"
+    if d.deadline_at and schedule.now() > d.deadline_at:
+        return "보낼 수 없음: 행사 후 7일이 지났습니다"
+    return None
+
+
+EXCLUDED_BY_CLEANUP = "승인 현황에서 정리: "      # 발송 제외 이유 앞에 붙는다
+
+
 def is_stale(req: ApprovalRequest, d: Draft) -> bool:
     """요청한 뒤 문안이 바뀌었거나 승인할 수 없는 상태가 됐는가."""
     return req.draft_version != d.version or d.status != "ready" or d.sent_at is not None
@@ -112,12 +134,15 @@ def request_one(db: Session, src: ParticipantView, d: Draft, actor: str, role: s
         raise PermissionError("승인 요청은 운영 매니저·본부장만 할 수 있습니다")
     if d.sent_at:
         return RequestResult(d.id, False, "이미 발송 처리된 메일입니다")
+    blocked = cannot_send(db, d)
+    if blocked:
+        return RequestResult(d.id, False, blocked)
     if d.status != "ready":
         return RequestResult(d.id, False, f"'{STATUS_LABEL.get(d.status, d.status)}' 상태라 승인을 요청할 수 없습니다",
-                             list(d.reasons or []))
+                             clean_all(d.reasons))
     req = db.get(ApprovalRequest, d.id)
     if req and req.stage == REJECTED and req.draft_version == d.version:
-        return RequestResult(d.id, False, "반려된 메일입니다. 문안을 고친 뒤 다시 요청해 주세요 (FR-118)",
+        return RequestResult(d.id, False, "반려된 메일입니다. 문안을 고친 뒤 다시 요청해 주십시오",
                              [req.note] if req.note else [])
     if req and not is_stale(req, d) and req.stage == PENDING:
         return RequestResult(d.id, False, "이미 승인 대기 중입니다")
@@ -167,24 +192,56 @@ def _item(db: Session, d: Draft, req: ApprovalRequest, src: ParticipantView) -> 
         "individual": bool(reasons), "individual_reasons": reasons, "sales_hold": hold,
         "requested_by": req.requested_by, "requested_at": req.requested_at.isoformat(),
         "scheduled_send_at": d.scheduled_send_at.isoformat() if d.scheduled_send_at else None,
-        "delay": delay, "policy_warnings": len((d.policy or {}).get("warnings") or []),
+        "delay": delay, "policy_warnings": warning_count(d.policy),
         "personalization": list(d.personalization or []),      # FR-205 이렇게 맞춰 쓴 이유 (질문·관심 분야·지난 기록)
     }
 
 
+log = logging.getLogger(__name__)
+
+
+def warning_count(policy: Optional[dict]) -> int:
+    """정책 검사 경고 수. PolicyReport 는 warnings 를 숫자로 저장한다. 예전·다른 모양(목록)도 받는다."""
+    w = (policy or {}).get("warnings")
+    if isinstance(w, bool) or w is None:
+        return 0
+    if isinstance(w, int):
+        return max(w, 0)
+    try:
+        return len(w)
+    except TypeError:
+        return 0
+
+
+def _safe_item(db: Session, d: Draft, req: "ApprovalRequest", src: ParticipantView, broken: list[int]) -> Optional[dict]:
+    """메일 한 통을 못 그려도 목록 전체(승인 현황·대시보드·알림)가 멈추지 않게, 그 한 통만 빼고 센다."""
+    try:
+        return _item(db, d, req, src)
+    except Exception:                                   # noqa: BLE001 — 한 통 때문에 화면 전체가 500 이 되지 않게
+        log.exception("승인 목록: 초안 %s 을 그리지 못해 뺌", d.id)
+        broken.append(d.id)
+        return None
+
+
 def queue(db: Session, src: ParticipantView, kind: Optional[str] = None, event_id: Optional[str] = None) -> dict:
     """FR-110 승인 대기 목록. 요청한 뒤 문안이 바뀐 메일은 목록에서 빼고 '다시 요청 필요'로 따로 센다."""
-    items, stale = [], []
+    items, stale, broken, unsendable = [], [], [], []
     rows = db.execute(select(ApprovalRequest, Draft).join(Draft, Draft.id == ApprovalRequest.draft_id)
                       .where(ApprovalRequest.stage == PENDING).order_by(ApprovalRequest.requested_at, Draft.id))
     for req, d in rows:
+        if d.status == "excluded":                     # 발송 제외된 메일은 다시 요청할 일도 없다
+            continue
         if is_stale(req, d):
             stale.append(d.id)
             continue
-        it = _item(db, d, req, src)
-        if kind and it["kind"] != kind:
+        it = _safe_item(db, d, req, src, broken)
+        if it is None or (kind and it["kind"] != kind):
             continue
         if event_id and d.event_id != event_id:
+            continue
+        blocked = cannot_send(db, d)
+        if blocked:
+            unsendable.append({**it, "blocked_reason": blocked})
             continue
         items.append(it)
 
@@ -199,8 +256,8 @@ def queue(db: Session, src: ParticipantView, kind: Optional[str] = None, event_i
     rejected = []                                       # H-08 '반려' 탭 (FR-118): 고쳐서 다시 요청할 메일
     for req, d in db.execute(select(ApprovalRequest, Draft).join(Draft, Draft.id == ApprovalRequest.draft_id)
                              .where(ApprovalRequest.stage == REJECTED).order_by(ApprovalRequest.decided_at.desc())):
-        it = _item(db, d, req, src)
-        if (kind and it["kind"] != kind) or (event_id and d.event_id != event_id):
+        it = _safe_item(db, d, req, src, broken)
+        if it is None or (kind and it["kind"] != kind) or (event_id and d.event_id != event_id):
             continue
         rejected.append({**it, "reason": req.note, "rejected_by": req.decided_by,
                          "rejected_at": req.decided_at.isoformat() if req.decided_at else None,
@@ -218,28 +275,40 @@ def queue(db: Session, src: ParticipantView, kind: Optional[str] = None, event_i
         "summary": {"total": len(items), "individual": sum(it["individual"] for it in items),
                     "delayed": sum(bool(it["delay"]) for it in items),
                     "by_kind": {KIND_LABEL.get(k, k): n for k, n in by_kind.items()},
-                    "needs_re_request": len(stale),
+                    "needs_re_request": len(stale), "unreadable": len(broken), "unsendable": len(unsendable),
                     "approved": len(done), "approved_today": sum(1 for a in done if a.astimezone(KST).date() == today)},
         "groups": sorted(groups.values(), key=lambda g: (g["event_id"] or "", g["kind"])),
         "items": items,
         "rejected": rejected,
+        "unsendable": unsendable,
         "needs_re_request_draft_ids": stale,
     }
 
 
+def _names(db: Session) -> dict[str, str]:
+    """로그인 아이디 → 화면에 보일 이름. 계정에 없는 아이디(예: 예전 web.head)는 역할 이름으로 보인다."""
+    return {u.login_id: u.display_name for u in db.scalars(select(UserAccount))}
+
+
+def actor_name(names: dict[str, str], actor: str, role: Optional[str]) -> str:
+    return names.get(actor) or ROLE_LABEL.get(role or "", actor)
+
+
 def history(db: Session, draft_id: int) -> list[dict]:
     """FR-120 메일 한 통의 승인 기록 (오래된 것부터)."""
+    names = _names(db)
     return [{"id": x.id, "action": x.action, "from_stage": x.from_stage,
              "from_label": STAGE_LABEL.get(x.from_stage) if x.from_stage else None,
              "to_stage": x.to_stage, "to_label": STAGE_LABEL.get(x.to_stage, x.to_stage), "actor": x.actor,
-             "actor_role": x.actor_role, "draft_version": x.draft_version, "note": x.note,
+             "actor_name": actor_name(names, x.actor, x.actor_role),
+             "actor_role": x.actor_role, "draft_version": x.draft_version, "note": clean(x.note),
              "created_at": x.created_at.isoformat()}
             for x in db.scalars(select(ApprovalLog).where(ApprovalLog.draft_id == draft_id).order_by(ApprovalLog.id))]
 
 
 def recent_logs(db: Session, src: ParticipantView, limit: int = 30) -> list[dict]:
     """H-08 ④ 승인 이력: 최근 승인·반려·요청 기록 (메일 이름·시각·한 사람·결과)."""
-    out = []
+    out, names = [], _names(db)
     rows = db.execute(select(ApprovalLog, Draft).join(Draft, Draft.id == ApprovalLog.draft_id)
                       .order_by(ApprovalLog.id.desc()).limit(min(max(limit, 1), 200)))
     for x, d in rows:
@@ -248,7 +317,8 @@ def recent_logs(db: Session, src: ParticipantView, limit: int = 30) -> list[dict
         out.append({"id": x.id, "draft_id": d.id, "kind": kind, "kind_label": KIND_LABEL.get(kind, kind),
                     "event_name": ev.name if ev else None, "subject": d.subject, "action": x.action,
                     "to_label": STAGE_LABEL.get(x.to_stage, x.to_stage), "actor": x.actor, "actor_role": x.actor_role,
-                    "note": x.note, "created_at": x.created_at.isoformat()})
+                    "actor_name": actor_name(names, x.actor, x.actor_role),
+                    "note": clean(x.note), "created_at": x.created_at.isoformat()})
     return out
 
 
@@ -275,10 +345,18 @@ class ApprovalError(ValueError):
 DELEGATABLE = tuple(KIND_LABEL)
 
 
-def _delegation(x: ApprovalDelegation) -> dict:
+def ops_managers(db: Session) -> list[dict]:
+    """승인을 맡길 수 있는 사람: 쓰는 중인 운영 매니저 계정."""
+    rows = db.scalars(select(UserAccount).where(UserAccount.role == "ops", UserAccount.active.is_(True))
+                      .order_by(UserAccount.display_name, UserAccount.login_id))
+    return [{"login_id": u.login_id, "name": u.display_name} for u in rows]
+
+
+def _delegation(x: ApprovalDelegation, names: Optional[dict] = None) -> dict:
     today = as_of()
     active = x.canceled_at is None and x.start_date <= today <= x.end_date
-    return {"id": x.id, "delegate": x.delegate, "kinds": x.kinds,
+    return {"id": x.id, "delegate": x.delegate,
+            "delegate_name": (names or {}).get(x.delegate) if x.delegate else None, "kinds": x.kinds,
             "kind_labels": [KIND_LABEL.get(k, k) for k in x.kinds], "include_individual": x.include_individual,
             "start_date": x.start_date.isoformat(), "end_date": x.end_date.isoformat(), "active": active,
             "created_by": x.created_by, "canceled_by": x.canceled_by,
@@ -292,17 +370,20 @@ def create_delegation(db: Session, *, actor: str, role: str, kinds: list[str], s
         raise PermissionError("승인 맡기기는 본부장만 정할 수 있습니다")
     bad = [k for k in kinds if k not in DELEGATABLE]
     if not kinds or bad:
-        raise ApprovalError(f"메일 종류를 골라 주세요 ({', '.join(KIND_LABEL.values())})")
+        raise ApprovalError(f"메일 종류를 골라 주십시오 ({', '.join(KIND_LABEL.values())})")
     if start_date > end_date:
         raise ApprovalError("시작일이 종료일보다 늦을 수 없습니다")
     if end_date < as_of():
         raise ApprovalError("이미 지난 기간입니다")
-    x = ApprovalDelegation(delegate=(delegate or "").strip() or None, kinds=list(dict.fromkeys(kinds)),
+    delegate = (delegate or "").strip() or None
+    if delegate and delegate not in {m["login_id"] for m in ops_managers(db)}:
+        raise ApprovalError("맡길 사람은 운영 매니저 목록에서 골라 주십시오")
+    x = ApprovalDelegation(delegate=delegate, kinds=list(dict.fromkeys(kinds)),
                            include_individual=include_individual, start_date=start_date, end_date=end_date,
                            created_by=actor)
     db.add(x)
     db.commit()
-    return _delegation(x)
+    return _delegation(x, _names(db))
 
 
 def cancel_delegation(db: Session, delegation_id: int, *, actor: str, role: str) -> dict:
@@ -314,11 +395,12 @@ def cancel_delegation(db: Session, delegation_id: int, *, actor: str, role: str)
     if x.canceled_at is None:
         x.canceled_by, x.canceled_at = actor, datetime.now(timezone.utc)
         db.commit()
-    return _delegation(x)
+    return _delegation(x, _names(db))
 
 
 def list_delegations(db: Session) -> list[dict]:
-    return [_delegation(x) for x in db.scalars(select(ApprovalDelegation).order_by(ApprovalDelegation.id.desc()))]
+    names = _names(db)
+    return [_delegation(x, names) for x in db.scalars(select(ApprovalDelegation).order_by(ApprovalDelegation.id.desc()))]
 
 
 def authority(db: Session, actor: str, role: str, kind: str, individual: bool) -> tuple[bool, bool, str]:
@@ -362,8 +444,11 @@ def _check(db: Session, src: ParticipantView, draft_id: int, actor: str, role: s
     req = db.get(ApprovalRequest, draft_id)
     if req is None or req.stage != PENDING:
         return None, f"승인 대기 중인 메일이 아닙니다 ({STAGE_LABEL.get(req.stage, '요청 전') if req else '요청 전'})"
+    blocked = cannot_send(db, d)
+    if blocked:
+        return None, blocked
     if is_stale(req, d):
-        return None, "요청한 뒤 문안이 바뀌었거나 승인할 수 없는 상태입니다. 다시 요청해 주세요"
+        return None, "요청한 뒤 문안이 바뀌었거나 승인할 수 없는 상태입니다. 다시 요청해 주십시오"
     kind = mail_kind(d, src)
     reasons = current_reasons(db, d, req, kind)
     if batch and reasons:
@@ -388,7 +473,7 @@ def approve(db: Session, src: ParticipantView, draft_ids: list[int], actor: str,
     한 통씩 확인할 메일(FR-113·114)은 여러 통과 함께 승인할 수 없다."""
     ids = list(dict.fromkeys(draft_ids))
     if not ids:
-        raise ApprovalError("승인할 메일을 골라 주세요")
+        raise ApprovalError("승인할 메일을 골라 주십시오")
     batch = len(ids) > 1
     ok, problems = [], []
     for i in ids:
@@ -441,7 +526,7 @@ def reject(db: Session, src: ParticipantView, draft_id: int, reason: str, actor:
     """FR-117 부적절한 문안 반려. 이유 필수. 반려는 한 통씩."""
     reason = (reason or "").strip()
     if len(reason) < 2:
-        raise ApprovalError("반려 이유를 적어 주세요")
+        raise ApprovalError("반려 이유를 적어 주십시오")
     got, why = _check(db, src, draft_id, actor, role, batch=False)
     if not got:
         if "본부장" in why and "대기" in why:
@@ -471,12 +556,34 @@ def cancel_approval(db: Session, draft_id: int, reason: str, actor: str, role: s
     return {"draft_id": d.id, "stage": PENDING, "stage_label": STAGE_LABEL[PENDING]}
 
 
+def exclude_unsendable(db: Session, draft_ids: list[int], actor: str, role: str) -> dict:
+    """'보낼 수 없음' 메일을 한 번에 정리한다: 발송 제외로 바꾸고 이유를 남긴다. 보낼 수 있는 메일은 건드리지 않는다."""
+    if role not in REQUEST_ROLES:
+        raise PermissionError("정리는 운영 매니저·본부장만 할 수 있습니다")
+    done, skipped = [], []
+    for i in dict.fromkeys(draft_ids):
+        d, req = db.get(Draft, i), db.get(ApprovalRequest, i)
+        why = cannot_send(db, d) if d is not None else None
+        if d is None or req is None or req.stage != PENDING or not why:
+            skipped.append(i)
+            continue
+        d.status, d.reasons = "excluded", [EXCLUDED_BY_CLEANUP + why]
+        d.approved_by = d.approved_at = None
+        _log(db, d, "exclude", PENDING, PENDING, actor, role, why)
+        done.append(i)
+    db.commit()
+    return {"excluded": len(done), "draft_ids": done, "skipped": skipped}
+
+
 def can_send(db: Session, d: Draft) -> tuple[bool, str]:
     """FR-119 보낼 수 있는가: 이 흐름에서 승인됐고, 승인 뒤 문안이 바뀌지 않았고, 아직 안 보냄.
     (가상 발송 FR-122 를 만들 때 이 함수로 막는다. 김선화 감사 메일 가상 발송은 approved_at 으로 같은 규칙을 지킨다.)"""
     req = db.get(ApprovalRequest, d.id)
     if d.sent_at:
         return False, "이미 발송 처리됨"
+    blocked = cannot_send(db, d)
+    if blocked:
+        return False, blocked
     if req is None or req.stage != APPROVED or not d.approved_at:
         return False, "승인되지 않은 메일은 보낼 수 없습니다"
     if req.draft_version != d.version or d.status != "ready":

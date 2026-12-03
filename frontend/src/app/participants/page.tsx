@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { getEvents } from "@/lib/api";
+import { getRole } from "@/lib/b/role-server";
 import { INITIAL_FILTERS } from "@/lib/participants";
 
 import { loadParticipantPage } from "./data";
@@ -20,15 +21,17 @@ export default function ParticipantsPage() {
 }
 
 async function LoadedScreen() {
-  const [events, initial] = await Promise.all([
+  const [events, initial, role] = await Promise.all([
     getEvents(),
     loadParticipantPage(INITIAL_FILTERS),
+    getRole(),
   ]);
   events.sort((a, b) => a.event_id.localeCompare(b.event_id));
 
   return (
     <Screen eventCount={events.length}>
       <Participants
+        canManage={role !== "sales"} // C(한지원): 영업팀장에게 내보내기·수동 병합 숨김 (플로우 점검 12-03, 이예림 확인 필요)
         events={events.map(({ event_id, name }) => ({ event_id, name }))}
         initial={initial}
       />

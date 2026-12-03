@@ -8,11 +8,14 @@ import { Chip, type ChipTone } from "@/components/chip";
 import { button } from "@/components/ds";
 import type { Role } from "@/lib/b/role";
 import {
+  ADOPTION_LABEL,
   CONTACT_METHODS,
   IN_PROGRESS,
+  NEEDS_FOLLOW_UP,
   OUTCOME_TO_STATUS,
   OUTCOMES,
   rankOf,
+  type FollowUp,
   type Handoff,
   type HandoffDetail,
   type HandoffStatus,
@@ -58,6 +61,7 @@ export function SalesHandoffs({
   initialHandOver = null,
   focus = null,
   initialTab,
+  initialView,
 }: {
   data: SalesData;
   role: Role;
@@ -67,6 +71,8 @@ export function SalesHandoffs({
   focus?: { participantId: string; name: string } | null;
   /** ?tab= 으로 들어오면 그 탭을 연다 (상단 알림 '다시 연락할 날' 등) */
   initialTab?: Tab;
+  /** ?view= 으로 들어오면 인계 목록을 그 상태만 걸러 연다 (상단 알림 '영업팀 요청'·'영업 결과 도착') */
+  initialView?: View;
 }) {
   const router = useRouter();
   useAutoRefresh(); // 다른 사람이 맡기·결과 입력한 것이 30초 안에 보이게 (화면 점검 12-03)
@@ -94,7 +100,16 @@ export function SalesHandoffs({
   const [detail, setDetail] = useState<HandoffDetail | null>(null);
   const [resultTarget, setResultTarget] = useState<Handoff | null>(null);
   // 거르기 (화면 점검 12-03): 행사 · 상태, 숫자 카드를 누르면 그 상태만 (이름·회사 검색은 main 검색칸)
-  const [filter, setFilter] = useState<Filter>({ event: "", view: "" });
+  const [filter, setFilter] = useState<Filter>({ event: "", view: initialView ?? "" });
+  // 이미 이 화면에 있을 때 알림으로 ?view= 만 바뀌면, 인계 목록 탭으로 옮기고 그 상태로 거른다
+  const [seenView, setSeenView] = useState(initialView);
+  if (initialView !== seenView) {
+    setSeenView(initialView);
+    if (initialView) {
+      setFilter((f) => ({ ...f, view: initialView }));
+      setTab("handoffs");
+    }
+  }
   const team = role !== "sales";
   /** 영업팀장만 연락 결과를 적는다 (FR-140·176). 매니저·본부장에게는 버튼을 주지 않는다 */
   const onResult = team ? undefined : setResultTarget;
@@ -138,12 +153,17 @@ export function SalesHandoffs({
       }
     });
 
-  const openDetail = (h: Handoff) =>
+  // 어느 줄의 상세를 불러오는 중인지 — 그 줄 버튼에 '불러오는 중…' (플로우 점검 12-03)
+  const [loadingId, setLoadingId] = useState<number | null>(null);
+  const openDetail = (h: Handoff) => {
+    setLoadingId(h.id);
     start(async () => {
       const r = await fetchHandoffDetail(h.id);
+      setLoadingId(null);
       if (r.ok) setDetail(r.data);
       else setMessage({ ok: false, text: r.message });
     });
+  };
 
   const word = query.trim().toLowerCase();
   const match = (x: { participant_id: string; name: string | null; company?: string | null }) =>
@@ -153,6 +173,13 @@ export function SalesHandoffs({
   const candidates = data.candidates.filter((l) => match(l) && inEvent(l, filter));
   const missing = data.missing?.filter((l) => match(l) && inEvent(l, filter)) ?? null;
   const followUps = data.followUps.filter((h) => match(h) && inEvent(h, filter));
+  // 다시 연락할 날: 오늘까지 / 예정 (플로우 점검 12-03 — 앞으로 잡힌 날도 보이게)
+  const isDue = (f: FollowUp) => f.due ?? (!data.today || f.follow_up_date <= data.today);
+  const dueNow = followUps.filter(isDue);
+  const upcoming = followUps.filter((f) => !isDue(f));
+  // 같은 사람의 다른 행사 건 — 행사마다 따로 나와도 서로 알 수 있게 (플로우 점검 12-03)
+  const byPerson = new Map<string, Handoff[]>();
+  for (const h of data.handoffs) byPerson.set(h.participant_id, [...(byPerson.get(h.participant_id) ?? []), h]);
   const eventNames = [...new Set([...data.handoffs, ...data.candidates].map((r) => r.event_name).filter(Boolean))] as string[];
   // 고르기는 지금 화면에 보이는(검색·이 사람만 보기로 거른) 줄만 대상
   const handoffSel: Selection | undefined = team
@@ -169,7 +196,7 @@ export function SalesHandoffs({
   const tabs: { key: Tab; label: string; n: number }[] = [
     { key: "handoffs", label: "인계 목록", n: hs.length },
     { key: "candidates", label: "영업 후보", n: candidates.length },
-    { key: "followups", label: "다시 연락할 날", n: followUps.length },
+    { key: "followups", label: "다시 연락할 날", n: dueNow.length },
     ...(missing ? [{ key: "missing" as const, label: "인계 누락", n: missing.length }] : []),
   ];
 
@@ -180,7 +207,9 @@ export function SalesHandoffs({
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold text-ds-strong">영업 인계</h1>
           <p className="text-[13px] text-ds-muted">
-            정해진 조건으로 참가자를 영업팀에 넘기고, 넘긴 뒤 진행을 확인합니다
+            {team
+              ? "정해진 조건으로 참가자를 영업팀에 넘기고, 넘긴 뒤 진행을 확인합니다"
+              : "넘겨받은 고객에게 연락하고 결과를 남깁니다. 영업 후보는 '맡기'를 누르면 넘어옵니다"}
           </p>
         </div>
         {team && (
@@ -220,7 +249,7 @@ export function SalesHandoffs({
         />
         {focused && (
           <p role="status" className="flex items-center gap-2 rounded-full bg-ds-brand-50 px-3 py-1.5 text-xs font-medium text-ds-brand-600">
-            {focused.name} ({focused.participantId.slice(0, 6)}) 님만 보는 중
+            {focused.name} 님만 보는 중
             {data.handoffs.some((h) => h.participant_id === focused.participantId) ? " · 이미 영업팀에 넘어간 건이 있습니다" : ""}
             <button type="button" className="underline" onClick={() => setFocused(null)}>전체 보기</button>
           </p>
@@ -275,12 +304,13 @@ export function SalesHandoffs({
           </div>
         )}
         {tab === "handoffs" && (
-          <HandoffTable rows={hs} team={team} busy={pending} onRequest={setRequestTarget} onHistory={openDetail} onResult={onResult} sel={handoffSel} />
+          <HandoffTable rows={hs} team={team} busy={pending} loadingId={loadingId} others={byPerson} onRequest={setRequestTarget} onHistory={openDetail} onResult={onResult} sel={handoffSel} />
         )}
         {tab === "candidates" && (
           <LeadTable
             rows={candidates}
             sel={leadSel}
+            others={byPerson}
             empty="영업 후보가 없습니다."
             action={(l) =>
               team ? (
@@ -300,17 +330,29 @@ export function SalesHandoffs({
             }
           />
         )}
-        {tab === "followups" && (
-          <HandoffTable
-            rows={followUps}
-            team={team}
-            busy={pending}
-            onRequest={setRequestTarget}
-            onHistory={openDetail}
-            onResult={onResult}
-            followUp
-          />
-        )}
+        {tab === "followups" &&
+          ([
+            ["오늘까지", dueNow, "오늘까지 다시 연락할 건이 없습니다."],
+            ["예정", upcoming, "앞으로 잡힌 다시 연락할 날이 없습니다."],
+          ] as const).map(([label, rows, empty]) => (
+            <div key={label} role="region" aria-label={`다시 연락할 날 ${label}`}>
+              <h3 className="border-b border-ds-line bg-ds-canvas px-5 py-2 text-xs font-bold text-ds-muted">
+                {label} {rows.length}건
+              </h3>
+              <HandoffTable
+                rows={rows}
+                team={team}
+                busy={pending}
+                loadingId={loadingId}
+                others={byPerson}
+                onRequest={setRequestTarget}
+                onHistory={openDetail}
+                onResult={onResult}
+                followUp
+                empty={empty}
+              />
+            </div>
+          ))}
         {tab === "missing" && missing && (
           <LeadTable
             rows={missing ?? []}
@@ -379,6 +421,7 @@ export function SalesHandoffs({
       {detail && (
         <DetailDialog
           d={detail}
+          team={team}
           onClose={() => setDetail(null)}
           onResult={
             onResult && detail.handoff.status !== "종료"
@@ -400,12 +443,14 @@ function Kpis({ data, active, onPick }: { data: SalesData; active: View; onPick:
   const count = (s: HandoffStatus[]) => hs.filter((h) => s.includes(h.status)).length;
   const cards = [
     { label: "인계 대기", view: "인계 대기" as View, value: count(["인계 대기"]) },
+    // 영업팀이 아직 손대지 않은 요청 — 진행 중과 따로 센다 (대시보드 '대응' 숫자와 맞춤, 플로우 점검 12-03)
+    { label: "영업팀 요청", view: "영업팀 요청" as View, value: count(["영업팀 요청"]), sub: "아직 안 받음" },
     { label: "영업 진행 중", view: "진행 중" as View, value: count(IN_PROGRESS) },
     { label: "완료", view: "종료" as View, value: count(["종료"]), sub: data.inquiries ? `문의 ${data.inquiries.total}` : undefined },
     { label: "기한 초과", view: "기한 초과" as View, value: hs.filter((h) => h.overdue).length, danger: true, sub: "놓친 고객" },
   ];
   return (
-    <div className="grid grid-cols-4 gap-3">
+    <div className="grid grid-cols-5 gap-3">
       {cards.map((c) => (
         <div
           key={c.label}
@@ -456,10 +501,18 @@ function HandoffTable({
   onResult,
   followUp = false,
   sel,
+  loadingId = null,
+  others,
+  empty,
 }: {
   rows: (Handoff & { follow_up_date?: string })[];
   team: boolean;
   busy: boolean;
+  /** 상세를 불러오는 중인 줄 */
+  loadingId?: number | null;
+  /** 같은 사람의 인계 건 전부 (participant_id → 건) */
+  others?: Map<string, Handoff[]>;
+  empty?: string;
   onRequest: (h: Handoff) => void;
   onHistory: (h: Handoff) => void;
   /** 영업팀장에게만 넘긴다 */
@@ -468,7 +521,7 @@ function HandoffTable({
   sel?: Selection;
 }) {
   if (!rows.length)
-    return <p className="px-5 py-8 text-center text-sm text-ds-muted">{followUp ? "오늘 다시 연락할 건이 없습니다." : "인계된 고객이 없습니다."}</p>;
+    return <p className="px-5 py-8 text-center text-sm text-ds-muted">{empty ?? (followUp ? "다시 연락할 건이 없습니다." : "인계된 고객이 없습니다.")}</p>;
   return (
     <table className="w-full text-left text-[13px]">
       <thead className="text-xs text-ds-muted">
@@ -493,6 +546,7 @@ function HandoffTable({
               <p className="text-xs text-ds-muted">
                 {[h.company, h.job_title].filter(Boolean).join(" · ")} · {h.event_name}
               </p>
+              <OtherCases list={others?.get(h.participant_id)} self={h.id} />
             </td>
             <td className="px-3 py-3">
               <div className="flex flex-wrap gap-1">
@@ -507,15 +561,23 @@ function HandoffTable({
               {(h.basis?.length ?? 0) > 1 && <span className="text-ds-muted"> 외 {h.basis!.length - 1}</span>}
             </td>
             <td className="px-3 py-3">
-              {followUp ? md(h.follow_up_date) : h.overdue ? <Chip tone="danger">{md(h.due_date)} · {h.overdue_days ? `${h.overdue_days}일 초과` : "초과"}</Chip> : md(h.due_date)}
+              {followUp ? (
+                md(h.follow_up_date)
+              ) : h.overdue ? (
+                <Chip tone="danger">{md(h.due_date)} · {h.overdue_days ? `${h.overdue_days}일 초과` : "초과"}</Chip>
+              ) : h.next_contact ? (
+                <span title="다시 연락할 날">다시 연락 {md(h.next_contact)}</span>
+              ) : (
+                md(h.due_date)
+              )}
             </td>
             <td className="px-3 py-3"><Chip tone={STATUS_TONE[h.status]}>{h.status}</Chip></td>
             <td className="px-3 py-3 text-ds-muted">{md(h.status_changed_at)}</td>
             <td className="px-5 py-3 text-right whitespace-nowrap [&>button+button]:ml-2">
               <button type="button" className={button.secondary} disabled={busy} onClick={() => onHistory(h)}>
-                상세
+                {loadingId === h.id ? "불러오는 중…" : "상세"}
               </button>
-              {team && !["영업팀 요청", "종료"].includes(h.status) && (
+              {team && h.status === "인계 대기" && (
                 <button type="button" className={button.secondary} disabled={busy} onClick={() => onRequest(h)}>
                   영업팀 요청
                 </button>
@@ -539,11 +601,14 @@ function LeadTable({
   empty,
   action,
   sel,
+  others,
 }: {
   rows: Lead[];
   empty: string;
   action: (l: Lead) => React.ReactNode;
   sel?: Selection;
+  /** 이미 인계된 사람 표시용 (participant_id → 인계 건) */
+  others?: Map<string, Handoff[]>;
 }) {
   if (!rows.length) return <p className="px-5 py-8 text-center text-sm text-ds-muted">{empty}</p>;
   return (
@@ -567,6 +632,7 @@ function LeadTable({
               <p className="text-xs text-ds-muted">
                 {[l.company, l.job_title].filter(Boolean).join(" · ")} · {l.event_name}
               </p>
+              <OtherCases list={others?.get(l.participant_id)} lead />
             </td>
             <td className="px-3 py-3">
               <div className="flex flex-wrap gap-1">
@@ -671,7 +737,7 @@ function ReasonDialog({
           disabled={busy || (required && !text.trim())}
           onClick={() => onSubmit(text)}
         >
-          확인
+          {busy ? "처리 중…" : "확인"}
         </button>
       </div>
     </Modal>
@@ -688,7 +754,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /** 인계 상세 — FR-138 전달 묶음(행사·질문·누가 어떤 답·설문·관심사·과거 연락·근거), FR-144 연락 결과(역할별), FR-141 상태 이력 */
-function DetailDialog({ d, onClose, onResult }: { d: HandoffDetail; onClose: () => void; onResult?: () => void }) {
+function DetailDialog({ d, team, onClose, onResult }: { d: HandoffDetail; team: boolean; onClose: () => void; onResult?: () => void }) {
   const { handoff: h, results, history } = d;
   const p = h.packet ?? {};
   const prev = p.행사?.["이전 참석"] ?? [];
@@ -699,10 +765,24 @@ function DetailDialog({ d, onClose, onResult }: { d: HandoffDetail; onClose: () 
           <Link href={`/participants/${h.participant_id}`} className="font-medium text-ds-brand-600 hover:underline">
             참가자 상세 열기 →
           </Link>
-          <Link href={`/drafts?event=${h.event_id}`} className="font-medium text-ds-brand-600 hover:underline">
-            이 행사 메일 보기 →
-          </Link>
+          {/* 메일 초안 화면은 영업팀장이 들어갈 수 없어 매니저·본부장에게만 (플로우 점검 12-03) */}
+          {team && (
+            <Link href={`/drafts?event=${h.event_id}`} className="font-medium text-ds-brand-600 hover:underline">
+              이 행사 메일 보기 →
+            </Link>
+          )}
         </nav>
+        {!team && (
+          <Section title="연락처">
+            <dl className="grid grid-cols-[56px_1fr] gap-y-1">
+              <dt className="text-ds-muted">이메일</dt>
+              <dd>{p.참가자?.이메일 || "명단에 없음"}</dd>
+              <dt className="text-ds-muted">전화</dt>
+              {/* 행사 명단(가상데이터 01_참가자명단)에 전화번호 칸이 없어 받을 수 없습니다 */}
+              <dd className="text-ds-muted">연락처 없음 · 행사 명단에 전화번호가 없습니다</dd>
+            </dl>
+          </Section>
+        )}
         <Section title="참가자 · 행사">
           {[p.참가자?.회사, p.참가자?.직함].filter(Boolean).join(" · ")} · {p.행사?.행사명} ({md(p.행사?.개최일)})
           <br />
@@ -721,7 +801,8 @@ function DetailDialog({ d, onClose, onResult }: { d: HandoffDetail; onClose: () 
         </Section>
         {p.설문 && (
           <Section title="설문">
-            듣고 싶은 주제 {p.설문["듣고 싶은 주제"] ?? "—"} · 도입 검토 {p.설문["도입 검토"] ?? "—"} · 연락 희망{" "}
+            듣고 싶은 주제 {p.설문["듣고 싶은 주제"] ?? "—"} · 도입 검토{" "}
+            {p.설문["도입 검토"] ? (ADOPTION_LABEL[p.설문["도입 검토"]] ?? p.설문["도입 검토"]) : "—"} · 연락 희망{" "}
             {p.설문["연락 희망"] ? "예" : "아니오"}
           </Section>
         )}
@@ -756,6 +837,9 @@ function DetailDialog({ d, onClose, onResult }: { d: HandoffDetail; onClose: () 
           )}
         </Section>
         <Section title="상태 이력">
+          {h.status === "영업팀 요청" && h.status_note && !history.some((c) => c.to === "영업팀 요청") && (
+            <p className="mb-2 rounded-lg bg-ds-danger-50 px-3.5 py-2.5 text-[13px] text-ds-text">영업팀 요청 · {h.status_note}</p>
+          )}
           <HistoryList h={h} rows={history} />
         </Section>
         {onResult && (
@@ -827,7 +911,9 @@ function ResultDialog({
   const [followUp, setFollowUp] = useState("");
   const next = outcome ? OUTCOME_TO_STATUS[outcome] : null;
   const needReason = next === "종료";
-  const needDate = next === "보류";
+  // 다시 연락할 날: 회신 없음·다음 분기 재연락은 필수, 진행 안 함은 없음, 나머지(견적·미팅 등)는 다음 할 일 날짜로 선택 (플로우 점검 12-03)
+  const needDate = next === "보류" || (!!outcome && NEEDS_FOLLOW_UP.includes(outcome));
+  const askDate = !!outcome && next !== "종료";
   const missing = !outcome
     ? "결과를 골라 주십시오"
     : !contactedAt
@@ -836,7 +922,7 @@ function ResultDialog({
         ? "종료하는 이유를 적어 주십시오"
         : needDate && !followUp
           ? "다시 연락할 날을 적어 주십시오"
-          : needDate && followUp < contactedAt
+          : followUp && askDate && followUp < contactedAt
             ? "다시 연락할 날은 연락한 날이나 그 뒤여야 합니다"
             : null;
   return (
@@ -873,11 +959,13 @@ function ResultDialog({
             </select>
           </label>
         </div>
-        {needDate && (
+        {askDate && (
           <label className={fieldLabel}>
-            다시 연락할 날 (필수)
+            {needDate ? "다시 연락할 날 (필수)" : "다음 할 일 날짜 (선택)"}
             <input type="date" value={followUp} min={contactedAt} onChange={(e) => setFollowUp(e.target.value)} className={field} />
-            <span className="text-xs font-normal text-ds-muted">그날 &apos;다시 연락할 날&apos; 탭에 다시 올라옵니다.</span>
+            <span className="text-xs font-normal text-ds-muted">
+              {outcome === "회신 없음" ? "회신이 없으면 끝난 것이 아닙니다. " : ""}그날 &apos;다시 연락할 날&apos; 탭에 다시 올라옵니다.
+            </span>
           </label>
         )}
         <label className={fieldLabel}>
@@ -903,13 +991,26 @@ function ResultDialog({
           disabled={busy || !!missing}
           onClick={() =>
             outcome &&
-            onSubmit({ outcome, contacted_at: contactedAt, method, memo, ...(needDate ? { follow_up_date: followUp } : {}) })
+            onSubmit({ outcome, contacted_at: contactedAt, method, memo, ...(askDate && followUp ? { follow_up_date: followUp } : {}) })
           }
         >
-          저장
+          {busy ? "저장 중…" : "저장"}
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** 같은 사람의 다른 행사 건 (플로우 점검 12-03) — 행사마다 따로 나와도 이미 진행·종료된 건을 알 수 있게.
+ *  영업 후보 줄(lead)에서는 이미 인계된 건 전부를 보여 준다. */
+function OtherCases({ list, self, lead = false }: { list?: Handoff[]; self?: number; lead?: boolean }) {
+  const rest = (list ?? []).filter((o) => o.id !== self);
+  if (!rest.length) return null;
+  return (
+    <p className="mt-0.5 text-xs text-ds-warn-600">
+      {lead ? "이미 인계됨" : "다른 행사 건"}:{" "}
+      {rest.map((o) => `${o.event_name ?? o.event_id} ${o.status}${o.status_changed_at ? ` ${md(o.status_changed_at)}` : ""}`).join(" · ")}
+    </p>
   );
 }
 
@@ -933,7 +1034,7 @@ type Selection = {
 const handoffKey = (h: Handoff) => `h${h.id}`;
 const leadKey = (l: Lead) => `${l.participant_id}|${l.event_id}`;
 /** 이미 '영업팀 요청'이거나 종료된 건은 고를 수 없다 */
-const hsKeys = (rows: Handoff[]) => rows.filter((h) => !["영업팀 요청", "종료"].includes(h.status)).map(handoffKey);
+const hsKeys = (rows: Handoff[]) => rows.filter((h) => h.status === "인계 대기").map(handoffKey); // 영업팀 요청은 인계 대기 건에만 (플로우 점검 12-03)
 
 function SelectAllCell({ sel }: { sel: Selection }) {
   const all = sel.keys.length > 0 && sel.keys.every((k) => sel.picked.has(k));
@@ -965,8 +1066,8 @@ function SelectCell({ sel, k, label }: { sel: Selection; k: string; label: strin
   );
 }
 
-/** 거르기 (화면 점검 12-03) */
-type View = "" | "인계 대기" | "진행 중" | "종료" | "기한 초과";
+/** 거르기 (화면 점검 12-03). '영업팀 요청'·'결과 도착'은 상단 알림에서 ?view= 로 들어온다 (12-03 마무리) */
+export type View = "" | "인계 대기" | "진행 중" | "종료" | "기한 초과" | "영업팀 요청" | "결과 도착";
 type Filter = { event: string; view: View };
 
 function inEvent(r: { event_name: string | null }, f: Filter): boolean {
@@ -974,7 +1075,8 @@ function inEvent(r: { event_name: string | null }, f: Filter): boolean {
 }
 
 function matchesView(h: Handoff, v: View): boolean {
-  if (v === "인계 대기" || v === "종료") return h.status === v;
+  if (v === "인계 대기" || v === "종료" || v === "영업팀 요청") return h.status === v;
+  if (v === "결과 도착") return !!h.result_new;
   if (v === "진행 중") return IN_PROGRESS.includes(h.status);
   if (v === "기한 초과") return h.overdue;
   return true;
@@ -986,6 +1088,8 @@ const VIEWS: { value: View; label: string }[] = [
   { value: "진행 중", label: "영업 진행 중" },
   { value: "종료", label: "완료(종료)" },
   { value: "기한 초과", label: "기한 초과" },
+  { value: "영업팀 요청", label: "영업팀 요청" },
+  { value: "결과 도착", label: "결과 도착(최근 7일)" },
 ];
 
 function FilterBar({

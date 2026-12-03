@@ -226,14 +226,14 @@ describe("영업 인계 화면", () => {
     expect(screen.getByRole("tab", { name: /인계 목록/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("매니저는 체크박스로 여러 건을 골라 한 번에 '영업팀 요청'을 붙인다 (요청·종료 건은 고를 수 없음)", async () => {
+  it("매니저는 체크박스로 여러 건을 골라 한 번에 '영업팀 요청'을 붙인다 (인계 대기 건만 고를 수 있음)", async () => {
     actions.requestSalesTeamMany.mockResolvedValue(ok({ done: 2, failed: [] }));
     render(<SalesHandoffs data={data()} role="ops" />);
     expect(screen.getByRole("checkbox", { name: "참가자4 고르기" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "참가자2 고르기" })).toBeDisabled(); // 영업팀이 진행 중 (견적 요청)
     await userEvent.click(screen.getByRole("checkbox", { name: "모두 고르기" }));
     const bar = screen.getByRole("region", { name: "고른 건 한 번에" });
-    expect(bar).toHaveTextContent("3건 고름");
-    await userEvent.click(screen.getByRole("checkbox", { name: "참가자2 고르기" }));
+    expect(bar).toHaveTextContent("2건 고름");
     await userEvent.click(within(bar).getByRole("button", { name: "고른 2건 영업팀 요청" }));
     await userEvent.type(screen.getByRole("textbox"), "연락 늦음");
     await userEvent.click(screen.getByRole("button", { name: "확인" }));
@@ -304,5 +304,131 @@ describe("영업 인계 화면", () => {
     expect(screen.getByText("인계된 고객이 없습니다.")).toBeInTheDocument();                     // 행사 B + '가상' 검색 → 없음
     await userEvent.click(screen.getByRole("button", { name: "거르기 풀기" }));
     expect(names()).toHaveLength(3);                                         // 검색칸 '가상'은 그대로
+  });
+});
+
+describe("상단 알림에서 ?view= 로 들어오기 (12-03 마무리)", () => {
+  const rows = () =>
+    data({
+      handoffs: [
+        handoff(1),
+        handoff(2, { status: "영업팀 요청" }),
+        handoff(3, { status: "연락 완료", result_new: true }),
+      ],
+    });
+  const names = () => screen.getAllByRole("row").slice(1).map((r) => r.textContent ?? "");
+
+  it("영업팀장: '영업팀 요청' 알림을 누르면 그 건만 보인다", () => {
+    render(<SalesHandoffs data={rows()} role="sales" initialView="영업팀 요청" />);
+    const shown = names();
+    expect(shown.some((t) => t.includes("참가자2"))).toBe(true);
+    expect(shown.some((t) => t.includes("참가자1") || t.includes("참가자3"))).toBe(false);
+  });
+
+  it("매니저: '영업 결과 도착' 알림을 누르면 최근 결과가 들어온 건만 보이고, 화면에 있는 중에 바뀌어도 따라간다", () => {
+    const { rerender } = render(<SalesHandoffs data={rows()} role="ops" />);
+    expect(names().length).toBe(3);
+    rerender(<SalesHandoffs data={rows()} role="ops" initialView="결과 도착" />);
+    const shown = names();
+    expect(shown.length).toBe(1);
+    expect(shown[0]).toContain("참가자3");
+  });
+});
+
+describe("'영업팀 요청'은 인계 대기 건에만 (플로우 점검 12-03)", () => {
+  it("매니저: 영업팀이 진행 중인 건에는 '영업팀 요청' 버튼도, 고르기 칸도 없다", () => {
+    render(
+      <SalesHandoffs
+        role="ops"
+        data={data({ handoffs: [handoff(1), handoff(2, { overdue: true }), handoff(3, { status: "미팅 확정" }), handoff(4, { status: "연락 완료" })] })}
+      />,
+    );
+    const row = (n: string) => screen.getAllByRole("row").find((r) => r.textContent?.includes(n))!;
+    for (const n of ["참가자1", "참가자2"]) {
+      expect(within(row(n)).queryByRole("button", { name: "영업팀 요청" })).not.toBeNull();
+    }
+    for (const n of ["참가자3", "참가자4"]) {
+      expect(within(row(n)).queryByRole("button", { name: "영업팀 요청" })).toBeNull();
+      expect((within(row(n)).getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
+    }
+  });
+});
+
+describe("영업팀장 플로우 점검 (12-03)", () => {
+  const fu = (id: number, date: string, due: boolean) => ({ ...handoff(id, { status: "연락 완료" as const }), follow_up_date: date, due });
+
+  it("'다시 연락할 날' 탭은 오늘까지와 예정을 나눠 보여 준다 (08)", async () => {
+    render(<SalesHandoffs data={data({ missing: null, today: "2026-10-01", followUps: [fu(5, "2026-10-01", true), fu(6, "2026-10-08", false)] })} role="sales" />);
+    const tab = screen.getByRole("tab", { name: /다시 연락할 날/ });
+    expect(tab).toHaveTextContent("1");                                         // 알림 '다시 연락 필요'와 같은 수
+    await userEvent.click(tab);
+    expect(screen.getByRole("region", { name: "다시 연락할 날 오늘까지" })).toHaveTextContent("참가자5");
+    const later = screen.getByRole("region", { name: "다시 연락할 날 예정" });
+    expect(later).toHaveTextContent("참가자6");
+    expect(later).toHaveTextContent("10.08");
+  });
+
+  it("목록 기한 칸에 다시 연락할 날을 보이고, 같은 사람의 다른 행사 건을 알려 준다 (05·08)", () => {
+    const d = data({
+      missing: null,
+      handoffs: [
+        handoff(1, { status: "보류", next_contact: "2026-10-20" }),
+        handoff(7, { participant_id: "p1", event_id: "E02", event_name: "세미나 B", status: "종료", status_changed_at: "2026-10-01T09:00:00+09:00" }),
+      ],
+      candidates: [lead(1, { participant_id: "p1", event_name: "세미나 C" })],
+    });
+    render(<SalesHandoffs data={d} role="sales" />);
+    const row = screen.getAllByRole("row").find((r) => r.textContent?.includes("세미나 A"))!;
+    expect(row).toHaveTextContent("다시 연락 10.20");
+    expect(row).toHaveTextContent("다른 행사 건: 세미나 B 종료 10.01");
+  });
+
+  it("영업 후보에 이미 인계된 사람은 표시한다 (05)", async () => {
+    const d = data({ missing: null, candidates: [lead(1, { participant_id: "p2" })] });
+    render(<SalesHandoffs data={d} role="sales" />);
+    await userEvent.click(screen.getByRole("tab", { name: /영업 후보/ }));
+    expect(screen.getAllByRole("row").find((r) => r.textContent?.includes("후보1"))).toHaveTextContent("이미 인계됨: 세미나 A 견적 요청");
+  });
+
+  it("'영업팀 요청'은 진행 중에 섞지 않고 따로 센다 (14·15)", () => {
+    const d = data({ handoffs: [handoff(1, { status: "영업팀 요청" }), handoff(2, { status: "견적 요청" })] });
+    render(<SalesHandoffs data={d} role="sales" />);
+    expect(screen.getByRole("group", { name: "영업팀 요청" })).toHaveTextContent("1건");
+    expect(screen.getByRole("group", { name: "영업 진행 중" })).toHaveTextContent("1건");
+  });
+
+  it("영업팀장 상세: 연락처를 맨 위에 보이고, 들어갈 수 없는 메일 화면 링크는 없다 (03·10)", async () => {
+    actions.fetchHandoffDetail.mockResolvedValue(ok({
+      handoff: { ...handoff(2), packet: { 참가자: { 이메일: "kim@example.com" }, 설문: { "도입 검토": "yes", "연락 희망": true } } },
+      results: [],
+      history: [],
+    }));
+    render(<SalesHandoffs data={data({ missing: null })} role="sales" />);
+    const row = screen.getAllByRole("row").find((r) => r.textContent?.includes("참가자2"))!;
+    await userEvent.click(within(row).getByRole("button", { name: "상세" }));
+    const dialog = await screen.findByRole("dialog", { name: "참가자2 님 인계 상세" });
+    expect(dialog).toHaveTextContent("kim@example.com");
+    expect(dialog).toHaveTextContent("연락처 없음 · 행사 명단에 전화번호가 없습니다");
+    expect(dialog).toHaveTextContent("도입 검토 예");                            // yes 그대로 나오지 않게
+    expect(within(dialog).queryByRole("link", { name: "이 행사 메일 보기 →" })).toBeNull();
+  });
+
+  it("회신 없음은 다시 연락할 날이 있어야 저장되고, 견적 요청은 다음 할 일 날짜를 고를 수 있다 (06)", async () => {
+    actions.addResult.mockResolvedValue(ok({ id: 1, status_after: "연락 완료" }));
+    render(<SalesHandoffs data={data({ missing: null, today: "2026-10-01" })} role="sales" />);
+    const row = screen.getAllByRole("row").find((r) => r.textContent?.includes("참가자1"))!;
+    await userEvent.click(within(row).getByRole("button", { name: "결과 입력" }));
+    const dialog = screen.getByRole("dialog");
+    const save = within(dialog).getByRole("button", { name: "저장" });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "견적 요청" }));
+    expect(within(dialog).getByText("다음 할 일 날짜 (선택)")).toBeInTheDocument();
+    expect(save).toBeEnabled();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "회신 없음" }));
+    expect(within(dialog).getByText("다시 연락할 날 (필수)")).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    const [, followUp] = Array.from(dialog.querySelectorAll<HTMLInputElement>('input[type="date"]'));
+    fireEvent.change(followUp, { target: { value: "2026-10-06" } });
+    await userEvent.click(save);
+    expect(actions.addResult).toHaveBeenCalledWith(1, expect.objectContaining({ outcome: "회신 없음", follow_up_date: "2026-10-06" }));
   });
 });

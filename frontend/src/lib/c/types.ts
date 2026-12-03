@@ -31,6 +31,10 @@ export interface Handoff {
   rules_version: string;
   status_changed_at: string | null;
   status_note?: string | null;
+  /** 다시 연락할 날 (보류·회신 없음·견적·미팅의 다음 할 일 날짜, 종료 건은 null) — 플로우 점검 12-03 */
+  next_contact?: string | null;
+  /** 최근 7일 안에 연락 결과가 입력됨 — 매니저 '영업 결과 도착' 알림 (12-03 마무리) */
+  result_new?: boolean;
 }
 
 /** 영업 후보·인계 누락 한 줄 (GET /api/sales/candidates, /api/sales/missing) */
@@ -50,6 +54,8 @@ export interface Lead {
 
 export interface FollowUp extends Handoff {
   follow_up_date: string;
+  /** 오늘(기준일)까지면 true, 앞으로 잡힌 날이면 false */
+  due?: boolean;
 }
 
 export interface StatusChange {
@@ -116,7 +122,8 @@ export interface InquiryReport {
   }[];
 }
 
-export const IN_PROGRESS: HandoffStatus[] = ["연락 완료", "견적 요청", "미팅 확정", "보류", "영업팀 요청"];
+/** 영업팀이 손댄 진행 중 상태. '영업팀 요청'은 아직 영업팀이 손대지 않은 건이라 따로 센다 (플로우 점검 12-03) */
+export const IN_PROGRESS: HandoffStatus[] = ["연락 완료", "견적 요청", "미팅 확정", "보류"];
 
 /** FR-140·141 영업 연락 결과 → 바뀌는 상태 (백엔드 sales/service.py OUTCOME_TO_STATUS 와 같게) */
 export const OUTCOME_TO_STATUS = {
@@ -129,6 +136,10 @@ export const OUTCOME_TO_STATUS = {
   "진행 안 함": "종료",
 } as const satisfies Record<string, HandoffStatus>;
 export type Outcome = keyof typeof OUTCOME_TO_STATUS;
+/** 다시 연락할 날이 꼭 있어야 하는 결과 — 회신 없음이 끝난 일로 사라지지 않게 (플로우 점검 12-03, 백엔드 status_rules.NEEDS_FOLLOW_UP) */
+export const NEEDS_FOLLOW_UP: Outcome[] = ["회신 없음", "다음 분기 재연락"];
+/** 설문 '도입 검토' 원래 값 → 화면 글 */
+export const ADOPTION_LABEL: Record<string, string> = { yes: "예", considering: "검토 중", no: "아니오" };
 export const OUTCOMES = Object.keys(OUTCOME_TO_STATUS) as Outcome[];
 export const CONTACT_METHODS = ["전화", "메일", "방문", "화상 미팅"] as const;
 
@@ -138,7 +149,7 @@ export interface ResultInput {
   contacted_at: string;
   method: string;
   memo: string;
-  /** 보류(다음 분기 재연락)일 때만 */
+  /** 다시 연락할 날 — 회신 없음·다음 분기 재연락은 필수, 견적·미팅 등은 다음 할 일 날짜(선택), 진행 안 함은 없음 */
   follow_up_date?: string;
 }
 

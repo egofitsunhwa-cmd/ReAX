@@ -24,7 +24,7 @@ from app.modules.communications.thank_you import _stamp, delay_reason
 from app.modules.participants.b_view import ParticipantView
 
 KINDS = ("custom", "answer", "regular", "newsletter")
-EXPIRED_NOTE = "행사 후 7일이 지나 보내지 않음 → 담당자 확인 필요 (FR-070)"
+EXPIRED_NOTE = "행사 후 7일이 지나 보내지 않음 → 담당자 확인 필요"
 
 
 def _check(kind: str, event_id: Optional[str], issue_date: Optional[date]) -> None:
@@ -119,7 +119,7 @@ def virtual_send_batch(db: Session, src: ParticipantView, kind: str, actor: str,
             stats["not_approved"] += 1                       # 자동 승인 없음
         elif _expired(d):
             stats["expired"] += 1
-            if EXPIRED_NOTE not in (d.reasons or []):
+            if not any(r.startswith("행사 후 7일이 지나 보내지 않음") for r in d.reasons or []):   # 예전 문구(번호 포함)와도 겹치지 않게 — C 한지원
                 d.reasons = [*(d.reasons or []), EXPIRED_NOTE]
             d.approved_by = d.approved_at = None
         elif held(db, d):
@@ -162,7 +162,7 @@ def status(db: Session, src: ParticipantView, kind: str, *, event_id: Optional[s
     if delays.get("발송 지연"):
         issues.append(f"승인됐지만 예정 시점이 지나도 발송 처리되지 않은 초안 {delays['발송 지연']}건")
     if expired:
-        issues.append(f"행사 후 7일이 지나 보내지 않는 초안 {len(expired)}건 → 담당자 확인 (FR-070)")
+        issues.append(f"행사 후 7일이 지나 보내지 않는 초안 {len(expired)}건 → 담당자 확인")
     on_hold = sum(1 for d in unsent if held(db, d))
     if on_hold:
         issues.append(f"영업팀에 넘어간 고객 {on_hold}건 보류 → 보내려면 승인 현황에서 본부장이 한 통씩 승인")

@@ -28,7 +28,7 @@ python -m evaluation.evaluators.eval_interest
 |---|---|---|
 | `DATABASE_URL` | (필수) | 팀 공통 PostgreSQL 접속 주소 |
 | `TEST_DATABASE_URL` | 없음 | API 통합 테스트용 별도 DB. 없으면 해당 테스트는 건너뜀 |
-| `REAX_AS_OF` | `2026-10-01` | 시연 기준일 (NFR-031). 발송 기준일·발행일 검증 |
+| `REAX_AS_OF` | (비우면 서울 기준 실제 오늘) | 기준일 (NFR-031). 시연에서 날짜를 고정할 때만 넣는다. 발송 기준일·발행일 검증 |
 | `OPENAI_API_KEY` | 없음 | 저장소 `.env` 에서 자동으로 읽음. 있으면 관심사 에이전트·문장 다듬기(LLM) 사용 (기본 모델 `gpt-4.1-mini`) |
 | `ANTHROPIC_API_KEY` | 없음 | OpenAI 키가 없을 때만 Anthropic 사용 (`REAX_LLM_PROVIDER` 로 지정 가능) |
 | `REAX_LLM_MODEL` | 공급자별 기본값 | 모델 교체 (NFR-026) |

@@ -58,7 +58,7 @@ export function SendingBoard({ data }: { data: SendingData }) {
     setBusy(false);
     if (!r.ok) { setMsg({ tone: "error", text: r.message }); return; }
     setBlocked(r.data.blocked);
-    setMsg({ tone: "ok", text: `가상 발송 ${r.data.sent}통 · 예정 시각 전 ${r.data.not_due}통 · 승인 안 됨 ${r.data.not_approved}통 · 막힘 ${r.data.blocked.length}통 (실제 메일은 보내지 않았어요)` });
+    setMsg({ tone: "ok", text: `가상 발송 ${r.data.sent}통 · 예정 시각 전 ${r.data.not_due}통 · 승인 안 됨 ${r.data.not_approved}통 · 막힘 ${r.data.blocked.length}통 (실제 메일은 보내지 않았습니다)` });
     refresh();
   }
 
@@ -66,7 +66,7 @@ export function SendingBoard({ data }: { data: SendingData }) {
     setBusy(true);
     const r = await runAlerts();
     setBusy(false);
-    setMsg(r.ok ? { tone: "ok", text: r.data.created ? `새 알림 ${r.data.created}건을 본부장·운영 매니저에게 보냈어요 (가상)` : "새로 보낼 알림이 없어요" }
+    setMsg(r.ok ? { tone: "ok", text: r.data.created ? `새 알림 ${r.data.created}건을 본부장·운영 매니저에게 보냈습니다 (가상)` : "새로 보낼 알림이 없습니다" }
       : { tone: "error", text: r.message });
     refresh();
   }
@@ -77,7 +77,7 @@ export function SendingBoard({ data }: { data: SendingData }) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-[22px] font-bold text-ds-strong">발송 일정</h1>
-          <p className="text-sm text-ds-muted">승인된 메일이 언제 나가는지 보고, 가상 발송을 실행해요. 기준일 {md(calendar.as_of)}</p>
+          <p className="text-sm text-ds-muted">승인된 메일이 언제 나가는지 보고, 가상 발송을 실행합니다. 기준일 {md(calendar.as_of)}</p>
         </div>
         <div className="flex items-center gap-1">
           <Link className={button.secondary} href={`/sending?start=${shiftWeek(calendar.start, -1)}`}>◀ 지난 주</Link>
@@ -89,7 +89,7 @@ export function SendingBoard({ data }: { data: SendingData }) {
       {/* 가상 발송 안내 (FR-119 · NFR-013) */}
       <p className="flex items-center gap-2.5 rounded-[10px] bg-ds-info-50 px-3.5 py-3 text-sm text-ds-info-500">
         <Chip tone="info">가상 발송 모드</Chip>
-        실제 메일 발송은 막혀 있어요. 승인된 메일만 화면에서 &lsquo;보냄&rsquo;으로 처리해요.
+        실제 메일 발송은 막혀 있습니다. 승인된 메일만 화면에서 &lsquo;보냄&rsquo;으로 처리합니다.
       </p>
 
       {msg && (
@@ -120,7 +120,7 @@ export function SendingBoard({ data }: { data: SendingData }) {
           {sim.due_blocked > 0 && (
             <p className="text-xs text-ds-danger-500">예정 시각이 됐지만 보내지 못할 메일 {sim.due_blocked}통 (기한 지남·조건 변경·영업팀에 넘어감)</p>
           )}
-          <p className="text-xs text-ds-muted">예정 시각이 된 <b>승인된</b> 메일만 보내요. 승인 안 된 메일은 기한이 지나도 보내지 않아요. 보내기 직전에 참석·이메일·수신 동의를 다시 확인해요.</p>
+          <p className="text-xs text-ds-muted">예정 시각이 된 <b>승인된</b> 메일만 보냅니다. 승인 안 된 메일은 기한이 지나도 보내지 않습니다. 보내기 직전에 참석·이메일·수신 동의를 다시 확인합니다.</p>
           {canRun ? (
             <button type="button" className={button.primary} disabled={busy || refreshing} onClick={simulate}>
               {busy ? "실행하는 중…" : "시뮬레이션 실행"}
@@ -128,7 +128,7 @@ export function SendingBoard({ data }: { data: SendingData }) {
           ) : <Chip>본부장·운영 매니저만 실행</Chip>}
           {blocked.length > 0 && (
             <div className="rounded-lg bg-ds-danger-50 px-3 py-2.5 text-xs text-ds-danger-500">
-              <p className="mb-1 font-medium">보내지 않은 메일 {blocked.length}통 (발송 대기로 남아요)</p>
+              <p className="mb-1 font-medium">보내지 않은 메일 {blocked.length}통 (발송 대기로 남습니다)</p>
               <ul className="flex flex-col gap-0.5">
                 {blocked.slice(0, 6).map((b) => <li key={b.draft_id}>{b.subject} — {b.reason}</li>)}
                 {blocked.length > 6 && <li>외 {blocked.length - 6}통</li>}
@@ -225,7 +225,7 @@ function StatusSection({ sel, isHead, onChanged }: { sel: Sel | null; isHead: bo
         발송 상태 {sel && <span className="font-normal text-ds-muted">· {md(sel.day)} {sel.group.time} · {sel.group.kind_label} · {sel.group.title}</span>}
       </h2>
       <div className="rounded-xl border border-ds-line bg-ds-surface">
-        {!sel && <p className="p-6 text-center text-sm text-ds-muted">이번 주에 예정된 메일이 없어요.</p>}
+        {!sel && <p className="p-6 text-center text-sm text-ds-muted">이번 주에 예정된 메일이 없습니다.</p>}
         {sel && error && <p role="alert" className="p-4 text-sm text-ds-danger-500">{error}</p>}
         {sel && !rows && !error && <p className="p-4 text-sm text-ds-muted">불러오는 중…</p>}
         {sel && rows && (
@@ -269,7 +269,7 @@ function StatusSection({ sel, isHead, onChanged }: { sel: Sel | null; isHead: bo
           </>
         }>
           <p className="text-ds-muted">{canceling.subject}</p>
-          <p>보내기 전이라 승인을 취소할 수 있어요. 취소하면 승인 대기로 돌아가요 (대리 승인 포함).</p>
+          <p>보내기 전이라 승인을 취소할 수 있습니다. 취소하면 승인 대기로 돌아갑니다 (대리 승인 포함).</p>
           <label className="flex flex-col gap-1.5">
             <span className="font-medium text-ds-strong">이유 (선택)</span>
             <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
@@ -297,7 +297,7 @@ function AlertsSection({ mails, waiting, canRun, busy, onRun }: {
       <div className="rounded-xl border border-ds-line bg-ds-surface">
         {!mails.length ? (
           <p className="p-6 text-center text-sm text-ds-muted">
-            아직 보낸 알림이 없어요. 승인 기한 하루 전과 기한이 지난 뒤에 본부장·운영 매니저에게 알림이 가요.
+            아직 보낸 알림이 없습니다. 승인 기한 하루 전과 기한이 지난 뒤에 본부장·운영 매니저에게 알림이 갑니다.
           </p>
         ) : (
           <ul className="divide-y divide-ds-line text-sm">
