@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { getEvents } from "@/lib/api";
+import { getAsOf } from "@/lib/as-of";
 import { getRole } from "@/lib/b/role-server";
 
 import { loadThankYouSummary } from "../thank-you-summary";
@@ -22,12 +23,13 @@ export default function EventsPage() {
 }
 
 async function LoadedScreen() {
-  const [events, thankYou, role] = await Promise.all([getEvents(), loadThankYouSummary(), getRole()]);
+  const [events, thankYou, role, today] = await Promise.all([getEvents(), loadThankYouSummary(), getRole(), getAsOf()]);
   const summaries = new Map(
     thankYou.ok ? thankYou.data.events.map((event) => [event.event_id, event] as const) : [],
   );
-  const now = new Date();
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(now);
+  // 시연 기준일의 지금 시각 (기준일 날짜 + 현재 서울 시각)
+  const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date());
+  const now = new Date(`${today}T${clock}+09:00`);
   const followUpStages = Object.fromEntries(events.map(({ event_id, event_date }) => {
     const summary = summaries.get(event_id);
     const draftDeadline = Date.parse(`${event_date}T09:00:00+09:00`) + 86_400_000;
