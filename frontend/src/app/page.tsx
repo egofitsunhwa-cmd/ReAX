@@ -305,7 +305,7 @@ function Interests({ insight }: { insight: InterestInsightResult }) {
         <p className="text-sm text-ds-muted">{insight.message}</p>
       ) : insight.data.topics.length === 0 ? (
         <p className="text-sm text-ds-muted">
-          아직 분석된 관심사가 없습니다. 관심사·콘텐츠 화면에서 분석을 실행해 주세요.
+          아직 분석된 관심사가 없습니다. 관심사·콘텐츠 화면에서 분석을 실행해 주십시오.
         </p>
       ) : (
         <>

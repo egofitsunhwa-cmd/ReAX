@@ -76,12 +76,15 @@ async function LoadedScreen({ id }: { id: string }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link
-            href={`/field-notes?participant=${person.participant_id}`}
-            className={button.secondary}
-          >
-            메모 추가
-          </Link>
+          {/* C(한지원): 현장 메모 화면은 영업팀장이 들어갈 수 없어 매니저·본부장에게만 (플로우 점검 12-03, 이예림 확인 필요) */}
+          {role !== "sales" && (
+            <Link
+              href={`/field-notes?participant=${person.participant_id}`}
+              className={button.secondary}
+            >
+              메모 추가
+            </Link>
+          )}
           {/* C(한지원): 매니저 판단으로 넘기기 — 가장 최근에 실제로 참석한 행사 기준 (권한정책 v0.9 §5.1).
               영업팀장은 넘기는 쪽이 아니라 영업 인계 화면에서 '맡기'를 누른다 */}
           {/* C(한지원): 이미 넘어간 사람이면 넘기기 대신 영업 인계 화면에서 그 사람 건 보기 — 영업팀장도 (이예림 확인 필요) */}
@@ -184,7 +187,8 @@ function Profile({ person }: { person: ParticipantDetail }) {
         </div>
       </div>
       <Field label="이메일" value={person.email} />
-      <Field label="연락처" value={EMPTY} />
+      {/* C(한지원): 행사 명단에 전화번호 칸이 없어 '—' 대신 이유를 보인다 (플로우 점검 12-03, 이예림 확인 필요) */}
+      <Field label="연락처" value="전화번호 없음 · 행사 명단에 없습니다" />
       <Field label="담당자" value="정하람" />
       <div className="flex flex-col gap-2 rounded-lg bg-ds-neutral p-3">
         <div className="flex items-center gap-2">

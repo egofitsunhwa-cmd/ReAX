@@ -82,7 +82,8 @@ def missing(db: Session, src: ParticipantView, event_id: Optional[str] = None) -
     return sorted(out, key=lambda m: (lead_rules.rank_of(m["priority"]), m["name"]))
 
 
-def hand_over(db: Session, src: ParticipantView, participant_id: str, event_id: str, reason: str, actor: str) -> SalesHandoff:
+def hand_over(db: Session, src: ParticipantView, participant_id: str, event_id: str, reason: str, actor: str,
+              role: str = "ops") -> SalesHandoff:
     """매니저(또는 본부장) 판단으로 넘기기 — 요구사항 밖 추가(번호 미정), 권한정책 v0.9 5.1.
 
     조건에 맞지 않아도 넘길 수 있고, 이유는 꼭 적는다. 상태는 '영업팀 요청'으로 표시한다 (5.1).
@@ -105,6 +106,10 @@ def hand_over(db: Session, src: ParticipantView, participant_id: str, event_id: 
                      status="영업팀 요청", status_note=reason[:200],
                      packet=build_packet(db, src, ctx, rec, dec), rules_version=lead_rules.RULES_VERSION)
     db.add(h)
+    db.flush()
+    # 누가 언제 요청했는지 상태 이력에 남긴다 (플로우 점검 12-03: 요청 이력이 비어 있었음)
+    status_rules.record(db, h, "인계 대기", "영업팀 요청", note=reason[:200], follow_up_date=None, actor=actor,
+                        role=role, on=as_of())
     db.commit()
     return h
 

@@ -484,3 +484,74 @@ def test_manager_request_does_not_overwrite_sales_progress(client):            #
     assert w["status"] == "인계 대기"                                                # 인계 대기 건에는 그대로 보낼 수 있다
     assert _patch(client, w["id"], "head", status="영업팀 요청", note="빨리").status_code == 200
     assert _patch(client, w["id"], "ops", status="영업팀 요청", note="한 번 더").status_code == 422   # 이미 요청한 건
+
+
+# ---------------------------------------------------------------- 플로우 점검 12-03 (영업팀장)
+def _waiting(client):
+    w = [x for x in _handoffs(client) if x["status"] == "인계 대기"]
+    if w:
+        return w[0]
+    c = client.get("/api/sales/candidates", headers=H["sales"]).json()[0]
+    return client.post("/api/sales/candidates/take", headers=H["sales"],
+                       json={"participant_id": c["participant_id"], "event_id": c["event_id"]}).json()
+
+
+def _result(client, hid, outcome, **kw):
+    return client.post(f"/api/sales/handoffs/{hid}/results", headers=H["sales"],
+                       json={"outcome": outcome, "contacted_at": "2026-10-01", "method": "전화", **kw})
+
+
+def test_no_reply_is_not_done_and_comes_back_on_follow_up_date(client):         # 06 · 08
+    h = _waiting(client)
+    assert _result(client, h["id"], "회신 없음").status_code == 422                 # 다시 연락할 날 필수
+    assert _result(client, h["id"], "회신 없음", follow_up_date="2026-09-30").status_code == 422  # 지난 날
+    r = _result(client, h["id"], "회신 없음", follow_up_date="2026-10-06")
+    assert r.status_code == 201 and r.json()["status_after"] == "연락 완료"
+    row = next(x for x in _handoffs(client) if x["id"] == h["id"])
+    assert row["next_contact"] == "2026-10-06"                                       # 목록 기한 칸
+    fu = {x["id"]: x for x in client.get("/api/sales/follow-ups", headers=H["sales"]).json()}
+    assert fu[h["id"]]["follow_up_date"] == "2026-10-06" and fu[h["id"]]["due"] is False   # 예정
+    due0 = _alert(client, "sales", "follow_up_due")
+    assert _result(client, h["id"], "견적 요청", follow_up_date="2026-10-01").status_code == 201  # 다음 할 일 날짜
+    fu = {x["id"]: x for x in client.get("/api/sales/follow-ups", headers=H["sales"]).json()}
+    assert fu[h["id"]]["due"] is True and _alert(client, "sales", "follow_up_due") == due0 + 1   # 오늘까지
+    assert _result(client, h["id"], "미팅 확정").status_code == 201                  # 날짜 없이 남기면 빠짐
+    assert h["id"] not in {x["id"] for x in client.get("/api/sales/follow-ups", headers=H["sales"]).json()}
+    assert _result(client, h["id"], "진행 안 함", memo="예산 없음", follow_up_date="2026-10-09").status_code == 201
+    row = next(x for x in _handoffs(client) if x["id"] == h["id"])
+    assert row["status"] == "종료" and row["next_contact"] is None                   # 종료 건은 날짜 없음
+
+
+def test_old_provisional_priority_is_regraded_for_display(client):              # 02
+    from sqlalchemy import create_engine, text
+    hs = _handoffs(client)
+    target = next(x for x in hs if x["priority"] != "1순위" and "매니저 판단" not in x["lead_types"])
+    eng = create_engine(TEST_URL)
+    with eng.begin() as c:
+        c.execute(text("UPDATE sales_handoffs SET priority='medium', rules_version='provisional-B' WHERE id=:i"),
+                  {"i": target["id"]})
+    eng.dispose()
+    after = _handoffs(client)
+    row = next(x for x in after if x["id"] == target["id"])
+    assert row["priority"] == target["priority"]                                     # 확정 규칙으로 다시 판정
+    assert all(x["priority"].endswith("순위") for x in after)                        # 화면에 영어 값 없음
+    from app.rules import lead_rules
+    ranks = [lead_rules.rank_of(x["priority"]) for x in after]
+    assert ranks == sorted(ranks)                                                    # 옛 값이 맨 뒤로 밀리지 않음
+
+
+def test_manual_handover_leaves_who_requested_in_history(client):              # 15
+    c = client.get("/api/sales/candidates", headers=H["ops"]).json()[0]
+    h = client.post("/api/sales/handoffs/manual", headers=H["head"],
+                    json={"participant_id": c["participant_id"], "event_id": c["event_id"], "reason": "현장 요청"}).json()
+    hist = client.get(f"/api/sales/handoffs/{h['id']}/status-history", headers=H["sales"]).json()
+    assert [(x["to"], x["changed_role"], x["note"]) for x in hist] == [("영업팀 요청", "head", "현장 요청")]
+
+
+def test_sales_alerts_open_filtered_list(client):                                # 09
+    items = {i["key"]: i["href"] for i in client.get("/api/notifications", headers=H["sales"]).json()["items"]}
+    from urllib.parse import unquote
+    if "handoff_overdue" in items:
+        assert unquote(items["handoff_overdue"]) == "/sales?view=기한 초과"
+    if "handoff_new" in items:
+        assert unquote(items["handoff_new"]) == "/sales?view=인계 대기"

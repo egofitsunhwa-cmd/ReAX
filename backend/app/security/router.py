@@ -41,7 +41,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     login_id = body.login_id.strip()
     wait = _locked(login_id)
     if wait:
-        raise HTTPException(429, f"로그인 시도가 너무 많습니다. {wait}초 뒤에 다시 시도해 주세요.")
+        raise HTTPException(429, f"로그인 시도가 너무 많습니다. {wait}초 뒤에 다시 시도해 주십시오.")
     user = db.scalar(select(UserAccount).where(UserAccount.login_id == login_id))
     ok = auth.verify_password(body.password, user.password_hash if user else auth.DUMMY_HASH)
     if not (user and ok and user.active):

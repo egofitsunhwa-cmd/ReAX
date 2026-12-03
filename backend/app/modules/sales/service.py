@@ -111,7 +111,7 @@ def add_result(db: Session, h: SalesHandoff, *, outcome: str, contacted_at: date
     r = SalesResult(handoff_id=h.id, outcome=outcome, status_after=status, contacted_at=contacted_at, method=method,
                     memo=memo, promise_text=promise_text, promise_owner=promise_owner, promise_due=promise_due,
                     recorded_by=recorded_by)
-    status_rules.check(status, memo, follow_up_date, "sales", contacted_at)          # C: 종료 이유·보류 날짜 (FR-141)
+    status_rules.check(status, memo, follow_up_date, "sales", contacted_at, outcome=outcome)  # C: 종료 이유·보류 날짜 (FR-141), 회신 없음은 다시 연락할 날 필수 (김선화 확인 필요)
     status_rules.record(db, h, h.status, status, note=memo, follow_up_date=follow_up_date, actor=recorded_by,
                         role="sales", on=contacted_at)                                 # C: 이력·문의 실적 (FR-141·145)
     h.status = status
