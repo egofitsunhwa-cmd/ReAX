@@ -68,6 +68,7 @@ const DATA: DraftsData = {
   event: { event_id: "E01", name: "테스트 세미나", event_type: "t", event_date: "2026-07-09", applications: 6, attended: 5, absent: 1, unknown: 0 },
   people: ["p1aaaaaa", "p2aaaaaa", "p3aaaaaa", "p4aaaaaa", "p5aaaaaa", "p6aaaaaa"].map(person),
   attended: ["p1aaaaaa", "p2aaaaaa", "p3aaaaaa", "p4aaaaaa", "p5aaaaaa"],
+  records: [], answers: [],
   names: { p1aaaaaa: "홍길동", p2aaaaaa: "김대표", p3aaaaaa: "이설문", p4aaaaaa: "박보냄", p5aaaaaa: "최누락" },
   thankYou: [
     draft(1),

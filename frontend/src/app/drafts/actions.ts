@@ -176,3 +176,37 @@ export async function virtualSendBatch(scope: Scope, draftIds?: number[]): Promi
     }),
   );
 }
+
+/** 답변을 등록하고, 본부장이면 바로 승인합니다 (승인은 본부장만 가능). */
+export async function submitAnswer(input: {
+  question: string;
+  answerText: string;
+  topic: string | null;
+  articleId: string | null;
+  eventId: string;
+}): Promise<Result<{ approved: boolean; refreshed: number; resolved: number }>> {
+  if (!(await canEdit())) return { ok: false, message: "권한이 없습니다." };
+  return run(async () => {
+    const a = await bFetch<{ id: number }>("/api/answers", {
+      method: "POST",
+      body: {
+        question: input.question,
+        answer_text: input.answerText,
+        topic: input.topic,
+        article_id: input.articleId,
+        event_id: input.eventId,
+      },
+    });
+    if ((await getRole()) !== "head")
+      return { approved: false, refreshed: 0, resolved: 0 };
+    const r = await bFetch<{
+      refreshed_drafts: number;
+      resolved_interests: number;
+    }>(`/api/answers/${a.id}/approve`, { method: "POST" });
+    return {
+      approved: true,
+      refreshed: r.refreshed_drafts,
+      resolved: r.resolved_interests,
+    };
+  });
+}

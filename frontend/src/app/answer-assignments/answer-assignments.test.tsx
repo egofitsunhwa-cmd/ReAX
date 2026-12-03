@@ -102,7 +102,7 @@ describe("답변 담당 화면", () => {
     const user = userEvent.setup();
     render(<AnswerAssignments rows={ROWS} role="ops" />);
     expect(screen.queryByRole("button", { name: "담당 지정" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "답 쓰러 가기" })[0]).toHaveAttribute("href", "/interests");
+    expect(screen.getAllByRole("link", { name: "답 쓰러 가기" })[0]).toHaveAttribute("href", expect.stringContaining("/drafts?tab=answer"));
     await user.click(screen.getByLabelText("내 담당만"));
     expect(screen.queryByText("교육 비용은 얼마인가요 2?")).not.toBeInTheDocument();    // 영업팀장 담당은 빠진다
     expect(screen.getByText("교육 비용은 얼마인가요 1?")).toBeInTheDocument();

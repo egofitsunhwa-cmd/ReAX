@@ -17,6 +17,7 @@ import {
   generateDrafts,
   regenerateDraft,
 } from "./actions";
+import { AnswerPanel } from "./answer-panel";
 import type { DraftsData } from "./data";
 import { DraftEditor } from "./draft-editor";
 import { DraftList, isAttention, type Filter } from "./draft-list";
@@ -298,6 +299,21 @@ export function MailDrafts({
           onClearSelection={() => setChecked(new Set())}
           isHead={isHead}
           onDone={(msg) => {
+            setToast(msg);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {(tab === "custom" || tab === "answer") && (
+        <AnswerPanel
+          records={data.records}
+          answers={data.answers}
+          names={data.names}
+          eventNames={Object.fromEntries(data.monitor.map((m) => [m.event_id, m.name]))}
+          canEdit={canEdit}
+          isHead={isHead}
+          onApplied={(msg) => {
             setToast(msg);
             router.refresh();
           }}

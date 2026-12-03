@@ -31,7 +31,7 @@ async function LoadedScreen() {
   }
   return (
     <Screen eventCount={result.data.events.length}>
-      <InterestContent data={result.data} canEdit={role !== "sales"} isHead={role === "head"} />
+      <InterestContent data={result.data} canEdit={role !== "sales"} />
     </Screen>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Answer, Article, InterestRecord, Tag } from './types';
 import {
-  UNCLASSIFIED, approvedAnswerFor, articleRows, draftAnswerText, normalizeText, questionGroups, summarizeTopics,
+  UNCLASSIFIED, approvedAnswerFor, articleList, draftAnswerText, normalizeText, questionGroups, summarizeTopics,
 } from './aggregate';
 
 const tag = (topic: string, source: Tag['source'], evidence = '', inferred = false): Tag => ({ topic, source, evidence, confidence: 0.9, inferred });
@@ -41,19 +41,15 @@ describe('summarizeTopics', () => {
   });
 });
 
-describe('articleRows', () => {
+describe('articleList', () => {
   const art = (id: string, topic: string, date: string, status: Article['status'] = 'active'): Article => ({
     article_id: id, topic, published_at: date, channel: '블로그', title: id, audience: '경영진', url: '', status, status_reason: null,
   });
-  it('추천된 글을 순위대로, 발송일 이후 글은 제외로 맨 뒤에 둔다', () => {
-    const records = [
-      withRec(rec('1', 'T', []), 'A2', 'A2', '관심사 일치 · 질문과 제목 유사도 0.5', '글로 안내 가능'),
-      withRec(rec('2', 'T', []), 'A2', 'A2', '관심사 일치 · 대상 독자 일치', '글로 안내 가능'),
-      withRec(rec('3', 'T', []), 'A1', 'A1', '관심사 일치', '담당자 답변 필요'),
-    ];
-    const rows = articleRows('T', records, [art('A1', 'T', '2026-09-01'), art('A2', 'T', '2026-09-02'), art('A3', 'T', '2026-12-05', 'needs_check'), art('A4', 'T', '2026-09-20'), art('X', 'OTHER', '2026-09-01')]);
-    expect(rows.map((r) => [r.article.article_id, r.rank, r.excluded])).toEqual([['A2', 1, false], ['A1', 2, false], ['A4', null, false], ['A3', null, true]]);
-    expect(rows[0].basis).toBe('관심사·질문·대상 독자 일치');
+  it('추천 많은 글·새 글 순서로 보여 주고, 추천에서 빠진 글은 뒤에 두며, 주제로 좁힌다', () => {
+    const records = [withRec(rec('1', 'T', []), 'A1', 't', 'r', '글로 안내 가능'), withRec(rec('2', 'T', []), 'A1', 't', 'r', '글로 안내 가능'), withRec(rec('3', 'T', []), 'A3', 't', 'r', '글로 안내 가능')];
+    const articles = [art('A1', 'T', '2026-09-01'), art('A2', 'T', '2026-09-02'), art('A3', 'T', '2026-12-05', 'needs_check'), art('A4', 'T', '2026-09-20'), art('X', 'OTHER', '2026-09-01')];
+    expect(articleList(articles, records, 'T').map((r) => [r.article.article_id, r.recommendedCount, r.excluded])).toEqual([['A1', 2, false], ['A4', 0, false], ['A2', 0, false], ['A3', 1, true]]);
+    expect(articleList(articles, records)).toHaveLength(5);
   });
 });
 
