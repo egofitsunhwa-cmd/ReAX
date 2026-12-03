@@ -37,16 +37,19 @@ export function MailDrafts({
   data,
   canEdit,
   isHead,
+  focus,
 }: {
   data: DraftsData;
   canEdit: boolean;
   isHead: boolean;
+  /** 검색 결과에서 넘어온 경우: 열 탭·초안·회차 */
+  focus?: { tab?: string; draftId?: string; issue?: string };
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<DraftKind>("thank_you");
-  const [issue, setIssue] = useState("");
+  const [tab, setTab] = useState<DraftKind>(TABS.find((t) => t.kind === focus?.tab)?.kind ?? "thank_you");
+  const [issue, setIssue] = useState(focus?.issue ?? "");
   const [filter, setFilter] = useState<Filter>("all");
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(focus?.draftId ? `d${focus.draftId}` : null);
   // 비동기로 받은 값은 어떤 초안의 것인지 키와 함께 저장하고, 현재 선택과 맞을 때만 쓴다 (effect 안에서 초기화하지 않기 위해)
   const [previewBox, setPreviewBox] = useState<{ key: string; data: DraftPreview } | null>(null);
   const [showPreview, setShowPreview] = useState(false);

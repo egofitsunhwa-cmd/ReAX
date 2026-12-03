@@ -25,6 +25,8 @@ async function LoadedScreen({
 }) {
   const query = await searchParams;
   const event = typeof query.event === "string" ? query.event : undefined;
+  const pick = (k: string) => (typeof query[k] === "string" ? (query[k] as string) : undefined);
+  const focus = { tab: pick("tab"), draftId: pick("draft"), issue: pick("issue") };   // 검색 결과에서 바로 열기
   const [result, role] = await Promise.all([loadDrafts(event), getRole()]);
   if (!result.ok) {
     return (
@@ -38,7 +40,8 @@ async function LoadedScreen({
   return (
     <Screen eventCount={result.data.monitor.length}>
       <MailDrafts
-        key={result.data.eventId}
+        key={`${result.data.eventId}:${focus.tab ?? ""}:${focus.draftId ?? ""}`}
+        focus={focus}
         data={result.data}
         canEdit={role !== "sales"}
         isHead={role === "head"}
