@@ -125,3 +125,26 @@ def take(db: Session, src: ParticipantView, participant_id: str, event_id: str, 
     db.add(h)
     db.commit()
     return h
+
+
+WAITING = ("인계 대기", "영업팀 요청")   # 아직 영업팀이 손대지 않은 상태
+
+
+def funnel(db: Session) -> dict:
+    """대시보드 '영업 리드' 퍼널 — 지원 님 지시 (화면 점검 12-03).
+    ① handed    영업으로 넘긴 건 (sales_handoffs 전체)
+    ② responded 그중 영업이 대응한 건: 영업팀이 상태를 바꿨거나(이력에 sales 역할) 결과를 입력했거나,
+                지금 상태가 대기 상태(인계 대기·영업팀 요청)가 아닌 건
+    ③ entered   그중 영업팀이 후속 처리(연락 결과)를 한 번이라도 입력한 건
+    ③ ⊂ ② ⊂ ① 이 되도록 셉니다."""
+    from app.modules.sales.c_models import SalesStatusChange
+    from app.modules.sales.models import SalesResult
+
+    handoffs = db.execute(select(SalesHandoff.id, SalesHandoff.status)).all()
+    with_result = set(db.scalars(select(SalesResult.handoff_id).distinct()))
+    by_sales = set(db.scalars(select(SalesStatusChange.handoff_id)
+                              .where(SalesStatusChange.changed_role == "sales").distinct()))
+    responded = {hid for hid, status in handoffs
+                 if status not in WAITING or hid in by_sales or hid in with_result}
+    return {"handed": len(handoffs), "responded": len(responded),
+            "entered": len(with_result & {hid for hid, _ in handoffs})}

@@ -84,10 +84,17 @@ async function LoadedScreen({ id }: { id: string }) {
           </Link>
           {/* C(한지원): 매니저 판단으로 넘기기 — 가장 최근에 실제로 참석한 행사 기준 (권한정책 v0.9 §5.1).
               영업팀장은 넘기는 쪽이 아니라 영업 인계 화면에서 '맡기'를 누른다 */}
-          {role !== "sales" && (
-            <Link href={salesHandOverHref(person, events)} className={button.primary}>
-              영업 인계
+          {/* C(한지원): 이미 넘어간 사람이면 넘기기 대신 영업 인계 화면에서 그 사람 건 보기 — 영업팀장도 (이예림 확인 필요) */}
+          {signal?.stage === "인계" ? (
+            <Link href={`/sales?handover=${person.participant_id}`} className={button.secondary}>
+              영업 인계 보기
             </Link>
+          ) : (
+            role !== "sales" && (
+              <Link href={salesHandOverHref(person, events)} className={button.primary}>
+                영업 인계
+              </Link>
+            )
           )}
         </div>
       </div>
@@ -281,6 +288,14 @@ function Lead({ person, signal }: { person: ParticipantDetail; signal: LeadSigna
       <Field label="인계 근거" value={signal?.basis[0] ?? EMPTY} />
       <Field label="인계 기한" value={signal?.due_date ?? EMPTY} />
       <Field label="재참석" value={`${attended}회 참석 · ${signal?.status ?? EMPTY}`} />
+      {signal && (/* C(한지원): 영업 인계 화면에서 이 사람만 보기 (이예림 확인 필요) */
+        <Link
+          href={`/sales?handover=${person.participant_id}`}
+          className="text-[13px] font-medium text-ds-brand-600 hover:underline"
+        >
+          {signal.stage === "인계" ? "영업 인계에서 보기 →" : "영업 후보에서 보기 →"}
+        </Link>
+      )}
     </Card>
   );
 }

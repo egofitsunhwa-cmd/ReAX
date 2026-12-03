@@ -8,7 +8,9 @@ import type { Lead } from "@/lib/c/types";
 
 import { getParticipant } from "../participants/[participantId]/detail";
 import { loadSales, type SalesData } from "./data";
-import { SalesHandoffs } from "./sales-handoffs";
+import { SalesHandoffs, type Tab } from "./sales-handoffs";
+
+const TABS: Tab[] = ["handoffs", "candidates", "followups", "missing"];
 
 export const metadata: Metadata = { title: "영업 인계" };
 
@@ -37,9 +39,10 @@ async function LoadedScreen({ searchParams }: { searchParams: PageProps<"/sales"
   const eid = typeof query.event === "string" ? query.event : "";
   const initial = role !== "sales" && pid && eid ? await handOverTarget(result.data, pid, eid) : null;
   const focus = pid ? await focusOn(result.data, pid) : null;
+  const tab = TABS.find((t) => t === query.tab); // C: ?tab= 으로 탭 바로 열기 (상단 알림·참가자 상세에서)
   return (
     <Screen>
-      <SalesHandoffs key={`${pid}:${eid}`} data={result.data} role={role} initialHandOver={initial} focus={focus} />
+      <SalesHandoffs key={`${pid}:${eid}`} data={result.data} role={role} initialHandOver={initial} focus={focus} initialTab={tab} />
     </Screen>
   );
 }

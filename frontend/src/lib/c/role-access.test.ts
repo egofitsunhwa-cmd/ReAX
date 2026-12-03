@@ -4,7 +4,7 @@ import { canSeeMenu, canVisit, landingFor, ROLE_HOME } from "./role-access";
 
 describe("역할별 화면 (FR-168)", () => {
   it("영업팀은 메일·승인·설정·데이터 등록·현장 메모 화면에 못 들어간다", () => {
-    for (const p of ["/drafts", "/approvals", "/schedule", "/contact-criteria", "/users", "/import", "/field-notes", "/field-notes/mobile", "/events", "/interests"])
+    for (const p of ["/drafts", "/approvals", "/sending", "/contact-criteria", "/users", "/import", "/field-notes", "/field-notes/mobile", "/events", "/interests"])
       expect(canVisit("sales", p)).toBe(false);
     for (const p of ["/", "/sales", "/participants", "/participants/abc"]) expect(canVisit("sales", p)).toBe(true);
   });

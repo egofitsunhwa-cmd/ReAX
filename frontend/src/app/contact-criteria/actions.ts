@@ -17,7 +17,7 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
 
 // 서버 함수는 직접 POST 로도 호출될 수 있으므로 권한을 여기서도 확인합니다 (백엔드가 최종 검증).
 const DENIED = { ok: false, message: "이 권한으로는 할 수 없습니다." } as const;
-const NEED_REASON = { ok: false, message: "바꾸는 이유를 적어 주세요." } as const;
+const NEED_REASON = { ok: false, message: "바꾸는 이유를 적어 주십시오." } as const;
 
 export type SaveOutcome = {
   /** 본부장은 'applied', 매니저는 'requested' */

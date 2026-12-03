@@ -74,7 +74,8 @@ describe("연락 기준 화면", () => {
     }
     expect(screen.getByRole("switch", { name: "불참자 제외" })).toBeDisabled();
     expect(screen.getByRole("switch", { name: "미동의자 질문 답변" })).toBeEnabled();
-    expect(screen.getByText(/김선화 요구사항이라 이 화면에서 바꾸지 않고/)).toBeInTheDocument(); // 다른 사람 값은 안 바꾼다는 안내
+    expect(screen.queryByText(/김선화 요구사항이라 이 화면에서 바꾸지 않고/)).not.toBeInTheDocument(); // 안내 문구는 뺐다 (12-03)
+    expect(screen.queryByText(/본부장만 바꿀 수 있습니다/)).not.toBeInTheDocument();
     expect(screen.getAllByText("정책 고정").length).toBeGreaterThan(0);
     expect(screen.getAllByText("연결 전").length).toBeGreaterThan(0); // 아직 규칙에 연결 안 된 항목
     expect(screen.getByRole("button", { name: /^저장/ })).toBeDisabled(); // 바꾼 게 없으면 저장 불가

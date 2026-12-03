@@ -142,6 +142,16 @@ def test_handoffs_are_only_handed_and_sorted_by_rank(client):
     assert all(set(h["lead_types"]) & lead_rules.HANDED for h in hs)       # 후보만 걸린 사람은 인계 목록에 없음
 
 
+def test_overdue_days_count_only_waiting_handoffs(client):
+    from datetime import date
+    from app.core.config import as_of
+    for h in client.get("/api/sales/handoffs", headers=H["ops"]).json():
+        if h["overdue"]:
+            assert h["overdue_days"] == (as_of() - date.fromisoformat(h["due_date"])).days > 0
+        else:
+            assert h["overdue_days"] == 0       # 화면에 'N일 초과' 로 보여 줌 (화면 점검 12-03)
+
+
 def test_candidates_exclude_handed_and_are_sorted(client):
     hs = {(h["participant_id"], h["event_id"]) for h in client.get("/api/sales/handoffs", headers=H["ops"]).json()}
     cs = client.get("/api/sales/candidates", params={"event_id": "E01"}, headers=H["sales"]).json()
@@ -377,3 +387,47 @@ def test_exec_titles_without_consent_module_use_rule_file(monkeypatch):
 def test_handed_due_days_follow_contact_criteria():                             # FR-137 연락 기준 값 (영업일)
     assert _eval(survey={"contact_requested": True}, due_days=3).due_date == date(2026, 11, 5)
     assert _eval(survey={"contact_requested": True}).due_date == date(2026, 11, 4)
+
+
+def test_today_is_the_demo_reference_date(client):
+    """결과 입력 '연락한 날' 기본값 — 브라우저 날짜가 아니라 서버 기준일 (화면 점검 12-03)"""
+    assert client.get("/api/sales/today", headers=H["sales"]).json() == {"as_of": "2026-10-01"}
+
+
+def _alert(client, role, key):
+    items = client.get("/api/notifications", headers=H[role]).json()["items"]
+    return next((i["count"] for i in items if i["key"] == key), 0)
+
+
+def test_sales_area_alerts_count_open_work_and_drop_when_done(client):
+    """상단바 알림 — 매니저: 영업팀이 아직 안 받은 요청 / 영업팀장: 다시 연락할 날이 된 고객. 처리하면 준다."""
+    h = [x for x in _handoffs(client) if x["status"] == "인계 대기"][-1]
+    req0, due0 = _alert(client, "ops", "sales_request_waiting"), _alert(client, "sales", "follow_up_due")
+    assert _patch(client, h["id"], "ops", status="영업팀 요청", note="연락 늦음").status_code == 200
+    assert _alert(client, "ops", "sales_request_waiting") == req0 + 1
+    assert _patch(client, h["id"], "sales", status="보류", note="예산 확정 뒤", follow_up_date="2026-10-01").status_code == 200
+    assert _alert(client, "ops", "sales_request_waiting") == req0                       # 영업팀이 받으면 준다
+    assert _alert(client, "sales", "follow_up_due") == due0 + 1                          # 기준일 2026-10-01
+    labels = {i["key"]: i["label"] for i in client.get("/api/notifications", headers=H["sales"]).json()["items"]}
+    assert labels["follow_up_due"] == "다시 연락 필요"                                   # 지원 님 결정 (12-03)
+    labels = {i["key"]: i["label"] for i in client.get("/api/notifications", headers=H["ops"]).json()["items"]}
+    assert labels.get("sales_request_waiting", "영업팀 요청") == "영업팀 요청"
+    assert _patch(client, h["id"], "sales", status="연락 완료", note="통화함").status_code == 200
+    assert _alert(client, "sales", "follow_up_due") == due0
+    keys = {i["key"] for i in client.get("/api/notifications", headers=H["head"]).json()["items"]}
+    assert not keys & {"sales_request_waiting", "follow_up_due"}
+def test_funnel_counts_handed_responded_entered(client):                       # 대시보드 '영업 리드' 퍼널 (12-03)
+    hs = client.get("/api/sales/handoffs", headers=H["ops"]).json()
+    f = client.get("/api/sales/funnel", headers=H["head"]).json()
+    assert f["handed"] == len(hs)
+    assert f["handed"] >= f["responded"] >= f["entered"]
+    waiting = sum(h["status"] in ("인계 대기", "영업팀 요청") for h in hs)
+    assert f["responded"] >= len(hs) - waiting
+    entered = sum(bool(client.get(f"/api/sales/handoffs/{h['id']}/results", headers=H["sales"]).json()) for h in hs)
+    assert f["entered"] == entered and entered >= 1                              # 앞 테스트에서 결과를 입력함
+
+    h = next(h for h in hs if h["status"] == "인계 대기")                       # 영업팀이 상태만 바꿔도 '대응'
+    before = f["responded"]
+    client.patch(f"/api/sales/handoffs/{h['id']}/status", headers=H["sales"], json={"status": "연락 완료"})
+    after = client.get("/api/sales/funnel", headers=H["sales"]).json()
+    assert after["responded"] == before + 1 and after["entered"] == f["entered"]

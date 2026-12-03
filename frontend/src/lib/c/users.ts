@@ -1,4 +1,4 @@
-// C(한지원) FR-167 사용자 목록 · 역할 바꾸기 — 화면과 서버 액션이 같이 쓰는 타입과 순수 함수.
+// C(한지원) FR-167 사용자 목록 — 화면이 쓰는 타입과 순수 함수.
 import type { Role } from "@/lib/b/role";
 
 export type UserRow = {
@@ -35,9 +35,4 @@ export function shortTime(iso: string | null): string {
   }).formatToParts(d);
   const v = (t: string) => p.find((x) => x.type === t)?.value ?? "";
   return `${v("month")}.${v("day")} ${v("hour")}:${v("minute")}`;
-}
-
-/** 이 사람의 역할 바꾸기 버튼을 보여 줄지 (최종 판단은 백엔드) */
-export function canChangeRole(me: string, u: UserRow): boolean {
-  return u.active && u.login_id !== me;
 }

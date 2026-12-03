@@ -365,7 +365,7 @@ def alert_body(m: AlertMail, its: list[dict]) -> str:
             lines += [f"- [{i['kind_label']}] {i['title']} · {i['subject']} · 기한 {i['deadline_at'][5:16].replace('T', ' ')}"
                       for i in rows]
             lines.append("")
-    lines.append("승인 큐(H-08)에서 확인해 주세요. 이 메일은 가상 발송이며 실제로 보내지 않았습니다.")
+    lines.append("승인 현황(H-08)에서 확인해 주십시오. 이 메일은 가상 발송이며 실제로 보내지 않았습니다.")
     return "\n".join(lines)
 
 

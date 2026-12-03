@@ -213,7 +213,7 @@ function StatusSection({ sel, isHead, onChanged }: { sel: Sel | null; isHead: bo
     setBusy(false);
     if (r.ok) {
       setCanceling(null); setReason("");
-      onChanged("승인을 취소했어요. 승인 큐에서 다시 승인 대기로 보여요.");
+      onChanged("승인을 취소했습니다. 승인 현황에서 다시 승인 대기로 보입니다.");
       if (sel) fetchItems({ day: sel.day, kind: sel.group.kind, eventId: sel.group.event_id, issueDate: sel.group.issue_date })
         .then((x) => { if (x.ok) setRows(x.data); });
     } else setError(r.message);

@@ -238,9 +238,9 @@ export function MailDrafts({
             className={button.primary}
             disabled={!(onHold || !isHead ? canRequest : canApprove) || busy}
             onClick={onHold || !isHead ? requestApproval : approve}
-            title={onHold ? "영업팀에 넘어간 고객입니다. 승인 큐에서 본부장이 '영업 중이지만 보내기'로 승인합니다" : isHead ? undefined : "본부장 승인 큐에 올립니다. 승인은 본부장이 합니다"}
+            title={onHold ? "영업팀에 넘어간 고객입니다. 승인 현황에서 본부장이 '영업 중이지만 보내기'로 승인합니다" : isHead ? undefined : "본부장 승인 현황에 올립니다. 승인은 본부장이 합니다"}
           >
-            {onHold ? "승인 큐로 보내기" : isHead ? "승인" : "승인 요청"}
+            {onHold ? "승인 현황으로 보내기" : isHead ? "승인" : "승인 요청"}
           </button>
         </div>
       </div>
