@@ -9,6 +9,7 @@ import { getRole } from "@/lib/b/role-server";
 
 import { type Dashboard, loadDashboard } from "./dashboard-data";
 import { type InterestInsightResult, loadInterestInsight } from "./interest-insight";
+import { SalesLeadFunnel } from "./sales-lead-funnel"; // 영업 리드 퍼널 연결 — 김선화 확인 필요
 import { type ThankYouSummaryResult, completionKpi, loadThankYouSummary, rowState } from "./thank-you-summary";
 
 export const metadata: Metadata = { title: "대시보드" };
@@ -118,13 +119,12 @@ function Card({
 }
 
 function Kpis({ data, thankYou }: { data: Dashboard; thankYou: ThankYouSummaryResult }) {
-  // 후속 연락 완료율 = 감사 메일 발송률. 영업 리드는 아직 연결하지 않았습니다.
+  // 후속 연락 완료율 = 감사 메일 발송률. 영업 리드는 퍼널 칸(sales-lead-funnel)이 따로 그립니다 — 김선화 확인 필요
   const completion = completionKpi(thankYou);
   const items = [
     { label: "진행 중 행사", value: `${data.events.length}건`, sub: "" },
     { label: "누적 참석자", value: `${data.attended.toLocaleString("ko-KR")}명`, sub: "" },
     { label: "후속 연락 완료율", value: completion.value, sub: completion.sub },
-    { label: "영업 리드", value: EMPTY, sub: "" },
   ];
   return (
     <div className="flex items-stretch gap-4">
@@ -138,6 +138,7 @@ function Kpis({ data, thankYou }: { data: Dashboard; thankYou: ThankYouSummaryRe
           {sub && <dd className="text-xs text-ds-muted">{sub}</dd>}
         </dl>
       ))}
+      <SalesLeadFunnel />
     </div>
   );
 }

@@ -65,6 +65,13 @@ def status_history(handoff_id: int, db: Session = Depends(get_db), _: Actor = De
     return status_rules.history(db, handoff_id)
 
 
+@router.get("/today")
+def today(_: Actor = Depends(get_actor)):
+    """화면의 '오늘' — 시연에서는 기준일(REAX_AS_OF). 결과 입력 '연락한 날'의 기본값으로 쓴다 (화면 점검 12-03).
+    브라우저 날짜를 쓰면 시연 기준일과 어긋나 '다시 연락할 날'이 끝내 오지 않는다."""
+    return {"as_of": as_of().isoformat()}
+
+
 @router.get("/follow-ups")
 def follow_ups(db: Session = Depends(get_db), _: Actor = Depends(get_actor)):
     """보류했다가 다시 연락할 날이 된 건 — 영업팀 할 일 (FR-141 ④)."""
@@ -76,3 +83,9 @@ def missing(event_id: Optional[str] = None, db: Session = Depends(get_db), src: 
             _: Actor = Depends(require("ops", "head"))):
     """FR-143 바로 인계 조건에 맞는데 아직 인계 목록에 없는 사람. 비어 있어야 정상 (자동 인계가 넣음)."""
     return leads.missing(db, src, event_id)
+
+
+@router.get("/funnel")
+def funnel(db: Session = Depends(get_db), _: Actor = Depends(get_actor)):
+    """대시보드 '영업 리드' 퍼널 — 넘긴 건 → 대응한 건 → 후속 처리를 입력한 건. 세 역할 모두 조회 (숫자만)."""
+    return leads.funnel(db)
