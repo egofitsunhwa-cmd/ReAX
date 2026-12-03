@@ -29,10 +29,10 @@ export async function previewMerge(
 ): Promise<MergePreview> {
   const candidates = await getCandidates();
   if (candidates === null) {
-    return { ok: false, message: "동일인 후보를 불러올 수 없습니다. 행사 운영 매니저로 로그인해 주세요." };
+    return { ok: false, message: "동일인 후보를 불러올 수 없습니다. 행사 운영 매니저로 로그인해 주십시오." };
   }
   if (selectedIds.length > 2) {
-    return { ok: false, message: "병합할 참가자는 두 명까지 선택해 주세요." };
+    return { ok: false, message: "병합할 참가자는 두 명까지 선택해 주십시오." };
   }
   const pair = candidates.find((candidate) => {
     const ids = candidate.participants.map((p) => p.participant_id);
@@ -65,7 +65,7 @@ export async function mergeParticipants(
 ): Promise<MergeResult> {
   const token = await mergeToken();
   if (!token) {
-    return { ok: false, message: "동일인 후보를 불러올 수 없습니다. 행사 운영 매니저로 로그인해 주세요." };
+    return { ok: false, message: "동일인 후보를 불러올 수 없습니다. 행사 운영 매니저로 로그인해 주십시오." };
   }
   const { status, data } = await postJson(
     "/api/participants/merge",

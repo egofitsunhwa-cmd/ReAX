@@ -34,10 +34,10 @@ def header_mode_enabled() -> bool:
 def actor_from_token(token: str, db: Session) -> Actor:
     data = auth.decode_token(token)
     if data is None:
-        raise HTTPException(401, "로그인이 만료되었거나 올바르지 않습니다. 다시 로그인해 주세요.", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(401, "로그인이 만료되었거나 올바르지 않습니다. 다시 로그인해 주십시오.", headers={"WWW-Authenticate": "Bearer"})
     user = db.scalar(select(UserAccount).where(UserAccount.login_id == data["sub"]))
     if user is None or not user.active or user.role != data["role"]:
-        raise HTTPException(401, "사용할 수 없는 계정입니다. 다시 로그인해 주세요.", headers={"WWW-Authenticate": "Bearer"})
+        raise HTTPException(401, "사용할 수 없는 계정입니다. 다시 로그인해 주십시오.", headers={"WWW-Authenticate": "Bearer"})
     return Actor(role=user.role, name=user.login_id)  # type: ignore[arg-type]
 
 

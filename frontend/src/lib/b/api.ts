@@ -69,9 +69,9 @@ export async function bFetch<T>(
 /** 화면에 보여 줄 오류 문장. 서버 액션 결과로 클라이언트에 그대로 전달합니다. */
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 401) return "로그인이 만료되었습니다. 다시 로그인해 주세요.";
+    if (e.status === 401) return "로그인이 만료되었습니다. 다시 로그인해 주십시오.";
     if (e.status === 403)
-      return "이 권한으로는 볼 수 없는 정보입니다. 본부장 또는 운영 매니저 권한으로 전환해 주세요.";
+      return "이 권한으로는 볼 수 없는 정보입니다.";
     return e.message;
   }
   return "요청을 처리하지 못했습니다.";

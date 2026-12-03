@@ -126,20 +126,34 @@ function Sidebar({
   );
 }
 
+function SearchBox({ placeholder = "참가자, 행사, 메일 검색 (Enter)" }: { placeholder?: string }) {
+  return (
+    <Form action="/search" role="search" className="shrink-0">
+      <input
+        type="search"
+        name="q"
+        placeholder={placeholder}
+        aria-label="전체 검색"
+        maxLength={100}
+        className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
+      />
+    </Form>
+  );
+}
+
+/** 영업팀장은 넘겨받은 참가자만 찾을 수 있어(행사·메일은 안 나옴) 안내를 그에 맞춘다 (플로우 점검 12-03) */
+async function RoleSearchBox() {
+  const role = await getRole();
+  return <SearchBox placeholder={role === "sales" ? "넘겨받은 참가자 검색 (Enter)" : undefined} />;
+}
+
 function Topbar({ breadcrumb }: { breadcrumb: string }) {
   return (
     <header className="flex h-16 shrink-0 items-center gap-3 border-b border-ds-line bg-ds-surface px-7">
       <p className="min-w-0 flex-1 text-xs text-ds-muted">{breadcrumb}</p>
-      <Form action="/search" role="search" className="shrink-0">
-        <input
-          type="search"
-          name="q"
-          placeholder="참가자, 행사, 메일 검색 (Enter)"
-          aria-label="전체 검색"
-          maxLength={100}
-          className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
-        />
-      </Form>
+      <Suspense fallback={<SearchBox />}>
+        <RoleSearchBox />
+      </Suspense>
       <Suspense fallback={<NotificationButton />}>
         <TopbarAlerts />
       </Suspense>

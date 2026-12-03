@@ -21,17 +21,21 @@ router = APIRouter(prefix="/api/sales", tags=["sales"])
 
 def _h(h: SalesHandoff, detail: bool = False) -> dict:
     p = h.packet or {}
-    out = {"id": h.id, "participant_id": h.participant_id, "event_id": h.event_id, "lead_types": h.lead_types,
-           "priority": h.priority, "due_date": h.due_date.isoformat() if h.due_date else None, "status": h.status,
+    priority, lead_types, basis = status_rules.shown_lead(object_session(h), h)  # C: 옛 high/medium 은 확정 규칙으로 다시 판정해 보임 (김선화 확인 필요)
+    out = {"id": h.id, "participant_id": h.participant_id, "event_id": h.event_id, "lead_types": lead_types,
+           "priority": priority, "due_date": h.due_date.isoformat() if h.due_date else None, "status": h.status,
            "overdue": bool(h.due_date and h.due_date < as_of() and h.status == "인계 대기"),
            "overdue_days": (as_of() - h.due_date).days if h.due_date and h.due_date < as_of() and h.status == "인계 대기" else 0,  # C: 며칠 늦었는지 (김선화 확인 필요)
            "name": p.get("참가자", {}).get("이름"), "company": p.get("참가자", {}).get("회사"),
            "job_title": p.get("참가자", {}).get("직함"), "event_name": p.get("행사", {}).get("행사명"),
            "question": p.get("질문"), "interest": (p.get("관심사") or {}).get("대표"),
-           "basis": p.get("인계 근거"), "rules_version": h.rules_version,
+           "basis": status_rules.shown_basis(object_session(h), basis),  # C: 요구사항 번호 빼고 아이디→이름 (김선화 확인 필요)
+           "rules_version": h.rules_version,
+           "result_new": status_rules.result_new(object_session(h), h.id),  # C: 최근 7일 안 결과 입력 — '영업 결과 도착' (김선화 확인 필요)
+           "next_contact": status_rules.next_contact(object_session(h), h),  # C: 다시 연락할 날 — 기한 칸에 (김선화 확인 필요)
            "status_changed_at": status_rules.last_changed(object_session(h), h.id)}  # C: 마지막으로 바꾼 날 (FR-144)
     if detail:
-        out["packet"] = p
+        out["packet"] = {**p, "인계 근거": out["basis"]} if "인계 근거" in p else p  # C: 상세 창도 같은 글 (김선화 확인 필요)
         out["status_note"] = h.status_note
     return out
 
@@ -49,7 +53,7 @@ def list_(status: Optional[str] = None, priority: Optional[str] = None, event_id
     """FR-139 영업 인계 목록 (세 역할 모두 조회 가능, 우선순위·기한 순)."""
     rows = service.list_handoffs(db, status=status, priority=priority, event_id=event_id,
                                  overdue_on=as_of() if overdue else None)
-    return [_h(h) for h in rows]
+    return [_h(h) for h in status_rules.sort_shown(db, rows)]  # C: 다시 판정한 순위로 줄 세움 (김선화 확인 필요)
 
 
 def _get(db: Session, handoff_id: int) -> SalesHandoff:
@@ -93,7 +97,8 @@ def results(handoff_id: int, db: Session = Depends(get_db), actor: Actor = Depen
     _get(db, handoff_id)
     rows = [{"id": r.id, "outcome": r.outcome, "status_after": r.status_after, "contacted_at": r.contacted_at.isoformat(),
              "method": r.method, "memo": r.memo, "promise_text": r.promise_text, "promise_owner": r.promise_owner,
-             "promise_due": r.promise_due.isoformat() if r.promise_due else None, "recorded_by": r.recorded_by,
+             "promise_due": r.promise_due.isoformat() if r.promise_due else None,
+             "recorded_by": status_rules.who(db, r.recorded_by),  # C: 아이디 대신 이름 (김선화 확인 필요)
              "recorded_at": r.recorded_at.isoformat()}
             for r in db.scalars(select(SalesResult).where(SalesResult.handoff_id == handoff_id).order_by(SalesResult.id))]
     return rows if actor.role == "sales" else [status_rules.event_team_view(r) for r in rows]
