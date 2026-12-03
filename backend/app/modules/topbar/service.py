@@ -105,7 +105,8 @@ def notifications(db: Session, src: ParticipantView, role: str) -> dict:
         add("handoff_new", "아직 연락하지 않은 영업 인계", len(sales.list_handoffs(db, status="인계 대기")), "/sales")
         add("handoff_overdue", "기한이 지난 영업 인계", len(sales.list_handoffs(db, overdue_on=as_of())), "/sales", True)
         add("answer_assigned", "나에게 지정된 질문", len(answers.needed(db, src, role="sales")), "/answer-assignments")
+    items.sort(key=lambda x: not x["urgent"])
     for alert in sales_alerts.for_role(db, role, as_of()):   # C: 영업 인계 영역 알림 (김선화 확인 필요)
         add(*alert)
-    items.sort(key=lambda x: not x["urgent"])
+    items.sort(key=lambda x: not x["urgent"])  # C: 영업 알림까지 다시 줄 세움 (김선화 확인 필요)
     return {"role": role, "count": len(items), "items": items}
