@@ -20,7 +20,7 @@ import {
 import { assignAnswer, unassignAnswer } from "./actions";
 
 // 답변 담당 (FR-199): 답이 필요한 답변 메일 → 기본은 운영 매니저가 먼저 쓰고, 못 쓰면 본부장이 담당을 지정한다.
-// 쓴 답은 관심사·콘텐츠 화면의 답변 모음에 저장되고, 승인된 답이 달리면 이 목록에서 사라진다.
+// 쓴 답은 메일 초안의 '답변이 필요한 질문'에서 답변 모음에 저장되고, 승인된 답이 달리면 이 목록에서 사라진다.
 
 type Notice = { ok: boolean; text: string } | null;
 
@@ -167,7 +167,7 @@ export function AnswerAssignments({ rows, role }: { rows: NeededAnswer[]; role: 
                         )}
                       </div>
                     ) : (
-                      <Link href="/interests" className="text-sm font-medium text-ds-brand-600">
+                      <Link href={`/drafts?tab=answer${r.event_id ? `&event=${r.event_id}` : ""}`} className="text-sm font-medium text-ds-brand-600">
                         답 쓰러 가기
                       </Link>
                     )}

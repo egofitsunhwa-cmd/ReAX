@@ -89,7 +89,7 @@ def notifications(db: Session, src: ParticipantView, role: str) -> dict:
         q = approval.queue(db, src)
         add("approval_pending", "승인을 기다리는 메일", q["summary"]["total"], "/approvals", bool(q["summary"].get("delayed")))
         add("criteria_requests", "연락 기준 변경 요청", criteria.list_requests(db, "pending")["pending_count"], "/contact-criteria")
-        add("answer_approval", "승인을 기다리는 답변", len(list(db.scalars(select(AnswerEntry.id).where(AnswerEntry.status == "draft")))), "/interests")
+        add("answer_approval", "승인을 기다리는 답변", len(list(db.scalars(select(AnswerEntry.id).where(AnswerEntry.status == "draft")))), "/drafts?tab=custom")
     if role == "ops":
         add("answer_needed", "답이 필요한 질문", len(answers.needed(db, src, role="ops")), "/answer-assignments")
         q = approval.queue(db, src)

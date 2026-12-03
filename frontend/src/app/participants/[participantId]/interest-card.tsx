@@ -80,7 +80,9 @@ export function InterestCard({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const target = records[0]; // 가장 최근 행사의 분석 결과를 수정한다
+  const [targetEvent, setTargetEvent] = useState("");
+  // 기본은 가장 최근 행사. 담당자 확인이 남은 행사가 있으면 그 행사를 먼저 고른다
+  const target = records.find((r) => r.event_id === targetEvent) ?? records.find((r) => r.needs_review) ?? records[0];
   const [topic, setTopic] = useState(target?.primary_topic ?? "");
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState("");
@@ -108,7 +110,11 @@ export function InterestCard({
         <h2 className="min-w-0 flex-1 text-base font-bold text-ds-strong">관심사 추출</h2>
         {records.length > 0 && <Badge tone={records.some((r) => r.engine === "rules+llm") ? "info" : "neutral"}>{records.some((r) => r.engine === "rules+llm") ? "AI 판단" : "규칙 판단"}</Badge>}
         {canEdit && target && !editing && (
-          <button type="button" className={button.text} onClick={() => setEditing(true)}>
+          <button type="button" className={button.text} onClick={() => {
+              setTargetEvent(target.event_id); // 저장 뒤 화면이 새로 와도 고르던 행사를 유지한다
+              setTopic(target.primary_topic);
+              setEditing(true);
+            }}>
             수정
           </button>
         )}
@@ -182,6 +188,24 @@ export function InterestCard({
 
       {editing && target && (
         <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-2 border-t border-ds-line pt-3">
+          {records.length > 1 && (
+            <select
+              aria-label="수정할 행사"
+              value={target.event_id}
+              onChange={(e) => {
+                setTargetEvent(e.target.value);
+                setTopic(records.find((r) => r.event_id === e.target.value)?.primary_topic ?? "");
+              }}
+              className="col-span-full h-8 min-w-0 rounded-lg border border-ds-line px-2 text-[13px]"
+            >
+              {records.map((r) => (
+                <option key={r.event_id} value={r.event_id}>
+                  {eventNames[r.event_id] ?? r.event_id} · 현재 {r.primary_topic}
+                  {r.needs_review ? " (확인 필요)" : ""}
+                </option>
+              ))}
+            </select>
+          )}
           <select aria-label="관심사 수정" value={topic} onChange={(e) => setTopic(e.target.value)} className="h-8 min-w-0 rounded-lg border border-ds-line px-2 text-[13px]">
             {[...new Set([target.primary_topic, ...topics])].map((t) => (
               <option key={t}>{t}</option>

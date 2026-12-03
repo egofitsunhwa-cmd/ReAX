@@ -1,5 +1,6 @@
 import { ApiError, bFetch, errorText } from "@/lib/b/api";
 import type {
+  Answer,
   Draft,
   EventInfo,
   InterestRecord,
@@ -12,6 +13,10 @@ export type DraftsData = {
   event: EventInfo | null;
   /** 선택한 행사의 신청자(관심사 분석 대상) */
   people: InterestRecord[];
+  /** 모든 행사의 분석 결과 (답변이 필요한 질문 모음) */
+  records: InterestRecord[];
+  /** 답변 모음 */
+  answers: Answer[];
   /** 선택한 행사의 실제 참석자 아이디 */
   attended: string[];
   /** 참가자 아이디 → 이름. 이메일은 서버에서 걸러 클라이언트로 보내지 않습니다. */
@@ -40,7 +45,7 @@ export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
       eventId && monitor.some((m) => m.event_id === eventId)
         ? eventId
         : (monitor[0]?.event_id ?? "");
-    const [records, attendeeLists, event, thankYou, custom, answer, regular, newsletter] =
+    const [records, attendeeLists, event, thankYou, custom, answer, regular, newsletter, answers] =
       await Promise.all([
         bFetch<InterestRecord[]>("/api/interests"),
         Promise.all(
@@ -68,6 +73,7 @@ export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
           : Promise.resolve([] as Draft[]),
         bFetch<Draft[]>("/api/drafts", { params: { kind: "regular" } }),
         bFetch<Draft[]>("/api/drafts", { params: { kind: "newsletter" } }),
+        bFetch<Answer[]>("/api/answers").catch(() => [] as Answer[]),
       ]);
     const names: Record<string, string> = {};
     for (const a of attendeeLists.flat()) if (a.name) names[a.participant_id] = a.name;
@@ -79,6 +85,8 @@ export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
         monitor,
         event,
         people: records.filter((r) => r.event_id === ev),
+        records,
+        answers,
         attended: (idx >= 0 ? attendeeLists[idx] : []).map((a) => a.participant_id),
         names,
         thankYou,
