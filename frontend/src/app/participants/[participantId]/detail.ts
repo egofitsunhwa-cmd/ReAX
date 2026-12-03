@@ -15,6 +15,7 @@ export type ParticipantDetail = {
   merged_profile_count: number;
   participations: {
     participation_id: string;
+    event_id: string;
     event_name: string;
     event_date: string;
     attendance_status: Attendance;
@@ -144,3 +145,11 @@ export function timeline(person: ParticipantDetail): TimelineItem[] {
   ];
   return items.sort((a, b) => b.at.localeCompare(a.at));
 }
+
+/** 안내 문구에 섞인 행사 코드(E01)를 행사 이름으로 바꿉니다. */
+export function withEventNames(text: string, person: ParticipantDetail): string {
+  return text.replace(/\bE\d{2}\b/g, (code) => person.participations.find((p) => p.event_id === code)?.event_name ?? code);
+}
+
+export const eventNames = (person: ParticipantDetail): Record<string, string> =>
+  Object.fromEntries(person.participations.map((p) => [p.event_id, p.event_name]));

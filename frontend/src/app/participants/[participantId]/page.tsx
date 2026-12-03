@@ -17,6 +17,7 @@ import { buildSummary } from "./summary";
 import { SummaryCard } from "./summary-card";
 import {
   ATTENDANCE,
+  eventNames,
   CONSENT,
   consentHistory,
   getParticipant,
@@ -53,7 +54,7 @@ export default function ParticipantPage({
 async function LoadedScreen({ id }: { id: string }) {
   const [person, events, role] = await Promise.all([getParticipant(id), getEvents(), getRole()]);
   if (person === null) notFound();
-  const bundle = await loadProfileBundle(person.participant_id);
+  const bundle = await loadProfileBundle(person.participant_id, role !== "sales");
   const profile = bundle.profile.ok ? bundle.profile.data : null;
   const history = bundle.history.ok ? bundle.history.data : null;
   const notice = !bundle.profile.ok && !bundle.profile.missing ? bundle.profile.message : undefined;
@@ -104,6 +105,7 @@ async function LoadedScreen({ id }: { id: string }) {
               records={bundle.records}
               topics={bundle.topics}
               canEdit={role !== "sales"}
+              eventNames={eventNames(person)}
             />
             <SummaryCard lines={buildSummary(person, profile, history, bundle.records)} notice={notice} canAnswer={role !== "sales"} />
           </div>

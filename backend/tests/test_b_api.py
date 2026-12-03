@@ -643,3 +643,23 @@ def test_merge_with_mail_and_interest_data_moves_everything(client, monkeypatch)
             assert db.execute(text(f"select count(*) from {t} where participant_id=:p"), {"p": gone}).scalar() == 0, t
         assert db.execute(text("select count(*) from drafts where participant_id=:p"), {"p": keeper}).scalar() == before["drafts"]
         assert db.execute(text("select count(*) from interest_records where participant_id=:p"), {"p": keeper}).scalar() == before["interest_records"]
+
+
+def test_analyze_only_when_needed(client):
+    """참가자 상세: 분석이 없는 사람만 분석하고, 이미 최신이면 아무것도 하지 않는다."""
+    from app.db.orm import session_factory
+    from sqlalchemy import text
+    client.post("/api/interests/run", headers=H["ops"])
+    client.post("/api/interest-profiles/run", headers=H["ops"])
+    with session_factory()() as db:
+        pid = str(db.execute(text("select participant_id from interest_profiles limit 1")).scalar())
+    assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["sales"]).status_code == 403
+    assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["ops"]).json() == {"analyzed": 0}
+    with session_factory()() as db:                                  # 새 참가자처럼 결과가 없는 상태
+        db.execute(text("delete from interest_edits where record_id in (select id from interest_records where participant_id=:p)"), {"p": pid})
+        db.execute(text("delete from interest_records where participant_id=:p"), {"p": pid})
+        db.execute(text("delete from interest_profiles where participant_id=:p"), {"p": pid})
+        db.commit()
+    assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["ops"]).json() == {"analyzed": 1}
+    assert client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).status_code == 200
+    assert client.post(f"/api/interest-profiles/{pid}/ensure", headers=H["ops"]).json() == {"analyzed": 0}

@@ -144,6 +144,13 @@ def pending_profiles(db: Session = Depends(get_db), src: ParticipantView = Depen
     return service.pending_profiles(db, src)
 
 
+@router.post("/interest-profiles/{participant_id}/ensure")
+def ensure_profile(participant_id: str, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
+                   _: Actor = Depends(require("head", "ops"))):
+    """참가자 상세를 열 때: 분석이 없거나 새 행사·설문으로 낡은 경우에만 그 사람을 분석한다 (이미 최신이면 아무것도 안 함)."""
+    return service.analyze_needed(db, src, only={participant_id})
+
+
 @router.get("/interest-profiles/{participant_id}")
 def get_profile(participant_id: str, db: Session = Depends(get_db), actor: Actor = Depends(get_actor)):
     """근거 기록 ID·원문 인용·집계 수치 포함. 영업팀장은 인계 대상만 (FR-175·191)."""

@@ -135,14 +135,18 @@ export function InterestContent({
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            className={button.primary}
-            onClick={() => void rerun()}
-            disabled={!canEdit || running || !eventId}
-          >
-            {running ? "분석 중…" : "분석 다시 실행"}
-          </button>
+          {data.pending.length > 0 ? (
+            <button
+              type="button"
+              className={button.primary}
+              onClick={() => void rerun()}
+              disabled={!canEdit || running || !eventId}
+            >
+              {running ? "분석 중…" : `분석 업데이트 (${data.pending.length}명)`}
+            </button>
+          ) : (
+            <span className="text-xs text-ds-muted">관심사 분석이 최신입니다</span>
+          )}
         </div>
       </div>
 
@@ -151,7 +155,7 @@ export function InterestContent({
           role="status"
           className="rounded-[10px] bg-ds-warn-50 px-3.5 py-2.5 text-[13px] font-medium text-ds-warn-600"
         >
-          분석이 필요한 참가자 {data.pending.length}명이 있습니다. “분석 다시 실행”으로 처리해 주세요.
+          새로 등록했거나 정보가 바뀐 참가자 {data.pending.length}명이 있습니다. “분석 업데이트”로 반영해 주세요.
         </div>
       )}
 
@@ -232,7 +236,7 @@ function TopicTable({
   if (!rows.length)
     return (
       <div className="rounded-xl border border-ds-line bg-ds-surface px-5 py-7 text-center text-[13px] text-ds-muted">
-        이 행사에는 아직 분석된 관심사가 없습니다. “분석 다시 실행”을 눌러 주세요.
+        이 행사에는 아직 분석된 관심사가 없습니다. 새 명단·설문을 올리면 자동으로 분석합니다.
       </div>
     );
   return (

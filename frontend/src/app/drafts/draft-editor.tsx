@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Chip, field } from "@/components/chip";
 import { button } from "@/components/ds";
@@ -57,6 +57,69 @@ export function DraftEditor({
   return <DraftForm key={`${d.id}-${d.version}`} d={d} preview={preview} names={names} canEdit={canEdit} onSaved={onSaved} />;
 }
 
+const NEEDS_ANSWER = "[담당자 답변 필요]"; // 백엔드 ai/validators/writing_policy.NEEDS_ANSWER_MARK 와 같은 표시
+
+/** 담당자가 답을 써야 하는 부분만 눈에 띄게 따로 보여 줍니다. 저장하면 본문의 '[담당자 답변 필요]' 문단이 답변으로 바뀝니다. */
+function AnswerSection({
+  body,
+  locked,
+  busy,
+  onSubmit,
+}: {
+  body: string;
+  locked: boolean;
+  busy: boolean;
+  onSubmit: (nextBody: string) => void;
+}) {
+  const [answer, setAnswer] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const question = body.match(/“([^”]+)”/)?.[1];
+
+  useEffect(() => {
+    if (locked) return;
+    input.current?.scrollIntoView?.({ block: "center" });
+    input.current?.focus({ preventScroll: true });
+  }, [locked]);
+
+  function apply() {
+    const next = body
+      .split("\n\n")
+      .map((paragraph) => (paragraph.includes(NEEDS_ANSWER) ? answer.trim() : paragraph))
+      .join("\n\n");
+    onSubmit(next);
+  }
+
+  return (
+    <section aria-label="담당자 답변" className="mt-3.5 rounded-xl border-2 border-ds-warn-600 bg-ds-warn-50 p-4">
+      <p className="flex items-center gap-2 text-sm font-bold text-ds-warn-600">
+        <span className="rounded-full bg-ds-warn-600 px-2 py-0.5 text-[11px] text-white">답변 필요</span>
+        담당자가 답해야 하는 부분
+      </p>
+      {question && <p className="mt-2 text-sm font-medium text-ds-strong">질문 “{question}”</p>}
+      {locked ? (
+        <p className="mt-2 text-xs text-ds-text">이 초안은 수정할 수 없는 상태입니다. 아래 사유를 확인해 주세요.</p>
+      ) : (
+        <>
+          <textarea
+            ref={input}
+            aria-label="답변 입력"
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            placeholder="확인한 사실만 합니다체로 작성해 주세요."
+            className="mt-2 min-h-[90px] w-full resize-y rounded-[10px] border border-ds-warn-600 bg-ds-surface px-3 py-2 text-sm leading-[1.55] focus:outline-2 focus:outline-ds-warn-600"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <p className="text-xs text-ds-text">저장하면 본문의 {NEEDS_ANSWER} 문단이 이 답변으로 바뀌고 다시 검사합니다.</p>
+            <button type="button" className={`${button.primary} shrink-0`} disabled={!answer.trim() || busy} onClick={apply}>
+              {busy ? "저장 중…" : "답변 넣고 저장"}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function DraftForm({
   d,
   preview,
@@ -80,10 +143,10 @@ function DraftForm({
   const dirty = subject !== d.subject || body !== d.body;
   const label = "mt-3.5 mb-1.5 block text-xs font-medium text-ds-text";
 
-  async function save() {
+  async function save(nextBody = body) {
     setBusy(true);
     setError("");
-    const r = await saveDraft(d.id, subject, body);
+    const r = await saveDraft(d.id, subject, nextBody);
     setBusy(false);
     if (r.ok) onSaved();
     else setError(r.message);
@@ -97,6 +160,17 @@ function DraftForm({
       <input id="f-to" readOnly className={field} value={preview ? maskedTo(preview.to, d.participant_id, names) : ""} />
       <label htmlFor="f-subject" className={label}>제목</label>
       <input id="f-subject" className={field} value={subject} readOnly={locked} onChange={(e) => setSubject(e.target.value)} />
+      {body.includes(NEEDS_ANSWER) && (
+        <AnswerSection
+          body={body}
+          locked={locked}
+          busy={busy}
+          onSubmit={(next) => {
+            setBody(next);
+            void save(next);
+          }}
+        />
+      )}
       <label htmlFor="f-body" className={label}>본문</label>
       <textarea
         id="f-body"
