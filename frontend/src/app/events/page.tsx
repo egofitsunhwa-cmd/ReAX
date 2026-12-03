@@ -4,8 +4,12 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { getEvents } from "@/lib/api";
+import { getRole } from "@/lib/b/role-server";
 
-import { EventManagement } from "./event-management";
+import { loadThankYouSummary } from "../thank-you-summary";
+
+import { EventManagement, type FollowUpStage } from "./event-management";
+import { EventRegistration } from "./event-registration";
 
 export const metadata: Metadata = { title: "행사 관리" };
 
@@ -18,22 +22,38 @@ export default function EventsPage() {
 }
 
 async function LoadedScreen() {
-  const events = await getEvents();
+  const [events, thankYou, role] = await Promise.all([getEvents(), loadThankYouSummary(), getRole()]);
+  const summaries = new Map(
+    thankYou.ok ? thankYou.data.events.map((event) => [event.event_id, event] as const) : [],
+  );
+  const now = new Date();
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(now);
+  const followUpStages = Object.fromEntries(events.map(({ event_id, event_date }) => {
+    const summary = summaries.get(event_id);
+    const draftDeadline = Date.parse(`${event_date}T09:00:00+09:00`) + 86_400_000;
+    let stage: FollowUpStage = "완료";
+    if (event_date >= today) stage = "예정";
+    else if (summary?.past_sent_on || (summary && summary.target > 0 && summary.unsent === 0)) stage = "발송 완료";
+    else if (summary && summary.target > 0 && summary.missing === summary.target && now.getTime() >= draftDeadline) stage = "초안 미생성";
+    return [event_id, stage] as const;
+  }));
   // 디자인의 목록 순서(행사 ID 오름차순)
   events.sort((a, b) => a.event_id.localeCompare(b.event_id));
 
   return (
-    <Screen eventCount={events.length}>
-      <EventManagement events={events} />
+    <Screen eventCount={events.length} canRegister={role === "head" || role === "ops"}>
+      <EventManagement events={events} followUpStages={followUpStages} />
     </Screen>
   );
 }
 
 function Screen({
   eventCount,
+  canRegister = false,
   children,
 }: {
   eventCount: number | null;
+  canRegister?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -49,20 +69,7 @@ function Screen({
             행사를 등록하면 같은 후속 관리 과정이 자동으로 적용됩니다
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="rounded-[10px] border border-ds-line bg-ds-surface px-4 py-2 text-sm font-medium"
-          >
-            엑셀 내보내기
-          </button>
-          <button
-            type="button"
-            className="rounded-[10px] bg-ds-brand-500 px-4 py-2 text-sm font-medium text-white"
-          >
-            + 행사 등록
-          </button>
-        </div>
+        {canRegister && <EventRegistration />}
       </div>
       {children}
     </AppShell>

@@ -34,12 +34,24 @@ export const INITIAL_FILTERS: Filters = {
 export type Tone = "neutral" | "brand" | "info" | "warn" | "danger";
 export type Tag = { label: string; tone: Tone };
 
-/** 브라우저에는 가린 이메일만 전달합니다. */
 export type Row = {
   id: string;
   name: string;
   email: string;
   affiliation: string;
+  companySize: string | null;
+  rosterContact?: {
+    eventId: string;
+    company: string | null;
+    jobTitle: string | null;
+    attendance: Tag;
+    consent: Tag;
+  };
+  survey?: {
+    eventId: string;
+    respondedAt: string;
+    answers: Record<string, string | number | null>;
+  };
   history: Tag[];
   consent: Tag | null;
   lastContact: string;

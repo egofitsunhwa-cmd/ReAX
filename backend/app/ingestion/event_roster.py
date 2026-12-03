@@ -1,4 +1,7 @@
+import hashlib
+import json
 import re
+from collections import Counter
 from datetime import date, datetime
 from uuid import uuid4
 from xml.etree.ElementTree import ParseError
@@ -10,8 +13,9 @@ from app.db.schema import (
     events,
     participant_email_aliases,
     participants,
+    roster_contact_checks,
 )
-from app.ingestion.report import ImportReport
+from app.ingestion.report import ImportReport, standardized_workbook
 from app.modules.participants.merges import lock_participants
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
@@ -23,6 +27,7 @@ ROSTER_HEADERS = (
     ("성함", "소속", "직책", "메일 주소", "궁금한 점", "출석여부", "뉴스레터 수신"),
     ("신청자명", "회사명", "직급/직책", "E-mail", "질문사항", "출석", "수신동의 여부"),
 )
+COMPANY_SIZE_HEADER = "회사 규모"
 ATTENDANCE = (
     dict.fromkeys(("참석", "출석", "O"), "attended")
     | dict.fromkeys(("불참", "결석", "X"), "absent")
@@ -47,7 +52,7 @@ class RosterValidationError(ValueError):
 
 
 def workbook_rows(
-    source, *header_options, sheet_name=None, source_name=None, matched=None
+    source, *header_options, sheet_name=None, source_name=None, matched=None, optional_columns=()
 ):
     name = source_name or source.name
     workbook = load_workbook(source, read_only=True, data_only=True)
@@ -64,6 +69,7 @@ def workbook_rows(
         )
         if columns is None:
             raise ValueError(f"{name}: 지원되는 양식의 필수 열을 확인해 주세요.")
+        columns += tuple(column for column in optional_columns if column in headers)
         if matched is not None:
             matched.append(columns)
         for row_number, row in enumerate(rows, start=2):
@@ -125,7 +131,7 @@ def load_roster(source, *, source_name=None, report=None):
 def _check_row(values, columns, roster, location, row_number):
     name, _, _, email, _, attendance, consent = values
     valid_email = re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
-    if not name or not valid_email:
+    if not name or (email and not valid_email):
         index = 0 if not name else 3
         raise RosterValidationError(
             f"{location}: 이름 또는 이메일이 유효하지 않습니다.",
@@ -156,11 +162,15 @@ def _parse_roster(source, source_name, report):
     roster = {}
     matched = []
     companies = set()
+    missing_email_counts = Counter()
     for row_number, row in workbook_rows(
-        source, *ROSTER_HEADERS, source_name=source_name, matched=matched
+        source, *ROSTER_HEADERS, source_name=source_name, matched=matched,
+        optional_columns=(COMPANY_SIZE_HEADER,),
     ):
-        values = tuple(map(cell_text, row))
+        required_count = len(ROSTER_HEADERS[0])
+        values = tuple(map(cell_text, row[:required_count]))
         name, company, title, email, question, attendance, consent = values
+        company_size = cell_text(row[required_count]) if len(row) > required_count else ""
         columns = matched[0]
         normalized_email = email.lower()
         location = f"{source_name} {row_number}행"
@@ -189,10 +199,15 @@ def _parse_roster(source, source_name, report):
                 report.add_mapping(
                     columns[1],
                     company,
-                    f"{company_normalized} · 원본 보존",
+                    company_normalized,
                     "회사명 정규화",
                 )
-        roster[normalized_email] = (
+        key = normalized_email
+        if not normalized_email:
+            fingerprint = hashlib.sha256(json.dumps((*values, company_size), ensure_ascii=False).encode()).hexdigest()
+            missing_email_counts[fingerprint] += 1
+            key = f"{fingerprint}:{missing_email_counts[fingerprint]}"
+        roster[key] = (
             row_number,
             {
                 "name": name,
@@ -201,6 +216,7 @@ def _parse_roster(source, source_name, report):
                 "company_name_raw": company or None,
                 "company_name_normalized": company_normalized or None,
                 "job_title": title or None,
+                **({"company_size": company_size} if company_size else {}),
             },
             {
                 "attendance_status": ATTENDANCE[attendance],
@@ -210,13 +226,13 @@ def _parse_roster(source, source_name, report):
         )
     if report is not None and matched:
         report.columns = matched[0]
-        report.template = "ABC"[ROSTER_HEADERS.index(matched[0])]
+        report.template = "ABC"[ROSTER_HEADERS.index(matched[0][:len(ROSTER_HEADERS[0])])]
     if not roster and (report is None or not report.issues):
         raise RosterValidationError(f"{source_name}: 등록할 참가자가 없습니다.")
     return roster
 
 
-def preview_roster(engine, event_id, source, *, source_name):
+def preview_roster(engine, event_id, source, *, source_name, include_standardized=False):
     """실제 저장 과정을 실행한 뒤 되돌려, 확정했을 때의 건수를 계산합니다."""
     report = ImportReport()
     roster = load_roster(source, source_name=source_name, report=report)
@@ -227,10 +243,25 @@ def preview_roster(engine, event_id, source, *, source_name):
             counts = save_roster(conn, event_id, roster, source_name, report=report)
         finally:
             transaction.rollback()
-    return report.summary(
+    result = report.summary(
         succeeded=counts["inserted"] + counts["updated"],
         unchanged=counts["unchanged"],
     )
+    if include_standardized:
+        rejected_rows = {issue["row"] for issue in report.issues}
+        rows = (
+            (
+                profile["name"], profile["company_name_normalized"], profile["job_title"],
+                profile["normalized_email"], participation["pre_event_question"],
+                {"attended": "참석", "absent": "불참", "unknown": ""}[participation["attendance_status"]],
+                {"opted_in": "동의", "opted_out": "미동의", "unknown": ""}[consent["consent_status"]],
+                profile.get("company_size"),
+            )
+            for number, profile, participation, consent in roster.values()
+            if number not in rejected_rows
+        )
+        result["standardized_xlsx"] = standardized_workbook((*ROSTER_HEADERS[0], COMPANY_SIZE_HEADER), rows, sheet_name="참가자 명단")
+    return result
 
 
 def import_roster(engine, event_file, roster_file, event_id, event_details):
@@ -258,7 +289,18 @@ def save_roster(conn, event_id, roster, source_name, *, report=None):
         select(events.c.event_date).where(events.c.event_id == event_id)
     )
     imported_ids = set()
-    for email, (row_number, profile, participation, consent) in sorted(roster.items()):
+    for key, (row_number, profile, participation, consent) in sorted(roster.items()):
+        email = profile["normalized_email"]
+        if not email:
+            pending = roster_contact_checks.c
+            inserted = conn.scalar(
+                insert(roster_contact_checks).values(
+                    check_id=uuid4(), event_id=event_id, source_key=key,
+                    profile=profile, participation=participation, consent=consent,
+                ).on_conflict_do_nothing(index_elements=[pending.event_id, pending.source_key]).returning(pending.check_id)
+            )
+            counts["inserted" if inserted else "unchanged"] += 1
+            continue
         participant_id = conn.scalar(
             select(participant_email_aliases.c.participant_id).where(
                 participant_email_aliases.c.normalized_email == email

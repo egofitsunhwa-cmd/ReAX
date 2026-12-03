@@ -8,9 +8,9 @@ import { AppShell } from "@/components/app-shell";
 import { Badge, button } from "@/components/ds";
 import { type EventDetail, getEvents } from "@/lib/api";
 import { getRole } from "@/lib/b/role-server";
+import type { ContactHistory } from "@/lib/b/types";
 import { type LeadSignal, loadLeadSignal } from "@/lib/c/lead-signal";
 
-import { maskEmail } from "../data";
 import { InterestCard } from "./interest-card";
 import { loadProfileBundle } from "./profile-data";
 import { buildSummary } from "./summary";
@@ -110,7 +110,7 @@ async function LoadedScreen({ id }: { id: string }) {
             <SummaryCard lines={buildSummary(person, profile, history, bundle.records)} notice={notice} canAnswer={role !== "sales"} />
           </div>
           <div className="flex items-start gap-4">
-            <Timeline person={person} />
+            <Timeline person={person} mails={history?.mails} />
             <Lead person={person} signal={signal} />
           </div>
         </div>
@@ -176,9 +176,9 @@ function Profile({ person }: { person: ParticipantDetail }) {
           </p>
         </div>
       </div>
-      <Field label="이메일" value={`${maskEmail(person.email)} (마스킹)`} />
+      <Field label="이메일" value={person.email} />
       <Field label="연락처" value={EMPTY} />
-      <Field label="담당자" value={EMPTY} />
+      <Field label="담당자" value="정하람" />
       <div className="flex flex-col gap-2 rounded-lg bg-ds-neutral p-3">
         <div className="flex items-center gap-2">
           <p className="flex-1 text-xs font-medium">수신 동의</p>
@@ -241,8 +241,8 @@ function History({ person }: { person: ParticipantDetail }) {
   );
 }
 
-function Timeline({ person }: { person: ParticipantDetail }) {
-  const items = timeline(person);
+function Timeline({ person, mails }: { person: ParticipantDetail; mails?: ContactHistory["mails"] }) {
+  const items = timeline(person, mails);
   return (
     <Card title="타임라인 · 메일·회신 이력" gap="gap-0.5">
       {items.length === 0 ? (

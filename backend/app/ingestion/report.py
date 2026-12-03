@@ -1,6 +1,30 @@
 """저장하지 않는 업로드 검증에서 모으는 결과."""
 
+from base64 import b64encode
 from dataclasses import dataclass, field
+from io import BytesIO
+
+from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
+
+
+def standardized_workbook(headers, rows, *, sheet_name):
+    workbook = Workbook(write_only=True)
+    sheet = workbook.create_sheet(sheet_name)
+    sheet.append(headers)
+    exported = 0
+    for row in rows:
+        cells = []
+        for value in row:
+            cell = WriteOnlyCell(sheet, value=value)
+            if isinstance(value, str):
+                cell.data_type = "s"
+            cells.append(cell)
+        sheet.append(cells)
+        exported += 1
+    with BytesIO() as buffer:
+        workbook.save(buffer)
+        return b64encode(buffer.getvalue()).decode("ascii") if exported else None
 
 
 @dataclass
@@ -12,6 +36,7 @@ class ImportReport:
     columns: tuple = ()
     # 저장되지만 연락처를 확인해야 하는 설문 응답
     contact_checks: list = field(default_factory=list)
+    standardized_rows: list | None = None
 
     def add_issue(self, row, kind, column, value, message):
         self.issues.append(

@@ -7,20 +7,17 @@ import { Badge, button, Caret } from "@/components/ds";
 import { Pagination } from "@/components/pagination";
 import type { EventDetail } from "@/lib/api";
 
-const PAGE_SIZE = 6;
-const EMPTY = "—";
-const WORKFLOW_STEPS = [
-  "1. 등록",
-  "2. 명단·설문",
-  "3. 표준화",
-  "4. 관심사 추출",
-  "5. 초안",
-  "6. 승인",
-  "7. 가상 발송",
-  "8. 영업 인계",
-];
+const followUpTones = {
+  예정: "info",
+  완료: "neutral",
+  "초안 미생성": "warn",
+  "발송 완료": "brand",
+} as const;
 
-const toolbarButton = button.secondary;
+export type FollowUpStage = keyof typeof followUpTones;
+
+const PAGE_SIZE = 10;
+const EMPTY = "—";
 const row =
   "flex items-center gap-3 border-b border-ds-line px-4 text-left whitespace-nowrap";
 // 열 너비: 행사 ID, 행사명, 개최일, 유형, 참가자, 후속 단계, 자료
@@ -43,17 +40,62 @@ const headings = [
   "자료",
 ];
 
-export function EventManagement({ events }: { events: EventDetail[] }) {
+function eventQuarter(date: string) {
+  const [year, month] = date.split("-");
+  return `${year}년 ${Math.ceil(Number(month) / 3)}분기`;
+}
+
+function EventFilter({
+  label,
+  allLabel,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  allLabel: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className={`relative focus-within:ring-2 focus-within:ring-ds-brand-500 ${button.secondary}`}>
+      {value || allLabel} <Caret />
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-label={label}
+        className="absolute inset-0 cursor-pointer opacity-0"
+      >
+        <option value="">{allLabel}</option>
+        {options.map((option) => <option key={option}>{option}</option>)}
+      </select>
+    </label>
+  );
+}
+
+export function EventManagement({
+  events,
+  followUpStages,
+}: {
+  events: EventDetail[];
+  followUpStages: Record<string, FollowUpStage>;
+}) {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
+  const [stageFilter, setStageFilter] = useState("");
+  const [quarter, setQuarter] = useState("");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState(events[0]?.event_id);
 
   const types = [...new Set(events.map((event) => event.event_type))];
+  const quarters = [...new Set(events.map((event) => eventQuarter(event.event_date)))].sort();
   const keyword = query.trim().toLowerCase();
   const matches = events.filter(
     (event) =>
       (type === "" || event.event_type === type) &&
+      (stageFilter === "" || followUpStages[event.event_id] === stageFilter) &&
+      (quarter === "" || eventQuarter(event.event_date) === quarter) &&
       `${event.event_id} ${event.name}`.toLowerCase().includes(keyword),
   );
   const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
@@ -74,34 +116,38 @@ export function EventManagement({ events }: { events: EventDetail[] }) {
           }}
           placeholder="행사명, 행사 ID 검색"
           aria-label="행사 검색"
-          className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
+          className="h-9 w-80 rounded-full border border-ds-line bg-white px-3.5 text-[13px] placeholder:text-ds-muted"
         />
-        {/* 버튼 모양은 디자인대로 두고, 투명한 select를 겹쳐 선택하게 합니다. */}
-        <label
-          className={`relative focus-within:ring-2 focus-within:ring-ds-brand-500 ${toolbarButton}`}
-        >
-          {type || "유형 전체"} <Caret />
-          <select
-            value={type}
-            onChange={(e) => {
-              setType(e.target.value);
-              setPage(1);
-            }}
-            aria-label="행사 유형"
-            className="absolute inset-0 cursor-pointer opacity-0"
-          >
-            <option value="">유형 전체</option>
-            {types.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className={toolbarButton}>
-          상태 전체 <Caret />
-        </button>
-        <button type="button" className={toolbarButton}>
-          2026 하반기 <Caret />
-        </button>
+        <EventFilter
+          label="행사 유형"
+          allLabel="유형 전체"
+          value={type}
+          options={types}
+          onChange={(value) => {
+            setType(value);
+            setPage(1);
+          }}
+        />
+        <EventFilter
+          label="후속 단계"
+          allLabel="상태 전체"
+          value={stageFilter}
+          options={Object.keys(followUpTones)}
+          onChange={(value) => {
+            setStageFilter(value);
+            setPage(1);
+          }}
+        />
+        <EventFilter
+          label="개최일 분기"
+          allLabel="분기 전체"
+          value={quarter}
+          options={quarters}
+          onChange={(value) => {
+            setQuarter(value);
+            setPage(1);
+          }}
+        />
       </div>
 
       <div
@@ -123,6 +169,7 @@ export function EventManagement({ events }: { events: EventDetail[] }) {
 
         {visible.map((event) => {
           const isSelected = event.event_id === selectedId;
+          const stage = followUpStages[event.event_id];
           const cells = [
             event.event_id,
             <button
@@ -137,10 +184,8 @@ export function EventManagement({ events }: { events: EventDetail[] }) {
             </button>,
             event.event_date.replaceAll("-", "."),
             event.event_type,
-            event.applications === 0 ? EMPTY : event.attended,
-            <span key="stage" className="text-ds-muted">
-              {EMPTY}
-            </span>,
+            event.applications === 0 ? (event.reported_attendance_count ?? EMPTY) : event.attended,
+            <Badge key="stage" tone={followUpTones[stage]}>{stage}</Badge>,
             <Materials key="materials" event={event} />,
           ];
           return (
@@ -177,30 +222,12 @@ export function EventManagement({ events }: { events: EventDetail[] }) {
         />
       </div>
 
-      <div className="flex items-start gap-4">
-        <Card title={`선택 행사 자료 · ${selected?.event_id ?? EMPTY}`}>
-          <Field label="발표 자료" value={selected?.materials_url} />
-          <Field label="만족도 설문" value={selected?.survey_url} />
-          <Field
-            label="행사 유형"
-            value={selected && `${selected.event_type} · ${EMPTY}`}
-          />
-        </Card>
-        <Card title="신규 행사 워크플로 (동일 과정 자동 적용)">
-          <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
-            {WORKFLOW_STEPS.map((step, index) => (
-              <li key={step} className="flex items-center gap-1.5">
-                <Badge>{step}</Badge>
-                {index < WORKFLOW_STEPS.length - 1 && (
-                  <span aria-hidden className="text-xs text-ds-muted">
-                    →
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
-        </Card>
-      </div>
+      <Card title={`선택 행사 자료 · ${selected?.event_id ?? EMPTY}`}>
+        <Field label="발표 자료" value={selected?.materials_url} />
+        <Field label="만족도 설문" value={selected?.survey_url} />
+        <Field label="행사 유형" value={selected?.event_type} />
+        <Field label="진행 방식" value={selected?.event_format} />
+      </Card>
     </>
   );
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { postJson } from "@/lib/api";
+import { bFetch, errorText } from "@/lib/b/api";
 import type {
   Filters,
   MergePreview,
@@ -90,4 +91,16 @@ export async function mergeParticipants(
         ? data.detail
         : `병합하지 못했습니다. (${status})`,
   };
+}
+
+export async function saveContactEmail(id: string, email: string) {
+  try {
+    await bFetch(`/api/participants/roster-contact-checks/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: { email },
+    });
+    return { ok: true } as const;
+  } catch (error) {
+    return { ok: false, message: errorText(error) } as const;
+  }
 }
