@@ -38,7 +38,8 @@ async function LoadedScreen() {
       </div>
       <div className="flex items-start gap-4">
         <EventChart data={data} />
-        <div className="flex w-[520px] shrink-0 flex-col gap-4">
+        {/* 윗줄(승인 대기 현황 · 감사 메일)과 같은 1:1 비율로 두어 왼쪽 카드 폭과 세로 정렬을 맞춥니다. */}
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
           <Interests insight={insight} />
           <Consent data={data} />
         </div>
@@ -150,7 +151,7 @@ function HBar({
   return (
     <div className="flex items-center gap-2.5">
       <p title={label} className="w-36 shrink-0 truncate text-xs text-ds-text">{label}</p>
-      <div className="h-2 w-[220px] shrink-0 overflow-hidden rounded bg-ds-neutral">
+      <div className="h-2 w-[220px] min-w-0 overflow-hidden rounded bg-ds-neutral">
         {value && (
           <div
             className={`h-2 rounded ${value.color}`}
