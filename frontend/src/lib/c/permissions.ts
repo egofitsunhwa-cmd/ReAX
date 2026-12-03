@@ -6,10 +6,10 @@ export type Access = { level: "yes" | "no" | "partial"; text: string };
 export type PermissionRow = {
   feature: string;
   access: Record<Role, Access>;
-  /** 요구사항 번호와 노션 담당자 */
+  /** 요구사항 번호와 노션 담당자 — 코드·테스트에서만 쓰고 화면에는 보이지 않음 */
   req: string;
   owner: string;
-  /** 정책과 노션 원문이 다를 때 */
+  /** 직원에게 보여 줄 짧은 안내 (기능 이름 아래) */
   note?: string;
 };
 
@@ -35,7 +35,6 @@ export const PERMISSIONS: PermissionRow[] = [
     access: { head: yes(), ops: yes(), sales: part("보기만") },
     req: "FR-177",
     owner: "이예림",
-    note: "노션 원문은 '세 역할 모두 작성', 권한정책 v0.9 는 영업팀이 행사에 참석하지 않아 보기만",
   },
   {
     feature: "연락 기준 바꾸기",
@@ -68,10 +67,9 @@ export const PERMISSIONS: PermissionRow[] = [
     owner: "한지원 · 이예림 · 김선화 (공동)",
   },
   {
-    feature: "사용자 목록 · 역할 바꾸기",
+    feature: "사용자 목록 보기",
     access: { head: yes(), ops: yes(), sales: no() },
     req: "FR-167",
     owner: "한지원 · 이예림 · 김선화 (공동)",
-    note: "내 역할은 다른 사람이 바꿈 · 사용 중인 본부장은 한 명 이상 남김",
   },
 ];
