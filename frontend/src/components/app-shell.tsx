@@ -1,6 +1,5 @@
 // Figma 노드 12:233(Sidebar), 12:299(Topbar)
 import Image from "next/image";
-import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -123,16 +122,6 @@ function Topbar({ breadcrumb }: { breadcrumb: string }) {
   return (
     <header className="flex h-16 shrink-0 items-center gap-3 border-b border-ds-line bg-ds-surface px-7">
       <p className="min-w-0 flex-1 text-xs text-ds-muted">{breadcrumb}</p>
-      <Form action="/search" role="search" className="shrink-0">
-        <input
-          type="search"
-          name="q"
-          placeholder="참가자, 행사, 메일 검색 (Enter)"
-          aria-label="전체 검색"
-          maxLength={100}
-          className="h-9 w-80 rounded-full bg-ds-neutral px-3.5 text-[13px] placeholder:text-ds-muted"
-        />
-      </Form>
       <Suspense fallback={<NotificationButton />}>
         <TopbarAlerts />
       </Suspense>

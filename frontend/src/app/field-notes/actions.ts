@@ -1,6 +1,7 @@
 "use server";
 
 import { postJson } from "@/lib/api";
+import { bFetch, errorText } from "@/lib/b/api";
 import { getToken } from "@/lib/b/role-server";
 
 export type NoteInput = {
@@ -75,5 +76,17 @@ export async function saveFieldNote(input: NoteInput): Promise<SaveResult> {
     };
   } catch {
     return { ok: false, message: "백엔드 API 서버에 연결할 수 없습니다." };
+  }
+}
+
+export async function editFieldNote(id: string, message: string): Promise<SaveResult> {
+  if (!UUID.test(id) || !message.trim()) {
+    return { ok: false, message: "메모 내용을 입력해 주세요." };
+  }
+  try {
+    await bFetch(`/api/field-notes/${id}`, { method: "PUT", body: { message } });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: errorText(error) };
   }
 }

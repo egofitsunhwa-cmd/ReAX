@@ -1,5 +1,6 @@
 // 서버 전용: 상세 API 응답을 화면에 보일 값으로 바꿉니다.
 import { getOrNull } from "@/lib/api";
+import type { ContactHistory, DraftKind, DraftStatus } from "@/lib/b/types";
 import type { Tag } from "@/lib/participants";
 
 type Attendance = "attended" | "absent" | "unknown";
@@ -96,16 +97,47 @@ export function consentHistory(person: ParticipantDetail) {
     : "동의 기록이 없습니다.";
 }
 
-export function timeline(person: ParticipantDetail): TimelineItem[] {
+const MAIL_KINDS: Record<DraftKind, string> = {
+  thank_you: "감사 메일",
+  custom: "맞춤 연락",
+  answer: "답변 메일",
+  regular: "정기 콘텐츠",
+  newsletter: "뉴스레터",
+};
+
+const MAIL_STATUSES: Record<DraftStatus, Tag> = {
+  ready: { label: "초안 준비", tone: "info" },
+  needs_answer: { label: "답변 필요", tone: "warn" },
+  blocked: { label: "발송 보류", tone: "warn" },
+  excluded: { label: "발송 제외", tone: "neutral" },
+};
+
+export function timeline(person: ParticipantDetail, mails: ContactHistory["mails"] = []): TimelineItem[] {
   const items: TimelineItem[] = [
-    ...person.historical_contacts.map((contact) => ({
-      id: contact.contact_id,
-      at: contact.contact_date,
-      title: `과거 연락 · ${contact.method}`,
-      detail: `${shortDate(contact.contact_date)} · ${contact.outcome}`,
-      note: contact.message,
-      tag: { label: "연락", tone: "neutral" } as Tag,
-    })),
+    ...mails.map((mail): TimelineItem => {
+      const timestamp = mail.sent_at ?? mail.scheduled_send_at;
+      const at = timestamp ? seoul.format(new Date(timestamp)) : mail.issue_date ?? "";
+      const dateLabel = at ? `${shortDate(at)}${at.length > 10 ? ` ${at.slice(11)}` : ""}` : "";
+      const detail = [MAIL_KINDS[mail.kind], dateLabel, mail.event_id].filter(Boolean).join(" · ");
+      return {
+        id: `mail-${mail.draft_id}`,
+        at,
+        title: mail.subject || MAIL_KINDS[mail.kind],
+        detail,
+        tag: mail.sent_at ? { label: "발송 완료", tone: "brand" } : MAIL_STATUSES[mail.status],
+      };
+    }),
+    ...person.historical_contacts.map((contact): TimelineItem => {
+      const isReply = contact.method === "이메일 회신";
+      return {
+        id: contact.contact_id,
+        at: contact.contact_date,
+        title: isReply ? "이메일 회신" : `과거 연락 · ${contact.method}`,
+        detail: `${shortDate(contact.contact_date)} · ${contact.outcome}`,
+        note: contact.message,
+        tag: isReply ? { label: "회신", tone: "info" } : { label: "연락", tone: "neutral" },
+      };
+    }),
     ...person.field_notes.map((note) => {
       const at = seoul.format(new Date(note.recorded_at));
       return {

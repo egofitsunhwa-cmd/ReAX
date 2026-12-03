@@ -152,10 +152,6 @@ export function NoteForm({
         </Field>
       </div>
 
-      <p className="rounded-lg bg-ds-warn-50 p-2.5 text-xs">
-        ‘예산’은 들은 단어로 추정 표시됩니다 · AI 요약은 선택
-      </p>
-
       {/* 처리 결과 안내(디자인에는 없는 문구) */}
       <div role="status" className="empty:hidden">
         {(pending || notice) && (

@@ -237,21 +237,21 @@ function EventChart({ data }: { data: Dashboard }) {
   const height = (value: number) => Math.round((value / max) * 130);
 
   return (
-    <Card title="행사별 신청·참석·영업 문의">
+    <Card title="행사별 신청/참석 현황">
       <div
         role="img"
         aria-label={`행사별 신청 수와 참석 수: ${data.events
-          .map((e) => `${e.event_id} 신청 ${e.applications}, 참석 ${e.attended}`)
+          .map((e) => `${e.name} 신청 ${e.applications}, 참석 ${e.attended}`)
           .join(", ")}`}
-        className="flex h-[150px] items-end gap-[22px] overflow-hidden"
+        className="flex items-start gap-4 overflow-x-auto overflow-y-hidden"
       >
         {data.events.map((event) => (
           <div
             key={event.event_id}
             title={event.name}
-            className="flex shrink-0 flex-col items-center gap-1.5"
+            className="flex w-24 shrink-0 flex-col items-center gap-1.5"
           >
-            <div className="flex items-end gap-[3px]">
+            <div className="flex h-[130px] items-end gap-[3px]">
               <span
                 className="w-3.5 rounded-[3px] bg-ds-brand-50"
                 style={{ height: height(event.applications) }}
@@ -261,13 +261,13 @@ function EventChart({ data }: { data: Dashboard }) {
                 style={{ height: height(event.attended) }}
               />
             </div>
-            <p className="text-xs whitespace-nowrap text-ds-muted">
-              {event.event_id}
+            <p className="w-full text-center text-xs break-keep wrap-anywhere text-ds-muted">
+              {event.name}
             </p>
           </div>
         ))}
       </div>
-      <div className="flex items-center gap-4 text-xs">
+      <div className="flex items-center justify-center gap-4 text-xs">
         <span className="flex items-center gap-1.5 text-ds-muted">
           <i className="size-2.5 rounded-sm bg-ds-brand-50" />
           신청
@@ -275,9 +275,6 @@ function EventChart({ data }: { data: Dashboard }) {
         <span className="flex items-center gap-1.5 text-ds-muted">
           <i className="size-2.5 rounded-sm bg-ds-brand-500" />
           참석
-        </span>
-        <span className="font-medium whitespace-nowrap text-ds-strong">
-          영업 문의 {EMPTY}
         </span>
       </div>
     </Card>

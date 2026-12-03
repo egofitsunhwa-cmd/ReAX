@@ -104,6 +104,15 @@ def add_field_note(
         return dict(note)
 
 
+def update_field_note(conn, note_id, message):
+    return conn.execute(
+        field_notes.update()
+        .where(field_notes.c.note_id == note_id)
+        .values(message=message)
+        .returning(field_notes)
+    ).mappings().one_or_none()
+
+
 def recent_field_notes(conn, limit=5):
     """참가자 구분 없이 가장 최근에 쓴 현장 메모를 최신순으로 반환합니다."""
     rows = conn.execute(
