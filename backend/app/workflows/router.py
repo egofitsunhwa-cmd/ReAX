@@ -102,6 +102,19 @@ def approve_group(body: GroupIn, db: Session = Depends(get_db), src: Participant
         _fail(e)
 
 
+class IdsIn(BaseModel):
+    draft_ids: list[int] = Field(min_length=1)
+
+
+@router.post("/exclude-unsendable")
+def exclude_unsendable(body: IdsIn, db: Session = Depends(get_db), actor: Actor = Depends(staff)):
+    """'보낼 수 없음'(이미 보낸 행사의 감사 메일 · 행사 후 7일 지난 맞춤·답변)을 한 번에 발송 제외로 정리."""
+    try:
+        return approval.exclude_unsendable(db, body.draft_ids, actor.name, actor.role)
+    except (PermissionError, approval.ApprovalError) as e:
+        _fail(e)
+
+
 class ReasonIn(BaseModel):
     reason: str = ""
 
@@ -138,6 +151,12 @@ class DelegationIn(BaseModel):
 def delegations(db: Session = Depends(get_db), _: Actor = Depends(staff)):
     """맡긴 기록 (지금 유효한지 active 로 표시). 매니저 화면의 '대리 승인 가능' 배너에 쓴다."""
     return approval.list_delegations(db)
+
+
+@router.get("/delegates")
+def delegates(db: Session = Depends(get_db), _: Actor = Depends(require("head"))):
+    """승인을 맡길 수 있는 운영 매니저 목록 (맡길 사람 고르기)."""
+    return approval.ops_managers(db)
 
 
 @router.post("/delegations", status_code=201)

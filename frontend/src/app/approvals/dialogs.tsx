@@ -46,7 +46,7 @@ export function ApproveDialog({
       </>
     }>
       <p>
-        <b className="text-ds-strong">{count}통</b>을 승인할까요? 승인하면 바로 <b className="text-ds-strong">발송 대기</b>가 됩니다.
+        <b className="text-ds-strong">{count}통</b>을 승인하시겠습니까? 승인하면 <b className="text-ds-strong">발송 대기</b>가 되고, 예정 시각이 되면 발송 일정 화면에서 가상 발송됩니다.
         {delegated && " 기록에는 '본부장 대신 승인'으로 남습니다."}
       </p>
       {preview && <p className="text-xs text-ds-muted">정책 검사: 묶음에 든 메일은 모두 통과했습니다. 경고가 있는 메일은 한 통씩 확인으로 빠집니다.</p>}

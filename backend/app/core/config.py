@@ -6,8 +6,9 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -18,5 +19,7 @@ EVENT_META_PATH = Path(os.getenv("REAX_EVENT_META", str(ROOT / "data" / "fixture
 
 
 def as_of() -> date:
-    """시연 기준일 (NFR-031). 발송 기준일·발행일 검증에 쓴다."""
-    return date.fromisoformat(os.getenv("REAX_AS_OF", "2026-10-01"))
+    """기준일 (NFR-031). 발송 기준일·발행일 검증에 쓴다.
+    REAX_AS_OF 가 있으면 그 날짜(시연용으로 날짜를 고정할 때), 없으면 서울 기준 실제 오늘."""
+    fixed = os.getenv("REAX_AS_OF", "").strip()
+    return date.fromisoformat(fixed) if fixed else datetime.now(ZoneInfo("Asia/Seoul")).date()
