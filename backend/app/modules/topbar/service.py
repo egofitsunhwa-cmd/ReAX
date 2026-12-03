@@ -101,8 +101,8 @@ def notifications(db: Session, src: ParticipantView, role: str) -> dict:
             add("thank_you_late", f"감사 메일 지연·누락 행사 ({', '.join(e['event_id'] for e in late[:3])}{' 외' if len(late) > 3 else ''})",
                 len(late), f"/drafts?event={late[0]['event_id']}", True)
     if role == "sales":
-        add("handoff_new", "아직 연락하지 않은 영업 인계", len(sales.list_handoffs(db, status="인계 대기")), "/sales")
-        add("handoff_overdue", "기한이 지난 영업 인계", len(sales.list_handoffs(db, overdue_on=as_of())), "/sales", True)
+        add("handoff_new", "인계 대기", len(sales.list_handoffs(db, status="인계 대기")), "/sales")
+        add("handoff_overdue", "기한 초과", len(sales.list_handoffs(db, overdue_on=as_of())), "/sales", True)
         add("answer_assigned", "나에게 지정된 질문", len(answers.needed(db, src, role="sales")), "/answer-assignments")
     items.sort(key=lambda x: not x["urgent"])
     return {"role": role, "count": len(items), "items": items}
