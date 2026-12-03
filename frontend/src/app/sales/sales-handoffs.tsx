@@ -527,7 +527,7 @@ function HandoffTable({
               <button type="button" className={button.secondary} disabled={busy} onClick={() => onHistory(h)}>
                 상세
               </button>
-              {team && !["영업팀 요청", "종료"].includes(h.status) && (
+              {team && h.status === "인계 대기" && (
                 <button type="button" className={button.secondary} disabled={busy} onClick={() => onRequest(h)}>
                   영업팀 요청
                 </button>
@@ -945,7 +945,7 @@ type Selection = {
 const handoffKey = (h: Handoff) => `h${h.id}`;
 const leadKey = (l: Lead) => `${l.participant_id}|${l.event_id}`;
 /** 이미 '영업팀 요청'이거나 종료된 건은 고를 수 없다 */
-const hsKeys = (rows: Handoff[]) => rows.filter((h) => !["영업팀 요청", "종료"].includes(h.status)).map(handoffKey);
+const hsKeys = (rows: Handoff[]) => rows.filter((h) => h.status === "인계 대기").map(handoffKey); // 영업팀 요청은 인계 대기 건에만 (플로우 점검 12-03)
 
 function SelectAllCell({ sel }: { sel: Selection }) {
   const all = sel.keys.length > 0 && sel.keys.every((k) => sel.picked.has(k));

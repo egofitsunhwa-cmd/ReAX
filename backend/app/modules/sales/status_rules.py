@@ -22,10 +22,17 @@ from app.security.models import UserAccount
 TEAM_ROLES = ("ops", "head")
 
 
-def check(new_status: str, note: Optional[str], follow_up_date: Optional[date], role: str, today: date) -> None:
+REQUESTABLE = ("인계 대기",)   # '영업팀 요청'을 붙일 수 있는 상태 — 영업팀이 아직 손대지 않은 건 (기한 초과 포함)
+
+
+def check(new_status: str, note: Optional[str], follow_up_date: Optional[date], role: str, today: date,
+          current: Optional[str] = None) -> None:
     if new_status == "영업팀 요청":
         if role not in TEAM_ROLES:
             raise PermissionError("'영업팀 요청'은 운영 매니저·본부장만 설정할 수 있습니다")
+        # 영업팀이 이미 진행 중인 건(연락 완료·미팅 확정 등)을 덮어쓰지 않는다 (플로우 점검 12-03)
+        if current is not None and current not in REQUESTABLE:
+            raise ValueError(f"'영업팀 요청'은 아직 영업팀이 손대지 않은 '인계 대기' 건에만 보낼 수 있습니다 (지금 상태: {current})")
         return
     if role != "sales":
         raise PermissionError("영업 상태는 영업팀이 바꿉니다. 매니저·본부장은 '영업팀 요청'만 붙일 수 있습니다")

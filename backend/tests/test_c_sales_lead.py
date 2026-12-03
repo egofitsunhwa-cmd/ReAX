@@ -467,3 +467,20 @@ def test_finish_basis_without_fr_numbers_and_names_instead_of_ids(client):    # 
     assert {c["changed_by"] for c in hist} <= {"박영업", "이운영"}
     res = client.get(f"/api/sales/handoffs/{h['id']}/results", headers=H["ops"]).json()
     assert {r["recorded_by"] for r in res} == {"박영업"}
+
+
+def test_manager_request_does_not_overwrite_sales_progress(client):            # 플로우 점검 12-03 (매니저 30~32)
+    h = [x for x in _handoffs(client) if x["status"] == "인계 대기"][0]
+    assert _patch(client, h["id"], "sales", status="미팅 확정", note="다음 주 미팅").status_code == 200
+    r = _patch(client, h["id"], "ops", status="영업팀 요청", note="확인 부탁")
+    assert r.status_code == 422 and "인계 대기" in r.json()["detail"]
+    after = next(x for x in _handoffs(client) if x["id"] == h["id"])
+    assert after["status"] == "미팅 확정"                                           # 영업팀이 기록한 상태가 그대로
+    hist = client.get(f"/api/sales/handoffs/{h['id']}/status-history", headers=H["ops"]).json()
+    assert hist[-1]["to"] == "미팅 확정"                                            # 이력에도 남지 않음
+    c = client.get("/api/sales/candidates", headers=H["sales"]).json()[0]          # 새 인계 대기 건 (영업팀이 맡기)
+    w = client.post("/api/sales/candidates/take", headers=H["sales"],
+                    json={"participant_id": c["participant_id"], "event_id": c["event_id"]}).json()
+    assert w["status"] == "인계 대기"                                                # 인계 대기 건에는 그대로 보낼 수 있다
+    assert _patch(client, w["id"], "head", status="영업팀 요청", note="빨리").status_code == 200
+    assert _patch(client, w["id"], "ops", status="영업팀 요청", note="한 번 더").status_code == 422   # 이미 요청한 건

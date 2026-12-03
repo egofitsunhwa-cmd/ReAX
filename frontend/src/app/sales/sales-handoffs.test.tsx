@@ -226,14 +226,14 @@ describe("영업 인계 화면", () => {
     expect(screen.getByRole("tab", { name: /인계 목록/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("매니저는 체크박스로 여러 건을 골라 한 번에 '영업팀 요청'을 붙인다 (요청·종료 건은 고를 수 없음)", async () => {
+  it("매니저는 체크박스로 여러 건을 골라 한 번에 '영업팀 요청'을 붙인다 (인계 대기 건만 고를 수 있음)", async () => {
     actions.requestSalesTeamMany.mockResolvedValue(ok({ done: 2, failed: [] }));
     render(<SalesHandoffs data={data()} role="ops" />);
     expect(screen.getByRole("checkbox", { name: "참가자4 고르기" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "참가자2 고르기" })).toBeDisabled(); // 영업팀이 진행 중 (견적 요청)
     await userEvent.click(screen.getByRole("checkbox", { name: "모두 고르기" }));
     const bar = screen.getByRole("region", { name: "고른 건 한 번에" });
-    expect(bar).toHaveTextContent("3건 고름");
-    await userEvent.click(screen.getByRole("checkbox", { name: "참가자2 고르기" }));
+    expect(bar).toHaveTextContent("2건 고름");
     await userEvent.click(within(bar).getByRole("button", { name: "고른 2건 영업팀 요청" }));
     await userEvent.type(screen.getByRole("textbox"), "연락 늦음");
     await userEvent.click(screen.getByRole("button", { name: "확인" }));
@@ -332,5 +332,24 @@ describe("상단 알림에서 ?view= 로 들어오기 (12-03 마무리)", () => 
     const shown = names();
     expect(shown.length).toBe(1);
     expect(shown[0]).toContain("참가자3");
+  });
+});
+
+describe("'영업팀 요청'은 인계 대기 건에만 (플로우 점검 12-03)", () => {
+  it("매니저: 영업팀이 진행 중인 건에는 '영업팀 요청' 버튼도, 고르기 칸도 없다", () => {
+    render(
+      <SalesHandoffs
+        role="ops"
+        data={data({ handoffs: [handoff(1), handoff(2, { overdue: true }), handoff(3, { status: "미팅 확정" }), handoff(4, { status: "연락 완료" })] })}
+      />,
+    );
+    const row = (n: string) => screen.getAllByRole("row").find((r) => r.textContent?.includes(n))!;
+    for (const n of ["참가자1", "참가자2"]) {
+      expect(within(row(n)).queryByRole("button", { name: "영업팀 요청" })).not.toBeNull();
+    }
+    for (const n of ["참가자3", "참가자4"]) {
+      expect(within(row(n)).queryByRole("button", { name: "영업팀 요청" })).toBeNull();
+      expect((within(row(n)).getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
+    }
   });
 });
