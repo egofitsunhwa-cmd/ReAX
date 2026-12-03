@@ -158,7 +158,7 @@ export function GroupBlock({
           </MailTable>
         </div>
       )}
-      {/* FR-106 제외 N명 → 사람별 사유: 행사 메일은 행사로, 2주 글·뉴스레터는 회차(발행일 하나일 때)로 */}
+      {/* FR-106 제외 N명 → 사람별 사유: 행사 메일은 행사로, 정기 콘텐츠·뉴스레터는 회차(발행일 하나일 때)로 */}
       {group.event_id && ["thank_you", "custom", "answer"].includes(group.kind) ? (
         <ExclusionsToggle eventId={group.event_id} kind={group.kind} />
       ) : issueDate ? (

@@ -146,7 +146,7 @@ export async function runAutoSend(): Promise<Result<Record<string, number | stri
   );
 }
 
-// ---- 맞춤 연락·답변 메일·2주 글·뉴스레터 운영 ---------------------------------------------------------------
+// ---- 맞춤 연락·답변 메일·정기 콘텐츠·뉴스레터 운영 ---------------------------------------------------------------
 type Scope = { kind: BatchKind; eventId?: string; issueDate?: string };
 
 export async function fetchBatchStatus(scope: Scope): Promise<Result<BatchStatus>> {

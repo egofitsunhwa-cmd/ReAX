@@ -43,7 +43,7 @@ def exclusions(db: Session, src: ParticipantView, kind: str, *, event_id: Option
         rows, event_date = src.for_event(event_id), src.events[event_id].event_date
     else:
         if not issue_date:
-            raise ExclusionError("2주 글·뉴스레터는 issue_date(YYYY-MM-DD)가 필요합니다")
+            raise ExclusionError("정기 콘텐츠·뉴스레터는 issue_date(YYYY-MM-DD)가 필요합니다")
         latest: dict[str, object] = {}                       # 사람당 한 줄 — 가장 최근 행사의 값 (DR-004)
         for r in sorted(src.rows, key=lambda r: r.event_date):
             latest[r.participant_id] = r

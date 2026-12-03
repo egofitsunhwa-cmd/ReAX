@@ -21,7 +21,7 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "excluded", label: "제외" },
 ];
 export const isAttention = (k: RowKind) =>
-  k === "missing" || k === "limited" || k === "individual";
+  k === "missing" || k === "limited" || k === "held" || k === "individual";
 
 const TONE: Record<string, ChipTone> = {
   green: "brand",
@@ -59,9 +59,11 @@ export function DraftList({
   onCheckAll?: (ids: number[], on: boolean) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const shown = rows.filter((r) =>
-    filter === "all" ? true : filter === "attention" ? isAttention(r.kind) : r.kind === filter,
-  );
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = rows
+    .filter((r) => (filter === "all" ? true : filter === "attention" ? isAttention(r.kind) : r.kind === filter))
+    .filter((r) => !q || personLabel(r.participantId, names).toLowerCase().includes(q));
   const visible = showAll ? shown : shown.slice(0, LIMIT);
   const attention = rows.filter((r) => isAttention(r.kind)).length;
   const selectableIds = shown.filter(isSelectable).map((r) => (r.draft as { id: number }).id);
@@ -72,6 +74,15 @@ export function DraftList({
       <h2 className="mb-2 text-base leading-[22px] font-bold text-ds-strong">
         대상 {summary.target}명 · 발송 {summary.send} / 제외 {summary.excluded}
       </h2>
+      <input
+        type="search"
+        aria-label="대상자 이름 검색"
+        placeholder="이름으로 검색"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="mb-2 h-9 w-full rounded-lg border border-ds-line bg-white px-3 text-[13px] text-ds-strong"
+      />
+      {q && <p className="mb-1 text-xs text-ds-muted">검색 결과 {shown.length}명</p>}
       <div className="mb-1 flex items-center">
         <select
           aria-label="목록 필터"

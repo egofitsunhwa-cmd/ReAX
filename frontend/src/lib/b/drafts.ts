@@ -25,18 +25,19 @@ export function maskedTo(to: string, participantId: string | null, names?: Names
 }
 
 // ---- 목록 행 분류 -------------------------------------------------------------------------------------------
-export type RowKind = 'send' | 'individual' | 'limited' | 'missing' | 'sent' | 'excluded';
+export type RowKind = 'send' | 'individual' | 'held' | 'limited' | 'missing' | 'sent' | 'excluded';
 
 export const ROW_LABEL: Record<RowKind, { label: string; cls: string }> = {
   send: { label: '발송', cls: 'green' },
   individual: { label: '개별', cls: 'red' },
+  held: { label: '보류', cls: 'warn' },
   limited: { label: '제한', cls: 'warn' },
   missing: { label: '누락', cls: 'red' },
   sent: { label: '보냄(가상)', cls: 'teal' },
   excluded: { label: '제외', cls: 'gray' },
 };
 // 담당자가 봐야 하는 것(누락·제한·개별)을 앞에, 그다음 발송, 보냄, 제외
-const ORDER: RowKind[] = ['missing', 'limited', 'individual', 'send', 'sent', 'excluded'];
+const ORDER: RowKind[] = ['missing', 'limited', 'held', 'individual', 'send', 'sent', 'excluded'];
 
 const INDIVIDUAL = '한 통씩 확인 필요: ';
 export const individualWhy = (d: Draft): string | null => {
@@ -48,6 +49,7 @@ export function classify(d: Draft): RowKind {
   if (d.status === 'excluded') return 'excluded';
   if (d.sent_at) return 'sent';
   if (d.status === 'needs_answer' || d.status === 'blocked') return 'limited';
+  if (d.sales_hold) return 'held';
   if (individualWhy(d) && !d.approved_at) return 'individual';
   return 'send';
 }
@@ -67,6 +69,7 @@ export function subText(d: Draft, rec?: InterestRecord): string {
   const q = rec ? questionOf(rec) : null;
   const first = d.reasons.find((r) => !r.startsWith('발표 자료 링크 제외') && !r.startsWith(INDIVIDUAL));
   if (kind === 'sent') return '가상 발송 완료';
+  if (kind === 'held') return '영업팀에 넘어감 · 승인 큐에서 한 통씩';
   if (kind === 'individual') return `${why} · 개별 승인`;
   if (kind === 'limited') return first ? first.replace(/\s*\(.*?\)\s*$/, '') : '담당자 확인 필요';
   if (kind === 'excluded') return first ?? '발송 제외';
@@ -96,7 +99,7 @@ export function buildRows({ kind, drafts, people, attended }: BuildInput): Row[]
     key: `d${d.id}`, participantId: d.participant_id, kind: classify(d),
     sub: subText(d, d.participant_id ? recs.get(d.participant_id) : undefined), draft: d,
   }));
-  if (kind === 'thank_you' || kind === 'custom') {                 // 답변 메일·2주 글·뉴스레터는 초안이 있는 사람만 보여 준다
+  if (kind === 'thank_you' || kind === 'custom') {                 // 답변 메일·정기 콘텐츠·뉴스레터는 초안이 있는 사람만 보여 준다
     const have = new Set(drafts.map((d) => d.participant_id));
     for (const p of people) {
       if (have.has(p.participant_id)) continue;
@@ -114,7 +117,7 @@ export function buildRows({ kind, drafts, people, attended }: BuildInput): Row[]
 }
 
 /** 일괄 선택할 수 있는 행: 초안이 있고, 아직 보내지 않았고, 발송 제외가 아닌 것 */
-export const isSelectable = (r: Row): boolean => !!r.draft && !r.draft.sent_at && r.draft.status !== 'excluded';
+export const isSelectable = (r: Row): boolean => !!r.draft && !r.draft.sent_at && r.draft.status !== 'excluded' && r.kind !== 'held';
 
 export function summary(rows: Row[], targetCount: number) {
   const send = rows.filter((r) => r.draft && r.kind !== 'excluded').length;
@@ -162,6 +165,35 @@ export const KIND_LABEL: Record<DraftKind, string> = {
   answer: '답변 메일',
   regular: '정기 콘텐츠',
   newsletter: '뉴스레터',
+};
+
+/** 메일 종류별 발송 정책 (메일 정책 v1.0 §2·§3·§6). 일정 값은 data/reference/send_schedule.json 과 같아야 한다 */
+export const KIND_POLICY: Record<DraftKind, { target: string; timing: string; approval: string }> = {
+  thank_you: {
+    target: '참석자 전원, 행사마다 1통',
+    timing: '행사 다음 날 09:00 (휴일이면 다음 영업일) · 08:30까지 미승인이면 알림',
+    approval: '본부장이 행사마다 문안 1번 · 대표·임원, 연락 요청자, 검사 경고는 한 통씩',
+  },
+  custom: {
+    target: '참석한 수신 동의자 (질문이 없어도)',
+    timing: '목표 행사 후 영업일 3일째 09:00 · 늦어도 7일 · 목표 하루 전부터 알림',
+    approval: '본부장 · 대표·임원, 연락 요청자, 검사 경고는 한 통씩 · 영업팀에 넘어간 고객은 보류',
+  },
+  answer: {
+    target: '참석한 미동의자 중 질문한 분 (현장에서 답한 질문은 제외) · 서비스 소개 없음',
+    timing: '답이 승인되면 발송 예정일(행사 후 영업일 3일째 09:00)에 · 늦어도 7일',
+    approval: '본부장이 한 통씩 · 영업팀에 넘어간 고객은 보류',
+  },
+  regular: {
+    target: '수신 동의자 (불참 포함), 관심에 맞는 새 글 최대 3편',
+    timing: '2주에 한 번 월요일 09:00 (공휴일이면 다음 영업일) · 직전 금요일 15:00까지 미승인이면 알림',
+    approval: '본부장이 회차마다 문안 1번',
+  },
+  newsletter: {
+    target: '수신 동의자, 모두 같은 내용',
+    timing: '매월 첫째 월요일 09:00 · 직전 금요일 15:00까지 미승인이면 알림',
+    approval: '본부장이 회차마다 문안 1번',
+  },
 };
 
 export const isIssueKind = (k: DraftKind): boolean => k === 'regular' || k === 'newsletter';

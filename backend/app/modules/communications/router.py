@@ -73,7 +73,7 @@ def list_drafts(kind: Optional[str] = None, event_id: Optional[str] = None, stat
                      (Draft.issue_date, issue_date), (Draft.participant_id, participant_id)):
         if val is not None:
             stmt = stmt.where(col == val)
-    rows = [_draft(d) for d in db.scalars(stmt.order_by(Draft.id))]
+    rows = [{**_draft(d), "sales_hold": batch.held(db, d)} for d in db.scalars(stmt.order_by(Draft.id))]
     return [x for x in rows if x["overdue"] == overdue] if overdue is not None else rows       # FR-063 일정 초과 필터
 
 
@@ -86,7 +86,8 @@ def _get(db: Session, draft_id: int) -> Draft:
 
 @router.get("/drafts/{draft_id}")
 def get_draft(draft_id: int, db: Session = Depends(get_db), _: Actor = Depends(staff)):
-    return _draft(_get(db, draft_id))
+    d = _get(db, draft_id)
+    return {**_draft(d), "sales_hold": batch.held(db, d)}
 
 
 @router.get("/drafts/{draft_id}/preview")
@@ -283,11 +284,11 @@ def run_auto_send(db: Session = Depends(get_db), src: ParticipantView = Depends(
     return thank_you.run_auto_send(db, src)
 
 
-# ---------------------------------------------------------------- 맞춤 연락·답변 메일·2주 글·뉴스레터 운영
+# ---------------------------------------------------------------- 맞춤 연락·답변 메일·정기 콘텐츠·뉴스레터 운영
 class BatchIn(BaseModel):
     kind: Literal["custom", "answer", "regular", "newsletter"]
     event_id: Optional[str] = None             # 맞춤 연락·답변 메일: 행사
-    issue_date: Optional[date] = None          # 2주 글·뉴스레터: 회차(월요일)
+    issue_date: Optional[date] = None          # 정기 콘텐츠·뉴스레터: 회차(월요일)
     draft_ids: Optional[list[int]] = None      # 주면 선택한 초안만
 
 
@@ -304,7 +305,7 @@ def _batch(fn, body: BatchIn, db, src, actor: Actor):
 @router.post("/drafts/approve-batch")
 def approve_batch(body: BatchIn, db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
                   actor: Actor = Depends(require("head"))):
-    """맞춤 연락·답변 메일은 행사마다, 2주 글·뉴스레터는 회차마다 문안을 한 번에 승인 (정책 §6). 대표·임원 등은 한 통씩."""
+    """맞춤 연락·답변 메일은 행사마다, 정기 콘텐츠·뉴스레터는 회차마다 문안을 한 번에 승인 (정책 §6). 대표·임원 등은 한 통씩."""
     return _batch(batch.approve_batch, body, db, src, actor)
 
 

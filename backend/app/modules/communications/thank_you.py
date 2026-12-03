@@ -105,6 +105,9 @@ def approve_draft(db: Session, d: Draft, actor: str) -> Draft:
         raise ValueError("이미 발송 처리된 초안입니다")
     if d.status != "ready":
         raise ValueError(f"'{d.status}' 상태의 초안은 승인할 수 없습니다. 사유를 먼저 해결해 주세요: " + "; ".join(d.reasons or []))
+    from app.modules.communications import batch                 # batch 가 이 모듈을 읽으므로 여기서 불러온다
+    if batch.held(db, d):
+        raise ValueError(batch.HELD_HOW)
     _stamp(d, actor, db)
     db.commit()
     return d

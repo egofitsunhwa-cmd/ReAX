@@ -12,7 +12,7 @@ import type { Delegation, MailKind } from "./types";
 
 const KINDS: { kind: MailKind; label: string }[] = [
   { kind: "thank_you", label: "감사 메일" }, { kind: "custom", label: "맞춤 연락" }, { kind: "answer", label: "답변 메일" },
-  { kind: "regular", label: "2주 글" }, { kind: "newsletter", label: "뉴스레터" },
+  { kind: "regular", label: "정기 콘텐츠" }, { kind: "newsletter", label: "뉴스레터" },
 ];
 const md = (iso: string) => `${iso.slice(5, 7)}.${iso.slice(8, 10)}`;
 const field = "rounded-lg border border-ds-line bg-ds-surface px-3 py-2 text-sm text-ds-strong";

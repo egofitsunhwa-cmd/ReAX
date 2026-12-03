@@ -103,7 +103,7 @@ def test_reason_names_are_the_common_nine_and_scoped_by_kind():
     assert decide("answer", P(True, False, q=True), Facts(handed_off=True)).allowed
     assert R.HANDED_OFF not in R.REASONS_BY_KIND["custom"] and R.HOLDS_BY_KIND["custom"] == (R.HANDED_OFF,)
     assert R.hold_label(R.HANDED_OFF) == "보류 · 영업팀에 넘어감"
-    assert decide("regular", P(True), Facts(handed_off=True)).allowed                # 영업팀에 넘어간 고객 2주 글은 미정 → 기본은 계속 보냄
+    assert decide("regular", P(True), Facts(handed_off=True)).allowed                # 영업팀에 넘어간 고객 정기 콘텐츠는 미정 → 기본은 계속 보냄
     assert not decide("regular", P(True), Facts(handed_off=True), handed_off_blocks_regular=True).allowed
     assert R.ANSWERED_ON_SITE not in R.REASONS_BY_KIND["custom"]                    # 현장 답변 사유는 답변 메일만
 

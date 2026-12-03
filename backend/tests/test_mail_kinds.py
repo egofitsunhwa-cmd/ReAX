@@ -1,4 +1,4 @@
-"""맞춤 연락·답변 메일·2주 글·뉴스레터 (FR-064~085, 메일 정책 v1.0 §2·3.2~3.6)."""
+"""맞춤 연락·답변 메일·정기 콘텐츠·뉴스레터 (FR-064~085, 메일 정책 v1.0 §2·3.2~3.6)."""
 import sys
 from pathlib import Path
 
@@ -71,18 +71,18 @@ def test_repeat_contact_is_blocked_and_history_shows_it(client, monkeypatch):
 
 
 def test_subscribers_get_newsletter_only_and_same_day_is_merged(client):
-    """정책 §2·3.5·3.6: 행사 명단 밖 구독자는 뉴스레터만. 첫째 월요일, 같은 날 2주 글과는 한 통으로."""
+    """정책 §2·3.5·3.6: 행사 명단 밖 구독자는 뉴스레터만. 첫째 월요일, 같은 날 정기 콘텐츠와는 한 통으로."""
     assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "newsletter", "issue_date": "2026-11-09"}).status_code == 422
     assert client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "regular", "issue_date": "2026-11-02"}).status_code == 200
     regular = [d for d in _drafts(client, kind="regular", issue_date="2026-11-02")]
-    assert all(d["participant_id"] is not None for d in regular if d["status"] != "excluded")        # 구독자 몫 2주 글 없음
+    assert all(d["participant_id"] is not None for d in regular if d["status"] != "excluded")        # 구독자 몫 정기 콘텐츠 없음
     n = client.post("/api/drafts/generate", headers=H["ops"], json={"kind": "newsletter", "issue_date": "2026-11-02"}).json()
     news = [d for d in _drafts(client, kind="newsletter", issue_date="2026-11-02")]
     assert news
     live_news = [d for d in news if d["status"] != "excluded"]
     assert len({d["participant_id"] or d["id"] for d in live_news}) == len(live_news)
     merged_emails = {d["participant_id"] for d in regular if d["status"] != "excluded"}
-    assert not any(d["participant_id"] in merged_emails for d in live_news)           # 2주 글을 받는 사람은 뉴스레터를 따로 받지 않는다
+    assert not any(d["participant_id"] in merged_emails for d in live_news)           # 정기 콘텐츠를 받는 사람은 뉴스레터를 따로 받지 않는다
     if live_news:
         assert {d["scheduled_send_at"] for d in live_news} == {"2026-11-02T09:00:00+09:00"}
         assert len({d["body"].split("\n\n", 1)[1] for d in live_news}) == 1            # 모두 같은 내용 (호칭 줄만 다름)

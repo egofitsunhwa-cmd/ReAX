@@ -40,7 +40,7 @@ describe("ExclusionsToggle", () => {
     expect(await screen.findByText(/합쳐지면 보여요/)).toBeInTheDocument();
   });
 
-  it("2주 글은 발행일로 묻고, 빠진 사람이 없으면 그렇게 알려 준다", async () => {
+  it("정기 콘텐츠는 발행일로 묻고, 빠진 사람이 없으면 그렇게 알려 준다", async () => {
     actions.fetchExclusions.mockResolvedValue({ ok: true, data: { ...data, total: 0, by_reason: {}, people: [] } });
     render(<ExclusionsToggle issueDate="2026-10-14" kind="regular" />);
     await userEvent.click(screen.getByRole("button", { name: "제외 사유 보기" }));

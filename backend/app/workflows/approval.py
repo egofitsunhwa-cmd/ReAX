@@ -37,7 +37,7 @@ from app.workflows.models import (APPROVED, PENDING, REJECTED, STAGE_LABEL, Appr
 
 REQUEST_ROLES = ("head", "ops")
 VIEW_ROLES = ("head", "ops")
-KIND_LABEL = {"thank_you": "감사 메일", "custom": "맞춤 연락", "answer": "답변 메일", "regular": "2주 글",
+KIND_LABEL = {"thank_you": "감사 메일", "custom": "맞춤 연락", "answer": "답변 메일", "regular": "정기 콘텐츠",
               "newsletter": "뉴스레터"}
 STATUS_LABEL = {"needs_answer": "답변 필요", "blocked": "막힘", "excluded": "제외"}
 
@@ -86,7 +86,7 @@ def current_reasons(db: Session, d: Draft, req: "ApprovalRequest", kind: str, ho
 
 def sales_hold(db: Session, d: Draft, kind: Optional[str] = None) -> bool:
     """메일정책 §3.2·§7, 권한정책 v0.9 §5.2: 그 행사로 영업팀에 넘어간 고객(사람 × 행사)의
-    맞춤 연락·답변 메일만 보류한다. 다른 행사의 맞춤·답변, 감사 메일·2주 글·뉴스레터는 그대로 나간다 (사용자 결정 12-02).
+    맞춤 연락·답변 메일만 보류한다. 다른 행사의 맞춤·답변, 감사 메일·정기 콘텐츠·뉴스레터는 그대로 나간다 (사용자 결정 12-02).
     풀 수 있는 사람은 본부장뿐이고 한 통씩 '영업 중이지만 보내기'로 승인한다."""
     if (kind or d.kind) not in ("custom", "answer") or not d.participant_id or not d.event_id:
         return False
@@ -330,7 +330,7 @@ def recheck(d: Draft, src: ParticipantView, kind: str) -> Optional[str]:
     """FR-108 승인 직전에 발송 조건을 다시 본다: 참석 여부, 이메일, 수신 동의.
     요청한 뒤 명단·동의가 바뀌었으면 승인하지 않고 이유를 돌려준다 (초안을 다시 만들거나 확인해야 함)."""
     if not (d.participant_id and d.event_id):
-        return None                                   # 2주 글 등 행사에 묶이지 않은 메일은 B 발송 단계에서 확인
+        return None                                   # 정기 콘텐츠 등 행사에 묶이지 않은 메일은 B 발송 단계에서 확인
     ctx = src.get(d.participant_id, d.event_id)
     if ctx is None:
         return "참가자 기록을 찾을 수 없음"
