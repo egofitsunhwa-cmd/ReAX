@@ -67,7 +67,14 @@ def approved_answer(db: Session, question: Optional[str]) -> Optional[AnswerEntr
 
 
 # ---------------------------------------------------------------- 저장 공통
-def _find(db: Session, kind: str, email: str, event_id: Optional[str], issue: Optional[date]) -> Optional[Draft]:
+def _find(db: Session, kind: str, email: str, event_id: Optional[str], issue: Optional[date],
+          participant_id: Optional[str] = None) -> Optional[Draft]:
+    # 행사 메일은 사람 기준으로 먼저 찾는다: 동일인 병합으로 이메일이 바뀌어도 같은 행사에 두 통이 생기지 않는다 (FR-059·073)
+    if participant_id and event_id:
+        mine = list(db.scalars(select(Draft).where(Draft.kind == kind, Draft.participant_id == participant_id,
+                                                   Draft.event_id == event_id).order_by(Draft.id)))
+        if mine:
+            return sorted(mine, key=lambda d: (d.sent_at is None, d.recipient_email != email))[0]   # 보낸 것 → 같은 이메일 순
     stmt = select(Draft).where(Draft.kind == kind, Draft.recipient_email == email)
     stmt = stmt.where(Draft.event_id == event_id) if event_id else stmt.where(Draft.issue_date == issue)
     return db.scalar(stmt)
@@ -76,9 +83,12 @@ def _find(db: Session, kind: str, email: str, event_id: Optional[str], issue: Op
 def _save(db: Session, c: W.DraftContent, *, participant_id: Optional[str], email: str, event_id: Optional[str],
           issue: Optional[date], actor: str, action: str, existing: Optional[Draft] = None,
           scheduled_at: Optional[datetime] = None, deadline_at: Optional[datetime] = None) -> Optional[Draft]:
-    d = existing or _find(db, c.kind, email, event_id, issue)
+    d = existing or _find(db, c.kind, email, event_id, issue, participant_id)
     if d and d.sent_at and action == "generate":
         return d                                      # 이미 발송 처리된 초안은 다시 만들지 않는다 (FR-059 한 번만)
+    if d and not d.sent_at and d.recipient_email != email:
+        d.recipient_email = email                     # 받는 사람 주소가 바뀌면 다시 승인 (정책 §6)
+        d.approved_by = d.approved_at = None
     if d and d.edited_by and action == "generate":
         if scheduled_at and not d.scheduled_send_at:
             d.scheduled_send_at = scheduled_at

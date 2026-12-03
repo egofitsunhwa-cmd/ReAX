@@ -194,6 +194,12 @@ class MaterialsIn(BaseModel):
     note: Optional[str] = None
 
 
+@router.get("/thank-you/summary")
+def thank_you_summary(db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW), _: Actor = Depends(staff)):
+    """대시보드: 행사별 감사 메일 건수(대상·발송·미발송·지연·누락)와 전체 발송률·미발송률(후속 연락 완료율)."""
+    return thank_you.send_summary(db, src)
+
+
 @router.get("/thank-you/monitor")
 def thank_you_monitor(event_id: Optional[str] = None, only_issues: bool = False, db: Session = Depends(get_db),
                       src: ParticipantView = Depends(VIEW), _: Actor = Depends(staff)):

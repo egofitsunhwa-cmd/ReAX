@@ -302,3 +302,18 @@ export interface BatchResult {
   blocked?: number;
   recheck_failed?: number;
 }
+
+/** GET /api/thank-you/summary — 대시보드: 행사별 감사 메일 건수와 발송률 */
+export interface SendCounts {
+  target: number;
+  sent: number;
+  unsent: number;
+  delayed: number;
+  missing: number;
+}
+export interface ThankYouSendSummary {
+  as_of: string;
+  events: (SendCounts & { event_id: string; name: string; event_date: string; due: boolean; scheduled_send_at: string; excluded: number })[];
+  /** 발송 예정이 지난 행사의 합계. 대상이 없으면 비율은 null */
+  total: SendCounts & { sent_rate: number | null; unsent_rate: number | null };
+}

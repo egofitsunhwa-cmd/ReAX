@@ -4,11 +4,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
-import { Badge, button, Caret } from "@/components/ds";
+import { Badge } from "@/components/ds";
 
 import { type Dashboard, loadDashboard } from "./dashboard-data";
 import { type InterestInsightResult, loadInterestInsight } from "./interest-insight";
-import { type ThankYouSummaryResult, loadThankYouSummary } from "./thank-you-summary";
+import { type ThankYouSummaryResult, completionKpi, loadThankYouSummary, rowState } from "./thank-you-summary";
 
 export const metadata: Metadata = { title: "대시보드" };
 
@@ -31,7 +31,7 @@ async function LoadedScreen() {
   ]);
   return (
     <Screen eventCount={data.events.length} today={data.today}>
-      <Kpis data={data} />
+      <Kpis data={data} thankYou={thankYou} />
       <div className="flex items-start gap-4">
         <Approvals />
         <ThankYouMails summary={thankYou} />
@@ -62,21 +62,11 @@ function Screen({
       breadcrumb="운영 / 대시보드"
       eventCount={eventCount}
     >
-      <div className="flex items-end gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="text-2xl font-bold text-ds-strong">대시보드</h1>
-          <p className="text-xs text-ds-muted">
-            행사 후속 관리 현황 · 기준일 {today ?? EMPTY} (시연 기준일 변경 가능)
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" className={button.secondary}>
-            최근 30일 <Caret />
-          </button>
-          <button type="button" className={button.primary}>
-            리포트 내보내기
-          </button>
-        </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <h1 className="text-2xl font-bold text-ds-strong">대시보드</h1>
+        <p className="text-xs text-ds-muted">
+          행사 후속 관리 현황 · 기준일 {today ?? EMPTY} (시연 기준일 변경 가능)
+        </p>
       </div>
       {children}
     </AppShell>
@@ -111,23 +101,25 @@ function Card({
   );
 }
 
-function Kpis({ data }: { data: Dashboard }) {
-  // 후속 연락과 영업 리드는 아직 집계할 데이터가 없습니다.
+function Kpis({ data, thankYou }: { data: Dashboard; thankYou: ThankYouSummaryResult }) {
+  // 후속 연락 완료율 = 감사 메일 발송률. 영업 리드는 아직 연결하지 않았습니다.
+  const completion = completionKpi(thankYou);
   const items = [
-    ["진행 중 행사", `${data.events.length}건`],
-    ["누적 참석자", `${data.attended.toLocaleString("ko-KR")}명`],
-    ["후속 연락 완료율", EMPTY],
-    ["영업 리드", EMPTY],
+    { label: "진행 중 행사", value: `${data.events.length}건`, sub: "" },
+    { label: "누적 참석자", value: `${data.attended.toLocaleString("ko-KR")}명`, sub: "" },
+    { label: "후속 연락 완료율", value: completion.value, sub: completion.sub },
+    { label: "영업 리드", value: EMPTY, sub: "" },
   ];
   return (
-    <div className="flex items-center gap-4">
-      {items.map(([label, value]) => (
+    <div className="flex items-stretch gap-4">
+      {items.map(({ label, value, sub }) => (
         <dl
           key={label}
-          className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl border border-ds-line bg-ds-surface px-5 py-4 whitespace-nowrap"
+          className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl border border-ds-line bg-ds-surface px-5 py-4"
         >
           <dt className="text-xs text-ds-muted">{label}</dt>
-          <dd className="text-2xl font-bold text-ds-strong">{value}</dd>
+          <dd className="text-2xl font-bold whitespace-nowrap text-ds-strong">{value}</dd>
+          {sub && <dd className="text-xs text-ds-muted">{sub}</dd>}
         </dl>
       ))}
     </div>
@@ -173,7 +165,9 @@ function HBar({
   );
 }
 
-/** 감사 메일 지연·누락(FR-062·063·155)과 맞춤 연락 기한 준수(FR-156). 메일 초안 API 의 현황을 집계합니다. */
+const columns = "grid grid-cols-[minmax(0,1fr)_44px_44px_52px_40px_40px_60px] items-center gap-2";
+
+/** 감사 메일 지연·누락(FR-062·063·155): 행사별 감사 메일 건수. 행을 누르면 그 행사의 메일 초안으로 갑니다. */
 function ThankYouMails({ summary }: { summary: ThankYouSummaryResult }) {
   if (!summary.ok)
     return (
@@ -181,66 +175,58 @@ function ThankYouMails({ summary }: { summary: ThankYouSummaryResult }) {
         <p className="text-sm text-ds-muted">{summary.message}</p>
       </Card>
     );
-  const { onTime, custom, risks, healthy } = summary.data;
+  const { events, total } = summary.data;
+  const risky = events.filter((e) => e.due && (e.missing > 0 || e.delayed > 0)).length;
+  const num = "text-right tabular-nums";
   return (
     <Card
       title="감사 메일 지연·누락"
-      badge={
-        risks.length ? (
-          <Badge tone="danger">위험 {risks.length}</Badge>
-        ) : (
-          <Badge tone="brand">정상</Badge>
-        )
-      }
+      gap="gap-0"
+      badge={risky ? <Badge tone="danger">지연·누락 행사 {risky}</Badge> : <Badge tone="brand">정상</Badge>}
     >
-      <HBar
-        label="다음 날 오전"
-        value={
-          onTime.total
-            ? {
-                percent: Math.round((onTime.ok / onTime.total) * 100),
-                text: `${onTime.ok}/${onTime.total}`,
-                color: "bg-ds-brand-500",
-              }
-            : undefined
-        }
-      />
-      <HBar
-        label="맞춤 연락 3영업일"
-        value={
-          custom
-            ? { percent: custom.percent, text: `${custom.percent}%`, color: "bg-ds-info-500" }
-            : undefined
-        }
-      />
-      {risks.slice(0, 2).map((r) => (
-        <Link
-          key={r.eventId}
-          href={`/drafts?event=${r.eventId}`}
-          className="flex items-center gap-2 border-b border-ds-line py-2.5 hover:bg-ds-neutral"
-        >
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-sm font-medium text-ds-strong">{r.title}</span>
-            <span className="truncate text-xs text-ds-muted">{r.detail}</span>
-          </span>
-          <Badge tone={r.tone}>{r.tone === "danger" ? "누락 위험" : "지연"}</Badge>
-        </Link>
-      ))}
-      {healthy && (
-        <Link
-          href={`/drafts?event=${healthy.eventId}`}
-          className="flex items-center gap-2 border-b border-ds-line py-2.5 hover:bg-ds-neutral"
-        >
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-sm font-medium text-ds-strong">{healthy.name}</span>
-            <span className="truncate text-xs text-ds-muted">{healthy.detail}</span>
-          </span>
-          <Badge tone="brand">정상</Badge>
-        </Link>
-      )}
-      {!risks.length && !healthy && (
-        <p className="border-b border-ds-line py-2.5 text-sm text-ds-muted">{EMPTY}</p>
-      )}
+      <div role="table" aria-label="행사별 감사 메일 건수" className="mt-2 flex flex-col">
+        <div role="row" className={`${columns} border-b border-ds-line py-1.5 text-xs text-ds-muted`}>
+          <span role="columnheader">행사</span>
+          <span role="columnheader" className="text-right">대상</span>
+          <span role="columnheader" className="text-right">발송</span>
+          <span role="columnheader" className="text-right">미발송</span>
+          <span role="columnheader" className="text-right">지연</span>
+          <span role="columnheader" className="text-right">누락</span>
+          <span role="columnheader" className="text-right">상태</span>
+        </div>
+        {events.map((e) => {
+          const state = rowState(e);
+          return (
+            <Link
+              key={e.event_id}
+              role="row"
+              href={`/drafts?event=${e.event_id}`}
+              className={`${columns} border-b border-ds-line py-2 text-sm text-ds-text hover:bg-ds-neutral`}
+            >
+              <span role="cell" className="truncate" title={e.name}>
+                {e.event_id} {e.name}
+              </span>
+              <span role="cell" className={num}>{e.target}</span>
+              <span role="cell" className={num}>{e.sent}</span>
+              <span role="cell" className={num}>{e.unsent}</span>
+              <span role="cell" className={`${num} ${e.delayed ? "text-ds-warn-600" : ""}`}>{e.delayed}</span>
+              <span role="cell" className={`${num} ${e.missing ? "text-ds-danger-500" : ""}`}>{e.missing}</span>
+              <span role="cell" className="flex justify-end">
+                <Badge tone={state.tone}>{state.label}</Badge>
+              </span>
+            </Link>
+          );
+        })}
+        <div role="row" className={`${columns} py-2 text-sm font-medium text-ds-strong`}>
+          <span role="cell">합계</span>
+          <span role="cell" className={num}>{total.target}</span>
+          <span role="cell" className={num}>{total.sent}</span>
+          <span role="cell" className={num}>{total.unsent}</span>
+          <span role="cell" className={num}>{total.delayed}</span>
+          <span role="cell" className={num}>{total.missing}</span>
+          <span role="cell" />
+        </div>
+      </div>
     </Card>
   );
 }
