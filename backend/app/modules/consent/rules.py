@@ -54,7 +54,7 @@ class Facts:
     already_sent: bool = False
     past_deadline: bool = False        # 맞춤·답변은 행사 후 7일 (FR-070)
     answered_on_site: bool = False     # 현장에서 이미 답한 질문
-    has_article: bool = True           # 2주 글에 보낼 글이 있는가
+    has_article: bool = True           # 정기 콘텐츠에 보낼 글이 있는가
 
 
 @dataclass
@@ -84,10 +84,10 @@ def decide(kind: str, p: Person, f: Facts = Facts(), *, handed_off_blocks_regula
       감사 thank_you   참석자 전원 (동의 무관)
       맞춤 custom      참석 + 동의
       답변 answer      참석 + 미동의 + 질문 있음 (현장에서 이미 답한 질문 제외)
-      2주 글 regular   동의자 (불참 동의자 포함)
+      정기 콘텐츠 regular   동의자 (불참 동의자 포함)
       뉴스레터         동의자 (불참 동의자 포함)
       회신 답장 reply  예외 — 받은 메일에 답하는 것이라 참석·동의를 보지 않는다
-    동의 미확인은 '미동의로 보고 확인 필요'(FR-107): 2주 글·뉴스레터·맞춤은 막고, 질문이 있으면 답변 메일로 갈 수 있다.
+    동의 미확인은 '미동의로 보고 확인 필요'(FR-107): 정기 콘텐츠·뉴스레터·맞춤은 막고, 질문이 있으면 답변 메일로 갈 수 있다.
     """
     if kind not in R.REASONS_BY_KIND:
         raise ValueError(f"알 수 없는 메일 종류: {kind}")
@@ -169,7 +169,7 @@ def rule_table() -> list:
         row("custom", "맞춤 연락", "참석 + 수신 동의", "참석", "동의", "질문이 없어도 보냄"),
         row("answer", "답변 메일", "참석 + 수신 미동의 + 질문 있음", "참석", "미동의",
             "서비스 소개 없이 질문의 답 + 직접 관련 글 최대 1편 (FR-102·199)"),
-        row("regular", "2주 글", "수신 동의자 (불참 동의자 포함)", "무관", "동의", "고객사 확인 필요 (FR-104)"),
+        row("regular", "정기 콘텐츠", "수신 동의자 (불참 동의자 포함)", "무관", "동의", "고객사 확인 필요 (FR-104)"),
         row("newsletter", "뉴스레터", "수신 동의자 (불참 동의자 포함)", "무관", "동의", "고객사 확인 필요 (FR-104)"),
         row("reply", "회신 답장", "받은 메일에 답하는 경우", "무관", "무관", "예외 — 연락처만 확인"),
     ]

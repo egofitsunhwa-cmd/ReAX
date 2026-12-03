@@ -198,3 +198,27 @@ def test_excluded_people_are_not_counted_as_missing(client, on, monkeypatch):
         assert ev()["missing"] == base["missing"] + 1 and "excluded" not in ev()
     finally:
         _sql("UPDATE drafts SET status=:s, reasons='[]'::jsonb WHERE id=:i", s=ty["status"], i=ty["id"])
+
+
+def test_handed_off_customers_are_held_on_the_drafts_screen(client, on, monkeypatch):
+    """메일정책 §3.2·§7: 영업팀에 넘어간 고객의 맞춤 메일은 메일 초안 화면에서도 승인·발송하지 않는다."""
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-15")
+    d = _custom_ready(client)
+    _sql("DELETE FROM sales_handoffs WHERE participant_id=:p AND event_id='E01'", p=d["participant_id"])
+    _sql("UPDATE drafts SET approved_by='head.kim', approved_at=now() WHERE id=:i", i=d["id"])     # 넘어가기 전에 승인됨
+    _sql("INSERT INTO sales_handoffs (participant_id, event_id, lead_types, priority, status, packet, rules_version, "
+         "created_at, updated_at) VALUES (:p, 'E01', '[]'::jsonb, 'normal', '인계 대기', '{}'::jsonb, 'test', now(), now())",
+         p=d["participant_id"])
+    try:
+        r = client.post("/api/drafts/virtual-send-batch", headers=H["head"],
+                        json={"kind": "custom", "event_id": "E01", "draft_ids": [d["id"]]}).json()
+        assert r.get("sent", 0) == 0 and r["held"] == 1
+        _sql("UPDATE drafts SET approved_by=NULL, approved_at=NULL WHERE id=:i", i=d["id"])
+        b = client.post("/api/drafts/approve-batch", headers=H["head"],
+                        json={"kind": "custom", "event_id": "E01", "draft_ids": [d["id"]]}).json()
+        assert b.get("approved", 0) == 0 and b["held"] == 1
+        one = client.post(f"/api/drafts/{d['id']}/approve", headers=H["head"])
+        assert one.status_code == 409 and "영업팀에 넘어감" in one.text
+    finally:
+        _sql("DELETE FROM sales_handoffs WHERE participant_id=:p AND event_id='E01'", p=d["participant_id"])
+        _sql("UPDATE drafts SET approved_by=NULL, approved_at=NULL, sent_at=NULL WHERE id=:i", i=d["id"])

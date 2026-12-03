@@ -1,4 +1,3 @@
-// 서버 전용: 원본 이메일과 운영 매니저 토큰은 이 파일 밖(브라우저)으로 나가지 않습니다.
 import { get } from "@/lib/api";
 import { bFetch } from "@/lib/b/api";
 import { getSession } from "@/lib/b/role-server";
@@ -19,6 +18,7 @@ type Participant = {
   name: string;
   email: string;
   company_name_normalized: string | null;
+  company_size: string | null;
   job_title: string | null;
   updated_at: string;
   current_consent: "opted_in" | "opted_out" | "unknown" | null;
@@ -34,6 +34,18 @@ type Survey = {
   response_id: string;
   event_id: string;
   respondent_email?: string | null;
+  responded_at?: string;
+  raw_answers?: Record<string, string | number | null>;
+};
+
+type RosterContact = {
+  check_id: string;
+  event_id: string;
+  name: string;
+  company: string | null;
+  job_title: string | null;
+  attendance_status: "attended" | "absent" | "unknown";
+  consent_status: "opted_in" | "opted_out" | "unknown";
 };
 
 type Candidate = { participants: { participant_id: string }[] };
@@ -107,8 +119,9 @@ function participantRow(person: Participant, candidate: boolean, topic: string |
   return {
     id: person.participant_id,
     name: person.name,
-    email: maskEmail(person.email),
+    email: person.email,
     affiliation: affiliation(person),
+    companySize: person.company_size,
     history: candidate
       ? [{ label: "동일인 후보", tone: "warn" }]
       : historyTags(person),
@@ -128,6 +141,19 @@ function surveyRow(survey: Survey, label: string): Row {
       ? maskEmail(survey.respondent_email)
       : "이메일 없음",
     affiliation: EMPTY,
+    companySize: null,
+    ...(survey.raw_answers && survey.responded_at ? {
+      survey: {
+        eventId: survey.event_id,
+        respondedAt: survey.responded_at,
+        answers: {
+          ...survey.raw_answers,
+          q8: typeof survey.raw_answers.q8 === "string" && survey.raw_answers.q8.trim()
+            ? maskEmail(survey.raw_answers.q8.trim())
+            : null,
+        },
+      },
+    } : {}),
     history: [{ label, tone: "warn" }],
     consent: null,
     lastContact: EMPTY,
@@ -154,11 +180,17 @@ async function loadTopics(): Promise<Map<string, string>> {
 export async function loadParticipantPage(
   filters: Filters,
 ): Promise<ParticipantPage> {
+  const session = await getSession();
+  const canEditContact = session?.role === "head" || session?.role === "ops";
   const [people, candidates, contact, unlinked, topics] = await Promise.all([
     getParticipants(),
     getCandidates(),
-    get<Survey[]>("/api/surveys/contact-check"),
-    get<Survey[]>("/api/surveys/unlinked"),
+    canEditContact
+      ? bFetch<RosterContact[]>("/api/participants/roster-contact-checks")
+      : Promise.resolve(null),
+    filters.tab === "unlinked"
+      ? bFetch<Survey[]>("/api/surveys/unlinked/answers")
+      : get<Survey[]>("/api/surveys/unlinked"),
     loadTopics(),
   ]);
   const candidateIds = new Set(
@@ -170,19 +202,28 @@ export async function loadParticipantPage(
   const keyword = filters.query.trim().toLowerCase();
 
   let rows: Row[];
-  if (filters.tab === "contact" || filters.tab === "unlinked") {
-    const isContact = filters.tab === "contact";
-    rows = (isContact ? contact : unlinked)
-      .filter(
-        (survey) =>
-          (!filters.eventId || survey.event_id === filters.eventId) &&
-          `${survey.event_id} ${survey.respondent_email ?? ""}`
-            .toLowerCase()
-            .includes(keyword),
-      )
-      .map((survey) =>
-        surveyRow(survey, isContact ? "연락처 확인 필요" : "미식별 설문"),
-      );
+  if (filters.tab === "contact") {
+    const attendance: Record<RosterContact["attendance_status"], Tag> = {
+      attended: { label: "참석", tone: "brand" },
+      absent: { label: "불참", tone: "danger" },
+      unknown: { label: "미확정", tone: "neutral" },
+    };
+    rows = (contact ?? []).filter((row) =>
+      (!filters.eventId || row.event_id === filters.eventId) &&
+      `${row.event_id} ${row.name} ${row.company ?? ""} ${row.job_title ?? ""}`.toLowerCase().includes(keyword)
+    ).map((row) => ({
+      id: row.check_id, name: row.name, email: "", affiliation: EMPTY, companySize: null,
+      history: [], consent: null, lastContact: EMPTY, topic: null,
+      rosterContact: {
+        eventId: row.event_id, company: row.company, jobTitle: row.job_title,
+        attendance: attendance[row.attendance_status], consent: CONSENT[row.consent_status],
+      },
+    }));
+  } else if (filters.tab === "unlinked") {
+    rows = unlinked.filter((survey) =>
+      (!filters.eventId || survey.event_id === filters.eventId) &&
+      `${survey.event_id} ${survey.respondent_email ?? ""}`.toLowerCase().includes(keyword)
+    ).map((survey) => surveyRow(survey, "미식별 설문"));
   } else {
     const source =
       filters.tab === "conflict"
@@ -224,7 +265,7 @@ export async function loadParticipantPage(
     counts: {
       all: people.length,
       duplicate: candidates === null ? null : candidateIds.size,
-      contact: contact.length,
+      contact: contact?.length ?? null,
       unlinked: unlinked.length,
       conflict: conflicts.length,
     },

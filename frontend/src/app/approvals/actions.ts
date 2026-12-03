@@ -80,7 +80,7 @@ export async function rejectDraft(draftId: number, reason: string): Promise<Resu
 }
 
 // ---- 발송 제외 사유 (FR-106): API 는 수신 동의 브랜치(/api/consent/exclusions). 아직 합쳐지지 않았으면 404
-// 행사 메일은 event_id, 2주 글·뉴스레터는 issue_date(YYYY-MM-DD)로 묻는다.
+// 행사 메일은 event_id, 정기 콘텐츠·뉴스레터는 issue_date(YYYY-MM-DD)로 묻는다.
 export async function fetchExclusions(target: { eventId?: string; issueDate?: string }, kind: MailKind): Promise<
   { ok: true; data: Exclusions } | { ok: false; message: string; missing?: boolean }
 > {

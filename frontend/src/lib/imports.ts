@@ -1,6 +1,6 @@
 // 업로드 검증·확정에서 서버와 화면이 함께 쓰는 형식입니다.
 
-export type ImportKind = "roster" | "survey";
+export type ImportKind = "roster" | "survey" | "contacts";
 
 export type ImportIssue = {
   row: number;
@@ -18,6 +18,8 @@ export type ImportPreview = {
   needs_review: number;
   template: string | null;
   matched_columns: number;
+  link_review_count?: number | null;
+  standardized_xlsx?: string | null;
   standardizations: {
     field: string;
     original: string;

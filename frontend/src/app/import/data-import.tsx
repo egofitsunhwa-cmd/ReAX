@@ -12,12 +12,10 @@ import { confirmImport, validateImport } from "./actions";
 const EMPTY = "—";
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-/** kind가 없는 탭은 업로드 API가 없어 모양만 보여줍니다. */
-const TABS: { label: string; kind?: ImportKind }[] = [
+const TABS: { label: string; kind: ImportKind }[] = [
   { label: "참가자 명단", kind: "roster" },
   { label: "만족도 설문", kind: "survey" },
-  { label: "발행 글" },
-  { label: "연락 기록" },
+  { label: "연락 기록", kind: "contacts" },
 ];
 
 const ISSUE_BADGES = {
@@ -40,7 +38,7 @@ export function DataImport({ events }: { events: EventOption[] }) {
   const input = useRef<HTMLInputElement>(null);
 
   const selected = events.find((event) => event.event_id === eventId);
-  const ready = file !== null && (kind === "survey" || eventId !== "");
+  const ready = file !== null && (kind !== "roster" || eventId !== "");
 
   /** 입력이 바뀌면 이전 검증 결과는 더 이상 맞지 않습니다. */
   function reset() {
@@ -113,33 +111,50 @@ export function DataImport({ events }: { events: EventOption[] }) {
 
   return (
     <>
-      <div role="tablist" className="flex gap-1 border-b border-ds-line">
-        {TABS.map((tab) => {
-          const active = tab.kind === kind;
-          return (
-            <button
-              key={tab.label}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              disabled={!tab.kind || pending}
-              onClick={() => {
-                if (!tab.kind || active) return;
-                setKind(tab.kind);
-                setFile(null);
-                reset();
-              }}
-              className={`flex flex-col items-center gap-2.5 px-3 pt-2 text-sm ${
-                active ? "font-medium text-ds-strong" : "text-ds-muted"
-              }`}
-            >
-              {tab.label}
-              <span
-                className={`h-0.5 w-10 ${active ? "bg-ds-brand-500" : "bg-ds-surface"}`}
-              />
-            </button>
-          );
-        })}
+      <div className="flex items-center justify-between border-b border-ds-line">
+        <div role="tablist" className="flex gap-1">
+          {TABS.map((tab) => {
+            const active = tab.kind === kind;
+            return (
+              <button
+                key={tab.label}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                disabled={pending}
+                onClick={() => {
+                  if (active) return;
+                  setKind(tab.kind);
+                  setFile(null);
+                  reset();
+                }}
+                className={`flex flex-col items-center gap-2.5 px-3 pt-2 text-sm ${
+                  active ? "font-medium text-ds-strong" : "text-ds-muted"
+                }`}
+              >
+                {tab.label}
+                <span
+                  className={`h-0.5 w-10 ${active ? "bg-ds-brand-500" : "bg-ds-surface"}`}
+                />
+              </button>
+            );
+          })}
+        </div>
+        {kind !== "contacts" && <button
+          type="button"
+          className={button.text}
+          disabled={!preview?.standardized_xlsx || pending}
+          onClick={() => {
+            if (!preview?.standardized_xlsx) return;
+            const bytes = Uint8Array.from(atob(preview.standardized_xlsx), (character) => character.charCodeAt(0));
+            const workbook = new Blob([bytes], {
+              type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            });
+            download(workbook, kind === "roster" ? "표준화_참가자_명단.xlsx" : "표준화_만족도_설문.xlsx");
+          }}
+        >
+          표준 양식 다운로드
+        </button>}
       </div>
 
       <div className="flex items-start gap-4">
@@ -180,7 +195,7 @@ export function DataImport({ events }: { events: EventOption[] }) {
             <span className="text-xs font-medium">행사</span>
             <label className="relative flex h-10 items-center rounded-lg border border-ds-line px-3 text-sm focus-within:ring-2 focus-within:ring-ds-brand-500">
               <span className="truncate">
-                {kind === "survey" ? (
+                {kind !== "roster" ? (
                   "파일의 행사 ID 사용"
                 ) : (
                   <>
@@ -193,7 +208,7 @@ export function DataImport({ events }: { events: EventOption[] }) {
               </span>
               <select
                 value={eventId}
-                disabled={kind === "survey" || pending}
+                disabled={kind !== "roster" || pending}
                 onChange={(e) => {
                   setEventId(e.target.value);
                   reset();
@@ -209,13 +224,6 @@ export function DataImport({ events }: { events: EventOption[] }) {
                 ))}
               </select>
             </label>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium">설문 자동 동기화</span>
-            <p className="flex h-10 items-center rounded-lg border border-ds-line px-3 text-sm">
-              확인 필요 (행사 완료 시 1회 반영 제안)
-            </p>
           </div>
 
           <div className="flex items-center justify-end gap-2">
@@ -260,6 +268,9 @@ export function DataImport({ events }: { events: EventOption[] }) {
               tone="text-ds-warn-600"
             />
           </div>
+          {kind === "contacts" && preview?.link_review_count != null && (
+            <p className="text-sm text-ds-muted">등록 후 참가자 연결 확인 필요 {preview.link_review_count}건</p>
+          )}
           <PreviewTable preview={preview} />
         </div>
       </div>
@@ -433,9 +444,13 @@ function downloadIssues(issues: ImportIssue[]) {
   const blob = new Blob(["﻿" + lines.join("\r\n")], {
     type: "text/csv;charset=utf-8",
   });
+  download(blob, "오류_행.csv");
+}
+
+function download(blob: Blob, filename: string) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = "오류_행.csv";
+  link.download = filename;
   link.click();
   URL.revokeObjectURL(link.href);
 }

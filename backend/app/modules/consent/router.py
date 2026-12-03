@@ -117,7 +117,7 @@ def run_recheck(event_id: Optional[str] = None, participant_id: Optional[str] = 
 def get_exclusions(kind: str, event_id: Optional[str] = None, issue_date: Optional[date] = None,
                    db: Session = Depends(get_db), src: ParticipantView = Depends(VIEW),
                    _: Actor = Depends(require("head", "ops"))):
-    """FR-106 ② 발송 제외 목록: 그 행사(또는 2주 글·뉴스레터 회차)에서 이 종류의 메일을 받지 않는 사람과 사유.
+    """FR-106 ② 발송 제외 목록: 그 행사(또는 정기 콘텐츠·뉴스레터 회차)에서 이 종류의 메일을 받지 않는 사람과 사유.
     승인 큐 행사 묶음의 "제외 N명 → 사람별 사유"가 부른다. 사유는 공통 이름이고 종류별로 쓸 수 있는 것만 나온다."""
     try:
         return excl.exclusions(db, src, kind, event_id=event_id, issue_date=issue_date)

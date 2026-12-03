@@ -16,12 +16,14 @@ events = sa.Table(
     sa.Column("event_id", sa.Text, primary_key=True),
     sa.Column("name", sa.Text, nullable=False),
     sa.Column("event_type", sa.Text, nullable=False),
+    sa.Column("event_format", sa.Text),
     sa.Column("event_date", sa.Date, nullable=False),
     sa.Column("ended_at", sa.DateTime(timezone=True)),
     sa.Column("materials_url", sa.Text),
     sa.Column("survey_url", sa.Text),
     sa.Column("reported_application_count", sa.Integer),
     sa.Column("reported_attendance_count", sa.Integer),
+    sa.CheckConstraint("event_format IN ('오프라인', '온라인')", name="event_format"),
     sa.CheckConstraint(
         "reported_application_count >= 0 AND reported_attendance_count >= 0",
         name="nonnegative_counts",
@@ -81,6 +83,19 @@ event_participations = sa.Table(
     ),
 )
 
+roster_contact_checks = sa.Table(
+    "roster_contact_checks",
+    metadata,
+    sa.Column("check_id", sa.Uuid, primary_key=True),
+    sa.Column("event_id", sa.ForeignKey("events.event_id"), nullable=False),
+    sa.Column("source_key", sa.Text, nullable=False),
+    sa.Column("profile", JSONB, nullable=False),
+    sa.Column("participation", JSONB, nullable=False),
+    sa.Column("consent", JSONB, nullable=False),
+    sa.Column("resolved_at", sa.DateTime(timezone=True)),
+    sa.UniqueConstraint("event_id", "source_key"),
+)
+
 consent_records = sa.Table(
     "consent_records",
     metadata,
@@ -108,6 +123,7 @@ survey_responses = sa.Table(
     sa.Column("adoption_intent", sa.Text),
     sa.Column("contact_requested", sa.Boolean),
     sa.Column("respondent_email", sa.Text),
+    sa.Column("contact_confirmed_at", sa.DateTime(timezone=True)),
     sa.Column("raw_answers", JSONB, nullable=False),
     sa.Column("source_type", sa.Text, nullable=False),
     sa.Column("source_response_key", sa.Text, nullable=False),

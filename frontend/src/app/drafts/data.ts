@@ -45,7 +45,7 @@ export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
       eventId && monitor.some((m) => m.event_id === eventId)
         ? eventId
         : (monitor[0]?.event_id ?? "");
-    const [records, attendeeLists, event, thankYou, custom, answer, regular, newsletter, answers] =
+    const [records, attendeeLists, event, thankYou, custom, answer, regular, newsletter, answers, everyone] =
       await Promise.all([
         bFetch<InterestRecord[]>("/api/interests"),
         Promise.all(
@@ -74,9 +74,11 @@ export async function loadDrafts(eventId?: string): Promise<DraftsResult> {
         bFetch<Draft[]>("/api/drafts", { params: { kind: "regular" } }),
         bFetch<Draft[]>("/api/drafts", { params: { kind: "newsletter" } }),
         bFetch<Answer[]>("/api/answers").catch(() => [] as Answer[]),
+        // 정기 콘텐츠·뉴스레터는 불참한 동의자에게도 가므로 참석자 목록 밖의 이름도 필요하다 (이름만 쓴다)
+        bFetch<Attendee[]>("/api/participants").catch(() => [] as Attendee[]),
       ]);
     const names: Record<string, string> = {};
-    for (const a of attendeeLists.flat()) if (a.name) names[a.participant_id] = a.name;
+    for (const a of [...everyone, ...attendeeLists.flat()]) if (a.name) names[a.participant_id] = a.name;
     const idx = monitor.findIndex((m) => m.event_id === ev);
     return {
       ok: true,

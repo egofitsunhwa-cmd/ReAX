@@ -143,7 +143,7 @@ export interface PendingProfile {
 
 // ---- 메일 초안 (O-07) ----------------------------------------------------------------------------------
 export type DraftKind = 'thank_you' | 'custom' | 'answer' | 'regular' | 'newsletter';
-/** 행사 단위(맞춤 연락·답변 메일) / 회차 단위(2주 글·뉴스레터) 운영 대상 */
+/** 행사 단위(맞춤 연락·답변 메일) / 회차 단위(정기 콘텐츠·뉴스레터) 운영 대상 */
 export type BatchKind = 'custom' | 'answer' | 'regular' | 'newsletter';
 export type DraftStatus = 'ready' | 'needs_answer' | 'blocked' | 'excluded';
 
@@ -183,6 +183,8 @@ export interface Draft {
   delay_reason: '승인 지연' | '발송 지연' | null;
   overdue: boolean;
   overdue_days: number;
+  /** 영업팀에 넘어가 보류된 맞춤 연락·답변 메일 (메일 정책 §3.2·§7) */
+  sales_hold?: boolean;
 }
 
 export interface DraftPreview {
@@ -240,7 +242,7 @@ export interface MaterialsApprovalResult {
   drafts: Record<string, number>;
 }
 
-/** GET /api/drafts/batch/status — 맞춤 연락·답변 메일(행사)·2주 글·뉴스레터(회차)의 승인·발송 현황 */
+/** GET /api/drafts/batch/status — 맞춤 연락·답변 메일(행사)·정기 콘텐츠·뉴스레터(회차)의 승인·발송 현황 */
 export interface BatchStatus {
   kind: BatchKind;
   event_id: string | null;
@@ -301,6 +303,7 @@ export interface BatchResult {
   not_due?: number;
   blocked?: number;
   recheck_failed?: number;
+  held?: number;
 }
 
 /** GET /api/thank-you/summary — 대시보드: 행사별 감사 메일 건수와 발송률 */

@@ -23,6 +23,7 @@ import { DraftEditor } from "./draft-editor";
 import { DraftList, isAttention, type Filter } from "./draft-list";
 import { PreviewModal } from "./preview-modal";
 import { BatchOps } from "./batch-ops";
+import { MailPolicy } from "./mail-policy";
 import { HistoryCard, JudgementCard, PolicyCheckCard } from "./side-panels";
 import { ThankYouOps } from "./thank-you-ops";
 
@@ -187,9 +188,11 @@ export function MailDrafts({
         : r;
     });
 
-  const ready = !!draft && draft.status === "ready" && !draft.approved_at && !draft.sent_at;
+  // 영업팀에 넘어가 보류된 메일은 여기서 승인하지 않고 승인 큐로 보낸다 (본부장이 '영업 중이지만 보내기')
+  const onHold = !!draft?.sales_hold && draft.status === "ready" && !draft.sent_at;
+  const ready = !!draft && !onHold && draft.status === "ready" && !draft.approved_at && !draft.sent_at;
   const canApprove = isHead && ready;
-  const canRequest = !isHead && canEdit && ready;
+  const canRequest = canEdit && (onHold || (!isHead && ready));
 
   return (
     <>
@@ -233,11 +236,11 @@ export function MailDrafts({
           <button
             type="button"
             className={button.primary}
-            disabled={!(isHead ? canApprove : canRequest) || busy}
-            onClick={isHead ? approve : requestApproval}
-            title={isHead ? undefined : "본부장 승인 큐에 올립니다. 승인은 본부장이 합니다"}
+            disabled={!(onHold || !isHead ? canRequest : canApprove) || busy}
+            onClick={onHold || !isHead ? requestApproval : approve}
+            title={onHold ? "영업팀에 넘어간 고객입니다. 승인 큐에서 본부장이 '영업 중이지만 보내기'로 승인합니다" : isHead ? undefined : "본부장 승인 큐에 올립니다. 승인은 본부장이 합니다"}
           >
-            {isHead ? "승인" : "승인 요청"}
+            {onHold ? "승인 큐로 보내기" : isHead ? "승인" : "승인 요청"}
           </button>
         </div>
       </div>
@@ -274,6 +277,8 @@ export function MailDrafts({
           </button>
         )}
       </div>
+
+      <MailPolicy kind={tab} />
 
       {tab === "thank_you" && (
         <ThankYouOps
@@ -334,6 +339,7 @@ export function MailDrafts({
       ) : (
         <div className="grid grid-cols-[300px_minmax(0,1fr)_300px] items-start gap-4">
           <DraftList
+            key={tab}
             rows={rows}
             names={data.names}
             summary={sum}
