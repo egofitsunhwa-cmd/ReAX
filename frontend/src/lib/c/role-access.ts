@@ -14,8 +14,8 @@ export const SCREEN_ROLES: { label: string; path?: string; roles: Role[] }[] = [
   { label: "관심사·콘텐츠", path: "/interests", roles: ["head", "ops"] },
   { label: "메일 초안", path: "/drafts", roles: ["head", "ops"] }, // 승인 전 초안 본문은 영업팀에 안 보임 (5.4)
   // 답변 담당(/answer-assignments)은 일부러 표에 넣지 않는다: 영업팀장도 지정받은 질문의 답을 쓴다 (FR-199, 사용자 결정 12-03)
-  { label: "승인 큐", path: "/approvals", roles: ["head", "ops"] },
-  { label: "발송 일정", path: "/schedule", roles: ["head", "ops"] },
+  { label: "승인 현황", path: "/approvals", roles: ["head", "ops"] },
+  { label: "발송 일정", path: "/sending", roles: ["head", "ops"] },
   { label: "연락 기준", path: "/contact-criteria", roles: ["head", "ops"] },
   { label: "사용자·권한", path: "/users", roles: ["head", "ops"] }, // 4.1 사용자·권한은 매니저·본부장
 ];

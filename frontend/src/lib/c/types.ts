@@ -19,6 +19,8 @@ export interface Handoff {
   due_date: string | null;
   status: HandoffStatus;
   overdue: boolean;
+  /** 기한을 며칠 넘겼는지 (인계 대기일 때만, 아니면 0) */
+  overdue_days?: number;
   name: string | null;
   company: string | null;
   job_title: string | null;
@@ -115,6 +117,30 @@ export interface InquiryReport {
 }
 
 export const IN_PROGRESS: HandoffStatus[] = ["연락 완료", "견적 요청", "미팅 확정", "보류", "영업팀 요청"];
+
+/** FR-140·141 영업 연락 결과 → 바뀌는 상태 (백엔드 sales/service.py OUTCOME_TO_STATUS 와 같게) */
+export const OUTCOME_TO_STATUS = {
+  "연락 완료": "연락 완료",
+  "회신 없음": "연락 완료",
+  "소개서 발송": "연락 완료",
+  "견적 요청": "견적 요청",
+  "미팅 확정": "미팅 확정",
+  "다음 분기 재연락": "보류",
+  "진행 안 함": "종료",
+} as const satisfies Record<string, HandoffStatus>;
+export type Outcome = keyof typeof OUTCOME_TO_STATUS;
+export const OUTCOMES = Object.keys(OUTCOME_TO_STATUS) as Outcome[];
+export const CONTACT_METHODS = ["전화", "메일", "방문", "화상 미팅"] as const;
+
+/** 영업팀장 결과 입력 (POST /api/sales/handoffs/{id}/results) */
+export interface ResultInput {
+  outcome: Outcome;
+  contacted_at: string;
+  method: string;
+  memo: string;
+  /** 보류(다음 분기 재연락)일 때만 */
+  follow_up_date?: string;
+}
 
 export function rankOf(priority: string): number {
   const n = Number.parseInt(priority, 10);

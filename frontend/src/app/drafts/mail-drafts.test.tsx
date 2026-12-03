@@ -286,10 +286,10 @@ describe("메일 초안 화면", () => {
     render(<MailDrafts data={{ ...DATA, custom: [draft(51, { kind: "custom", participant_id: "p1aaaaaa", sales_hold: true })] }} canEdit isHead focus={{ tab: "custom", draftId: "51" }} />);
     const row = within(screen.getByRole("list", { name: "발송 대상 목록" })).getByText(/홍길동/).closest("[role=listitem]") as HTMLElement;
     expect(row).toHaveTextContent("보류");
-    expect(row).toHaveTextContent("영업팀에 넘어감 · 승인 큐에서 한 통씩");
+    expect(row).toHaveTextContent("영업팀에 넘어감 · 승인 현황에서 한 통씩");
     expect(within(row).getByRole("checkbox")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "승인 큐로 보내기" }));
+    await user.click(screen.getByRole("button", { name: "승인 현황으로 보내기" }));
     await waitFor(() => expect(approvals.requestAgain).toHaveBeenCalledWith(51));
     expect(actions.approveDraft).not.toHaveBeenCalled();
   });
