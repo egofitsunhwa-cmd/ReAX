@@ -16,6 +16,7 @@ os.environ["REAX_DISABLE_LLM"] = "1"
 TEST_URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL(테스트 전용 PostgreSQL DB)이 필요합니다")
 
+AS_OF = "2026-07-10"
 H = {r: {"X-Role": r, "X-User": u} for r, u in (("head", "head.kim"), ("ops", "ops.lee"), ("sales", "sales.park"))}
 
 
@@ -26,6 +27,10 @@ def client():
     from sqlalchemy.engine import make_url
     assert "test" in (make_url(TEST_URL).database or ""), "TEST_DATABASE_URL 의 DB 이름에 'test'가 들어가야 합니다"
     os.environ["DATABASE_URL"] = TEST_URL
+    # 기준일을 E01(07.09) 다음 날로 고정한다. 맞춤 연락은 행사 후 7일(07.16)까지만 보낼 수 있어서,
+    # 실제 오늘이나 10.01 로 두면 E01 맞춤 연락이 전부 '보낼 수 없음'으로 빠진다.
+    old_as_of = os.environ.get("REAX_AS_OF")
+    os.environ["REAX_AS_OF"] = AS_OF
     eng = create_engine(TEST_URL)
     with eng.begin() as c:
         c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
@@ -65,6 +70,10 @@ def client():
         yield c
     app.dependency_overrides.clear()
     eng.dispose()
+    if old_as_of is None:
+        os.environ.pop("REAX_AS_OF", None)
+    else:
+        os.environ["REAX_AS_OF"] = old_as_of
 
 
 def _drafts(client, **params):
@@ -204,13 +213,13 @@ def test_delegation_lets_ops_approve_on_behalf(client):
     target = single[0]["draft_id"]
     kind = single[0]["kind"]
 
-    assert client.post("/api/approvals/delegations", json={"kinds": [kind], "start_date": "2026-09-30",
-                                                           "end_date": "2026-10-05"}, headers=H["ops"]).status_code == 403
-    bad = client.post("/api/approvals/delegations", json={"kinds": [kind], "start_date": "2026-10-05",
-                                                          "end_date": "2026-09-30"}, headers=H["head"])
+    assert client.post("/api/approvals/delegations", json={"kinds": [kind], "start_date": "2026-07-09",
+                                                           "end_date": "2026-07-14"}, headers=H["ops"]).status_code == 403
+    bad = client.post("/api/approvals/delegations", json={"kinds": [kind], "start_date": "2026-07-14",
+                                                          "end_date": "2026-07-09"}, headers=H["head"])
     assert bad.status_code == 409
-    dl = client.post("/api/approvals/delegations", json={"kinds": [kind], "start_date": "2026-09-30",
-                                                         "end_date": "2026-10-05"}, headers=H["head"])
+    dl = client.post("/api/approvals/delegations", json={"kinds": [kind], "start_date": "2026-07-09",
+                                                         "end_date": "2026-07-14"}, headers=H["head"])
     assert dl.status_code == 201 and dl.json()["active"] is True
 
     r = client.post("/api/approvals/approve", json={"draft_ids": [target]}, headers=H["ops"])
@@ -279,8 +288,8 @@ def test_customer_with_sales_handoff_is_one_by_one(client):
     assert "보류 · 영업팀에 넘어감" in item["individual_reasons"]
 
     # 매니저는 맡긴 기간(한 통씩 포함)이어도 풀 수 없다. 본부장만 한 통씩 '영업 중이지만 보내기'
-    dl = client.post("/api/approvals/delegations", json={"kinds": [item["kind"]], "start_date": "2026-09-30",
-                                                         "end_date": "2026-10-05", "include_individual": True},
+    dl = client.post("/api/approvals/delegations", json={"kinds": [item["kind"]], "start_date": "2026-07-09",
+                                                         "end_date": "2026-07-14", "include_individual": True},
                      headers=H["head"]).json()
     assert client.post("/api/approvals/approve", json={"draft_ids": [d["id"]]}, headers=H["ops"]).status_code == 403
     client.post(f"/api/approvals/delegations/{dl['id']}/cancel", headers=H["head"])
@@ -425,3 +434,109 @@ def test_logs_show_names_and_no_requirement_numbers(client):
     assert logs and all(l["actor_name"] and "FR-" not in (l["note"] or "") for l in logs)
     assert actor_name({"head.kim": "김본부"}, "head.kim", "head") == "김본부"
     assert actor_name({}, "web.head", "head") == "마케팅본부장"           # 계정에 없는 예전 아이디는 역할 이름으로
+
+
+def _db():
+    """테스트 API 와 같은 DB 세션 (테스트에서 초안을 직접 바꿀 때)."""
+    from app.db.orm import get_db
+    from app.main import app
+    return next(app.dependency_overrides[get_db]())
+
+
+def test_warning_mail_does_not_break_queue_or_notifications(client):
+    from app.modules.communications.models import Draft
+    from app.workflows.approval import warning_count
+    assert warning_count({"warnings": 1}) == 1 and warning_count({"warnings": ["a", "b"]}) == 2
+    assert warning_count(None) == 0 and warning_count({"warnings": "x"}) == 1 and warning_count({"warnings": 3.5}) == 0
+    target = _pending(client)[0]["draft_id"]
+    db = _db()
+    d = db.get(Draft, target)
+    d.policy = {**(d.policy or {}), "warnings": 1}                      # PolicyReport 는 경고 수를 숫자로 저장한다
+    db.commit()
+    q = client.get("/api/approvals", headers=H["head"])
+    assert q.status_code == 200
+    it = next(x for x in q.json()["items"] if x["draft_id"] == target)
+    assert it["policy_warnings"] == 1
+    assert client.get("/api/notifications", headers=H["head"]).status_code == 200
+
+
+def test_already_sent_thank_you_is_unsendable(client):
+    """이미 감사 메일을 보낸 행사(과거 발송 기록)의 감사 메일은 승인 대기에서 빠지고 승인·발송도 막힌다."""
+    from datetime import date
+    from app.modules.communications.models import Draft, EventMailHistory
+    from app.workflows import approval
+    db = _db()
+    d = db.query(Draft).filter(Draft.kind == "thank_you", Draft.event_id == "E01", Draft.sent_at.is_(None)).first()
+    assert approval.cannot_send(db, d) is None
+    db.add(EventMailHistory(event_id="E01", thank_you_sent_on=date(2026, 7, 9), source="test"))
+    db.commit()
+    try:
+        why = approval.cannot_send(db, d)
+        assert why and why.startswith("이미 보냄") and "07.09" in why
+        assert approval.can_send(db, d)[0] is False
+        q = client.get("/api/approvals", headers=H["head"]).json()
+        assert not any(it["kind"] == "thank_you" and it["event_id"] == "E01" for it in q["items"])
+        assert all(u["blocked_reason"] for u in q["unsendable"])
+        assert q["summary"]["unsendable"] == len(q["unsendable"])
+        again = client.post("/api/approvals/requests", json={"draft_ids": [d.id]}, headers=H["ops"]).json()
+        assert again["requested"] == 0 and again["results"][0]["message"].startswith("이미 보냄")
+    finally:
+        db.delete(db.get(EventMailHistory, "E01"))
+        db.commit()
+
+
+def test_expired_custom_is_unsendable_and_can_be_cleaned_up(client, monkeypatch):
+    """행사 후 7일이 지난 맞춤·답변 메일: '보낼 수 없음'으로 따로 묶고, 승인은 막고, 한 번에 발송 제외로 정리한다."""
+    before = {it["draft_id"] for it in _pending(client) if it["kind"] in ("custom", "answer")}
+    if not before:
+        pytest.skip("승인 대기 중인 맞춤 연락이 없음")
+    monkeypatch.setenv("REAX_AS_OF", "2026-07-20")                    # E01 맞춤 연락 기한(07.16)이 지난 날
+    q = client.get("/api/approvals", headers=H["head"]).json()
+    unsendable = {u["draft_id"]: u for u in q["unsendable"]}
+    assert before <= set(unsendable) and not (before & {it["draft_id"] for it in q["items"]})
+    assert all(unsendable[i]["blocked_reason"] == "보낼 수 없음: 행사 후 7일이 지났습니다" for i in before)
+    target = sorted(before)[0]
+    r = client.post("/api/approvals/approve", json={"draft_ids": [target]}, headers=H["head"])
+    assert r.status_code == 409 and "7일" in r.json()["detail"]["problems"][0]["reason"]
+
+    ids = sorted(before)
+    assert client.post("/api/approvals/exclude-unsendable", json={"draft_ids": ids}, headers=H["sales"]).status_code == 403
+    done = client.post("/api/approvals/exclude-unsendable", json={"draft_ids": ids}, headers=H["ops"]).json()
+    assert done["excluded"] == len(ids) and not done["skipped"]
+    q = client.get("/api/approvals", headers=H["head"]).json()
+    assert not (set(ids) & {u["draft_id"] for u in q["unsendable"]})
+    assert not (set(ids) & set(q["needs_re_request_draft_ids"]))      # 제외한 메일은 다시 요청 대상도 아니다
+    d = client.get(f"/api/drafts/{target}", headers=H["ops"]).json()
+    assert d["status"] == "excluded"
+    hist = client.get(f"/api/approvals/{target}/history", headers=H["ops"]).json()
+    assert hist[-1]["action"] == "exclude" and "7일" in hist[-1]["note"]
+
+    monkeypatch.setenv("REAX_AS_OF", AS_OF)
+    fresh = sorted({it["draft_id"] for it in _pending(client)})[:1]   # 보낼 수 있는 메일은 정리되지 않는다
+    if fresh:
+        kept = client.post("/api/approvals/exclude-unsendable", json={"draft_ids": fresh}, headers=H["ops"]).json()
+        assert kept["excluded"] == 0 and kept["skipped"] == fresh
+
+
+def test_delegate_is_picked_from_ops_managers(client):
+    """맡길 사람은 쓰는 중인 운영 매니저 계정 중에서만 고른다 (서버도 확인)."""
+    from app.security.models import UserAccount
+    db = _db()
+    for login_id, name, role, active in (("ops.pick", "박매니저", "ops", True), ("ops.gone", "퇴사자", "ops", False),
+                                          ("sales.pick", "최영업", "sales", True)):
+        if db.query(UserAccount).filter_by(login_id=login_id).first() is None:
+            db.add(UserAccount(login_id=login_id, display_name=name, role=role, password_hash="x", active=active))
+    db.commit()
+    people = client.get("/api/approvals/delegates", headers=H["head"])
+    assert people.status_code == 200
+    ids = {p["login_id"] for p in people.json()}
+    assert "ops.pick" in ids and not ({"ops.gone", "sales.pick"} & ids)
+    assert client.get("/api/approvals/delegates", headers=H["ops"]).status_code == 403
+
+    body = {"kinds": ["newsletter"], "start_date": AS_OF, "end_date": AS_OF}
+    for wrong in ("web.ops", "ops.gone", "sales.pick"):                 # 없는 아이디 · 쉬는 계정 · 다른 역할
+        r = client.post("/api/approvals/delegations", json={**body, "delegate": wrong}, headers=H["head"])
+        assert r.status_code == 409 and "운영 매니저 목록" in r.json()["detail"]["message"]
+    ok = client.post("/api/approvals/delegations", json={**body, "delegate": "ops.pick"}, headers=H["head"])
+    assert ok.status_code == 201 and ok.json()["delegate_name"] == "박매니저"
+    client.post(f"/api/approvals/delegations/{ok.json()['id']}/cancel", headers=H["head"])

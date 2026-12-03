@@ -74,6 +74,12 @@ export async function approveDrafts(draftIds: number[]): Promise<Result<{ approv
   return approveCall("/api/approvals/approve", { draft_ids: draftIds });
 }
 
+/** 보낼 수 없는 메일(이미 보낸 행사의 감사 메일 · 7일 지난 맞춤·답변)을 한 번에 발송 제외로 정리 */
+export async function excludeUnsendable(draftIds: number[]): Promise<Result<{ excluded: number }>> {
+  if (!(await isStaff())) return DENIED;
+  return run(() => bFetch<{ excluded: number }>("/api/approvals/exclude-unsendable", { method: "POST", body: { draft_ids: draftIds } }));
+}
+
 export async function rejectDraft(draftId: number, reason: string): Promise<Result<unknown>> {
   if (!(await isStaff())) return DENIED;
   return run(() => bFetch(`/api/approvals/${draftId}/reject`, { method: "POST", body: { reason } }));

@@ -7,3 +7,4 @@ os.environ.setdefault("REAX_DISABLE_LLM", "1")        # 테스트는 .env 에 �
 os.environ.setdefault("REAX_STARTUP_ANALYZE", "0")    # 테스트는 필요한 분석을 직접 실행한다
 os.environ.setdefault("REAX_DEV_BOOTSTRAP", "0")      # 테스트는 계정을 직접 만든다 (자동 데모 계정 끔)
 os.environ.setdefault("REAX_AUTH_SECRET", "test-secret-for-pytest-only-0123456789")
+os.environ.setdefault("REAX_AS_OF", "2026-10-01")       # 기준일 기본값이 실제 오늘로 바뀌어도 테스트는 예전 기준일(10.01)로 고정

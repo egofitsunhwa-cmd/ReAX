@@ -35,6 +35,7 @@ export const ACTION_LABEL: Record<string, string> = {
   cancel: "승인 취소",
   send: "가상 발송",
   send_blocked: "발송 막힘",
+  exclude: "발송 제외",
 };
 
 /** 기한 아래 한 줄: "07.10 09:00 예정 · 3일 지남" / "07.10 09:00 예정". 예정 시각이 없으면 null. */

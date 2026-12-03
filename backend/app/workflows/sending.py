@@ -326,6 +326,8 @@ def run_alerts(db: Session, src: ParticipantView) -> dict:
     rows = db.execute(select(ApprovalRequest, Draft).join(Draft, Draft.id == ApprovalRequest.draft_id)
                       .where(ApprovalRequest.stage == PENDING, Draft.sent_at.is_(None), Draft.status != "excluded"))
     for _, d in rows:
+        if A.cannot_send(db, d):                      # 보낼 수 없는 메일은 재촉할 일도 없다
+            continue
         stage = _alert_stage(d, now_kst)
         if stage and stage not in snap.alerts[d.id]:
             new.append((d, stage))

@@ -8,7 +8,7 @@ import { Chip } from "@/components/chip";
 import { button, Caret } from "@/components/ds";
 
 import { cancelDelegation, createDelegation } from "./actions";
-import type { Delegation, MailKind } from "./types";
+import type { Delegate, Delegation, MailKind } from "./types";
 
 const KINDS: { kind: MailKind; label: string }[] = [
   { kind: "thank_you", label: "감사 메일" }, { kind: "custom", label: "맞춤 연락" }, { kind: "answer", label: "답변 메일" },
@@ -17,8 +17,8 @@ const KINDS: { kind: MailKind; label: string }[] = [
 const md = (iso: string) => `${iso.slice(5, 7)}.${iso.slice(8, 10)}`;
 const field = "rounded-lg border border-ds-line bg-ds-surface px-3 py-2 text-sm text-ds-strong";
 
-export function DelegationPanel({ delegations, asOf, onChanged }: {
-  delegations: Delegation[]; asOf: string; onChanged: (text: string) => void;
+export function DelegationPanel({ delegations, delegates, asOf, onChanged }: {
+  delegations: Delegation[]; delegates: Delegate[]; asOf: string; onChanged: (text: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [kinds, setKinds] = useState<MailKind[]>(["thank_you"]);
@@ -40,11 +40,12 @@ export function DelegationPanel({ delegations, asOf, onChanged }: {
     if (!start || !end) { setError("시작일과 종료일을 정해 주십시오"); return; }
     if (start > end) { setError("시작일이 종료일보다 늦을 수 없습니다"); return; }
     setBusy(true);
-    const r = await createDelegation({ kinds, startDate: start, endDate: end, includeIndividual: withIndividual, delegate: delegate.trim() });
+    const r = await createDelegation({ kinds, startDate: start, endDate: end, includeIndividual: withIndividual, delegate });
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
     setOpen(false);
-    onChanged(`${md(start)} ~ ${md(end)} 동안 ${kinds.map((k) => KINDS.find((x) => x.kind === k)?.label).join(", ")} 승인을 운영 매니저에게 맡겼습니다.`);
+    const who = delegates.find((x) => x.login_id === delegate)?.name ?? "운영 매니저";
+    onChanged(`${md(start)} ~ ${md(end)} 동안 ${kinds.map((k) => KINDS.find((x) => x.kind === k)?.label).join(", ")} 승인을 ${who}에게 맡겼습니다.`);
   }
 
   async function cancel(d: Delegation) {
@@ -80,8 +81,11 @@ export function DelegationPanel({ delegations, asOf, onChanged }: {
               <input type="date" className={field} value={start} onChange={(e) => { setStart(e.target.value); setError(null); }} /></label>
             <label className="flex flex-col gap-1"><span className="font-medium text-ds-strong">종료일</span>
               <input type="date" className={field} value={end} onChange={(e) => { setEnd(e.target.value); setError(null); }} /></label>
-            <label className="flex flex-col gap-1"><span className="font-medium text-ds-strong">맡길 사람 (비우면 운영 매니저 누구나)</span>
-              <input type="text" className={field} value={delegate} placeholder="예: web.ops" onChange={(e) => setDelegate(e.target.value)} /></label>
+            <label className="flex flex-col gap-1"><span className="font-medium text-ds-strong">맡길 사람</span>
+              <select className={field} value={delegate} onChange={(e) => { setDelegate(e.target.value); setError(null); }}>
+                <option value="">운영 매니저 누구나</option>
+                {delegates.map((m) => <option key={m.login_id} value={m.login_id}>{m.name}</option>)}
+              </select></label>
           </div>
           <label className="flex items-center gap-1.5">
             <input type="checkbox" className="size-4 accent-ds-brand-500" checked={withIndividual}
@@ -103,7 +107,7 @@ export function DelegationPanel({ delegations, asOf, onChanged }: {
             <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
               <span className="tabular-nums text-ds-strong">{md(d.start_date)} ~ {md(d.end_date)}</span>
               <span>{d.kind_labels.join(", ")}</span>
-              <span className="text-ds-muted">{d.delegate ?? "운영 매니저 누구나"} · {d.include_individual ? "한 통씩 메일 포함" : "한 통씩 메일 제외"}</span>
+              <span className="text-ds-muted">{d.delegate_name ?? d.delegate ?? "운영 매니저 누구나"} · {d.include_individual ? "한 통씩 메일 포함" : "한 통씩 메일 제외"}</span>
               {d.canceled_at ? <Chip>취소됨</Chip> : d.active ? <Chip tone="warn">진행 중</Chip> : <Chip>기간 밖</Chip>}
               {!d.canceled_at && d.end_date >= asOf && (
                 <button type="button" className="ml-auto rounded-lg border border-ds-line px-2.5 py-1 text-xs font-medium"
