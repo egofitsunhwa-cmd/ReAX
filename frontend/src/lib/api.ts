@@ -1,7 +1,15 @@
 // 서버 컴포넌트에서만 호출합니다. 브라우저는 백엔드에 직접 접속하지 않습니다.
 import { connection } from "next/server";
 
+import { getToken } from "./b/role-server";
+
 const API_URL = process.env.REAX_API_URL ?? "http://127.0.0.1:8000";
+
+/** 로그인 토큰을 붙입니다. 토큰을 따로 주면(동일인 병합 토큰 등) 그것을 씁니다. */
+async function authHeaders(token?: string): Promise<Record<string, string>> {
+  const value = token ?? (await getToken());
+  return value ? { Authorization: `Bearer ${value}` } : {};
+}
 
 export type EventDetail = {
   event_id: string;
@@ -24,7 +32,7 @@ export async function get<T>(path: string, token?: string): Promise<T> {
   await connection(); // 빌드 시점이 아니라 요청할 때마다 조회합니다.
   const response = await fetch(`${API_URL}${path}`, {
     cache: "no-store",
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    headers: await authHeaders(token),
   });
   if (!response.ok) {
     throw new Error(`API ${path} responded ${response.status}`);
@@ -39,9 +47,10 @@ export async function postFile<T>(
 ): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
   const body = new FormData();
   body.set("file", file, file.name);
+  const headers = await authHeaders(token);
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { method: "POST", body, headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+    response = await fetch(`${API_URL}${path}`, { method: "POST", body, headers });
   } catch {
     return { ok: false, message: "백엔드 API 서버에 연결할 수 없습니다." };
   }
@@ -64,7 +73,7 @@ export async function postFile<T>(
 /** 404는 null로 돌려줍니다. */
 export async function getOrNull<T>(path: string): Promise<T | null> {
   await connection();
-  const response = await fetch(`${API_URL}${path}`, { cache: "no-store" });
+  const response = await fetch(`${API_URL}${path}`, { cache: "no-store", headers: await authHeaders() });
   if (response.status === 404) return null;
   if (!response.ok) {
     throw new Error(`API ${path} responded ${response.status}`);

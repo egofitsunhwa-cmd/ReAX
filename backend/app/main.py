@@ -151,6 +151,8 @@ app.include_router(sales_leads_router)
 app.include_router(reports_router)
 app.include_router(topbar_router)
 Database = Annotated[Connection, Depends(get_connection)]
+LOGIN = [Depends(get_actor)]                    # 로그인한 사용자만 조회 (FR-169, NFR-007)
+UPLOAD = [Depends(require("head", "ops"))]      # 명단·설문 등록은 본부장·운영 매니저만 (FR-168·173)
 
 
 def _xlsx_name(file: UploadFile, message: str) -> str:
@@ -160,7 +162,7 @@ def _xlsx_name(file: UploadFile, message: str) -> str:
     return filename
 
 
-@app.get("/api/events", response_model=list[EventDetail])
+@app.get("/api/events", dependencies=LOGIN, response_model=list[EventDetail])
 def read_events(conn: Database):
     return event_summaries(conn)
 
@@ -202,7 +204,7 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@app.get("/api/events/{event_id}", response_model=EventDetail)
+@app.get("/api/events/{event_id}", dependencies=LOGIN, response_model=EventDetail)
 def read_event(event_id: str, conn: Database):
     result = event_summary(conn, event_id)
     if result is None:
@@ -210,7 +212,7 @@ def read_event(event_id: str, conn: Database):
     return result
 
 
-@app.get("/api/events/{event_id}/attendees", response_model=list[Attendee])
+@app.get("/api/events/{event_id}/attendees", dependencies=LOGIN, response_model=list[Attendee])
 def read_attendees(event_id: str, conn: Database):
     if (
         conn.scalar(select(events.c.event_id).where(events.c.event_id == event_id))
@@ -220,12 +222,12 @@ def read_attendees(event_id: str, conn: Database):
     return event_attendees(conn, event_id)
 
 
-@app.get("/api/participants", response_model=list[ParticipantListItem])
+@app.get("/api/participants", dependencies=LOGIN, response_model=list[ParticipantListItem])
 def read_participants(conn: Database):
     return participant_list(conn)
 
 
-@app.get("/api/surveys/unlinked", response_model=list[UnlinkedSurvey])
+@app.get("/api/surveys/unlinked", dependencies=LOGIN, response_model=list[UnlinkedSurvey])
 def read_unlinked_surveys(conn: Database):
     return unlinked_responses(conn)
 
@@ -290,7 +292,7 @@ def save_roster_contact_email(
     return {"updated": True}
 
 
-@app.get("/api/participants/{participant_id}", response_model=ParticipantDetail)
+@app.get("/api/participants/{participant_id}", dependencies=LOGIN, response_model=ParticipantDetail)
 def read_participant(participant_id: UUID, conn: Database):
     result = participant_detail(conn, participant_id=participant_id)
     if result is None:
@@ -300,7 +302,7 @@ def read_participant(participant_id: UUID, conn: Database):
 
 
 @app.post(
-    "/api/events/{event_id}/roster",
+    "/api/events/{event_id}/roster", dependencies=UPLOAD,
     response_model=RosterImportResult,
     responses={
         404: {"description": "Event not found"},
@@ -343,7 +345,7 @@ def upload_roster(
 
 
 @app.post(
-    "/api/surveys/import",
+    "/api/surveys/import", dependencies=UPLOAD,
     response_model=SurveyImportResult,
     responses={415: {"description": "Expected an XLSX file"}},
 )
@@ -373,7 +375,7 @@ def upload_surveys(
 
 
 @app.post(
-    "/api/events/{event_id}/roster/validate",
+    "/api/events/{event_id}/roster/validate", dependencies=UPLOAD,
     response_model=ImportPreview,
     responses={
         404: {"description": "Event not found"},
@@ -398,7 +400,7 @@ def validate_roster(event_id: str, file: UploadFile, request: Request, include_s
 
 
 @app.post(
-    "/api/surveys/validate",
+    "/api/surveys/validate", dependencies=UPLOAD,
     response_model=ImportPreview,
     responses={415: {"description": "Expected an XLSX file"}},
 )
@@ -437,7 +439,7 @@ def read_unlinked_survey_answers(conn: Database, actor: Annotated[Actor, Depends
     return unlinked_responses(conn, include_answers=True)
 
 
-@app.get("/api/surveys/contact-check", response_model=list[ContactCheckItem])
+@app.get("/api/surveys/contact-check", dependencies=LOGIN, response_model=list[ContactCheckItem])
 def read_contact_check(conn: Database, event_id: str | None = None):
     return contact_check_queue(conn, event_id)
 
@@ -463,7 +465,7 @@ def save_contact_email(
     return {"updated": True}
 
 
-@app.get("/api/field-notes/recent", response_model=list[RecentFieldNote])
+@app.get("/api/field-notes/recent", dependencies=LOGIN, response_model=list[RecentFieldNote])
 def read_recent_field_notes(conn: Database, limit: Annotated[int, Query(ge=1, le=50)] = 5):
     return recent_field_notes(conn, limit)
 

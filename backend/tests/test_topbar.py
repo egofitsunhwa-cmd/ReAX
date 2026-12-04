@@ -12,7 +12,7 @@ def _search(client, q, role="ops"):
 
 def test_search_participants_events_mails_with_masked_email(client):
     assert _search(client, "가")["too_short"] is True
-    person = client.get("/api/participants").json()[0]
+    person = client.get("/api/participants", headers={"X-Role": "ops", "X-User": "ops.lee"}).json()[0]
     r = _search(client, person["name"])
     assert any(p["participant_id"] == person["participant_id"] for p in r["participants"]["items"])
     assert all("***@" in p["email"] or p["email"] == "이메일 없음" for p in r["participants"]["items"])

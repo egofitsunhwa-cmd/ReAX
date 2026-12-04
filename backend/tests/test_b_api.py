@@ -215,7 +215,7 @@ def test_interest_profile_run_get_and_permissions(client):
     assert again["updated"] + again["skipped_unchanged"] == total               # 입력이 같은 사람은 건너뜀 (LLM 실패 상태는 재시도)
     assert again["skipped_unchanged"] > 0
     assert client.post("/api/interest-profiles/run", params={"force": True}, headers=H["ops"]).json()["updated"] == total
-    detail = client.get(f"/api/participants/{pid}").json()                       # 회원 조회 API 응답에 관심사·근거 포함
+    detail = client.get(f"/api/participants/{pid}", headers=H["ops"]).json()                       # 회원 조회 API 응답에 관심사·근거 포함
     first = detail["interest_profile"]["interests"][0]
     assert first["evidence"] or first["inferred_basis"] or first["manually_set"]       # 근거 또는 담당자 지정 표시
     assert detail["interest_profile"]["participant_id"] == pid and detail["email"]
@@ -236,11 +236,11 @@ def test_new_applicants_get_interests_automatically(client):
     ws.append(["신규다라", "(주)신규상사", "상무", "new.applicant02@newco.example", None, "불참", "동의"])
     buf = io.BytesIO()
     wb.save(buf)
-    r = client.post("/api/events/E01/roster", files={"file": ("e01.xlsx", buf.getvalue(), "application/octet-stream")})
+    r = client.post("/api/events/E01/roster", headers=H["ops"], files={"file": ("e01.xlsx", buf.getvalue(), "application/octet-stream")})
     assert r.status_code == 200 and r.json()["inserted"] == 2
-    attendees = client.get("/api/events/E01/attendees").json()
+    attendees = client.get("/api/events/E01/attendees", headers=H["ops"]).json()
     pid = next(a["participant_id"] for a in attendees if a["email"] == "new.applicant01@newco.example")
-    detail = client.get(f"/api/participants/{pid}").json()                       # 백그라운드 작업은 응답 직후 끝난다
+    detail = client.get(f"/api/participants/{pid}", headers=H["ops"]).json()                       # 백그라운드 작업은 응답 직후 끝난다
     prof = detail["interest_profile"]
     assert prof and prof["interests"][0]["interest_id"] == "INT-07" and prof["interests"][0]["role"] == "primary"
     assert prof["interests"][0]["evidence"][0]["quote"] == "사내 자료를 넣어도 되는지 기준이 있나요?"
@@ -264,7 +264,7 @@ def test_manual_edit_reflected_in_profile_and_unmet_questions(client):
     top = after["interests"][0]
     assert (top["topic"], top["role"], top["manually_set"], top["edited_by"]) == ("AI 전환 로드맵", "primary", True, "ops.lee")
     assert top["edit_note"] == "통화로 확인" and len(after["interests"]) >= len(before["interests"])
-    assert client.get(f"/api/participants/{pid}").json()["interest_profile"]["interests"][0]["manually_set"] is True
+    assert client.get(f"/api/participants/{pid}", headers=H["ops"]).json()["interest_profile"]["interests"][0]["manually_set"] is True
     # 재분석해도 담당자 수정은 유지된다
     client.post("/api/interest-profiles/run", params={"participant_id": pid, "force": True}, headers=H["ops"])
     assert client.get(f"/api/interest-profiles/{pid}", headers=H["ops"]).json()["interests"][0]["manually_set"] is True
