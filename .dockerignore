@@ -1,0 +1,16 @@
+.git
+.github
+.worktrees
+.venv
+**/.env
+**/.env.*
+**/node_modules
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/.DS_Store
+data/staging/*
+data/processed/*
+data/uploads/*
+frontend/dist
+frontend/.vite

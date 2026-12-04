@@ -1,0 +1,30 @@
+# Render Blueprint: 웹 서비스 1개 + PostgreSQL 1개. main 에 병합되면 자동으로 다시 배포한다.
+services:
+  - type: web
+    name: reax
+    runtime: docker
+    region: singapore
+    plan: starter
+    branch: main
+    autoDeployTrigger: commit
+    numInstances: 1            # 예약 발송·알림이 서버 안에서 돌기 때문에 1개만 둔다
+    healthCheckPath: /login
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: reax-db
+          property: connectionString
+      - key: REAX_AUTH_SECRET
+        generateValue: true
+      - key: REAX_AS_OF       # 시연 기준일. 지우면 실제 오늘 날짜
+        value: "2026-10-01"
+      - key: REAX_DEMO_PASSWORD
+        sync: false
+      - key: OPENAI_API_KEY    # 비워 두면 저장된 AI 답과 규칙으로 동작
+        sync: false
+
+databases:
+  - name: reax-db
+    region: singapore
+    plan: basic-256mb
+    ipAllowList: []            # 외부에서 DB 접속 불가
