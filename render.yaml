@@ -4,10 +4,9 @@ services:
     name: reax
     runtime: docker
     region: singapore
-    plan: starter
+    plan: free               # 15분 동안 접속이 없으면 잠든다
     branch: main
     autoDeployTrigger: commit
-    numInstances: 1            # 예약 발송·알림이 서버 안에서 돌기 때문에 1개만 둔다
     healthCheckPath: /login
     envVars:
       - key: DATABASE_URL
@@ -26,5 +25,5 @@ services:
 databases:
   - name: reax-db
     region: singapore
-    plan: basic-256mb
+    plan: free                # 만든 지 30일 뒤 만료
     ipAllowList: []            # 외부에서 DB 접속 불가

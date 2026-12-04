@@ -3,10 +3,10 @@
 ## 구성
 - 웹 서비스 1개: `Dockerfile` 하나에 화면(Next.js)과 백엔드(FastAPI). 외부에는 화면만 열린다.
 - PostgreSQL 1개: 외부 접속 차단.
-- 설정 파일: `render.yaml` (Singapore, 웹 Starter 512MB + DB Basic 256MB).
+- 설정 파일: `render.yaml` (Singapore, 웹과 DB 모두 무료 요금제).
 
 ## 처음 한 번
-1. https://render.com 에 가입하고 GitHub 계정을 연결한 뒤 결제 수단을 등록한다.
+1. https://render.com 에 가입하고 GitHub 계정을 연결한다.
 2. Dashboard → New → Blueprint → 이 저장소 선택 → 브랜치 `main`.
 3. 값을 입력한다.
    - `REAX_DEMO_PASSWORD`: 팀 계정 비밀번호 (12자 이상, 새로 정한다)
@@ -26,10 +26,11 @@
 | `REAX_DEMO_PASSWORD` | 처음 데이터를 넣을 때만 쓴다. 이후에 바꿔도 비밀번호는 바뀌지 않는다 |
 | `OPENAI_API_KEY` | 선택 |
 
-비밀번호를 바꾸려면 Render Shell 에서 `python scripts/seed_users.py --reset --password '...'` 를 실행한다
-(`DATABASE_URL` 은 `postgresql+psycopg://` 로 시작해야 한다).
+무료 서버에는 Shell 이 없으므로, 팀 계정 비밀번호는 처음에 신중히 정한다.
 
 ## 알아둘 것
+- 무료 서버는 15분 동안 접속이 없으면 잠든다. 다시 열면 1분쯤 걸리고, 잠든 동안 예약 발송·알림은 멈춘다. 시연 몇 분 전에 한 번 접속한다.
+- 무료 DB 는 만든 지 30일 뒤 만료된다. 14일 안에 유료로 바꾸지 않으면 데이터까지 삭제된다. 백업 기능은 없다.
 - 서버는 1개만 둔다. 예약 발송·승인 지연 알림이 서버 안에서 돈다.
 - 메일은 가상 발송만 한다 (NFR-013).
 - 주소는 인터넷에 공개되고 접근 제한은 앱 로그인이다. 실제 개인정보는 넣지 않는다.
